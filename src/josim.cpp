@@ -47,8 +47,21 @@ int main(int argc, const char** argv) {
         //  Find the relevant traces to store
         find_relevant_traces(iObj, mObj);
         // Create a simulation object
-        Simulation sObj(iObj, mObj);
+        SimulationOptions runtime;
+        runtime.maxWorkers=cli_options.threads;
+        runtime.parallelBlocks=cli_options.threads>1;
+        Simulation sObj(iObj, mObj, runtime);
         if (iObj.argVerb) {
+            const auto& stats = sObj.statistics();
+            std::cout << "Solver unknowns: " << stats.solverUnknowns << " / " << stats.originalUnknowns
+                      << "\nEliminated driven inductors: " << stats.eliminatedBranches
+                      << "\nCompact junctions/resistors: " << stats.compactJunctions << " / " << stats.compactResistors << "\n";
+            std::cout << "Direct reduced layout: " << (stats.directLayout ? "yes" : "no")
+                      << "\nIndependent blocks/workers: " << stats.independentBlocks << " / " << stats.workers << "\n";
+            std::cout << "Condensed / symmetric blocks: " << stats.condensedBlocks << " / " << stats.symmetricBlocks
+                      << "\nNodal fallbacks: " << stats.nodalFallbacks
+                      << "\nSymmetric fallbacks: " << stats.symmetricFallbacks
+                      << "\nSIMD junctions: " << stats.vectorizedJunctions << "\n";
             std::cout << "Effective timestep (s): " << Misc::precise_to_string(iObj.transSim.tstep())
                       << "\nComputed samples: " << sObj.results.timeAxis.size() << "\n";
         }

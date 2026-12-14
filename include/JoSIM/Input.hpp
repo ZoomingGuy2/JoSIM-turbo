@@ -53,6 +53,7 @@ class Input {
     void                  parse_input(string_o fileName = std::nullopt);
     void                  syntax_check_controls(std::vector<tokens_t>& controls);
     void                  ensure_safe_output(const std::string& filename) const;
+    std::optional<uint64_t> run_seed() const { return find_seed_option(); }
 
   private:
     std::vector<std::string> activeIncludes_;

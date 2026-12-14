@@ -159,6 +159,56 @@ if(BUILD_TESTING)
   target_link_libraries(josim-noise-regression PRIVATE josim suitesparse::klu)
   add_test(NAME regression::noise COMMAND josim-noise-regression)
   set_tests_properties(regression::noise PROPERTIES TIMEOUT 90)
+  # GNU-compatible linkers can inject solver failures without production hooks.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT BUILD_SHARED_LIBS
+     AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_executable(josim-nodal-recovery nodal_recovery.cpp)
+    target_link_libraries(josim-nodal-recovery PRIVATE josim)
+    target_link_options(josim-nodal-recovery PRIVATE
+      "LINKER:--wrap=_ZN5JoSIM6detail14SymmetricSolve5solveERSt6vectorIdSaIdEE"
+      "LINKER:--wrap=_ZNK5JoSIM6detail14NodalReduction11expand_intoERKSt6vectorIdSaIdEERS4_bPS5_")
+    josim_instrument_target(josim-nodal-recovery)
+    add_test(NAME regression::nodal_recovery COMMAND josim-nodal-recovery
+      "${CMAKE_CURRENT_SOURCE_DIR}/comp/nodal_chain.cir")
+    set_tests_properties(regression::nodal_recovery PROPERTIES TIMEOUT 60)
+    add_executable(josim-runtime-solver-regression runtime_solver_regression.cpp)
+    target_link_libraries(josim-runtime-solver-regression PRIVATE josim)
+    target_link_options(josim-runtime-solver-regression PRIVATE
+      "LINKER:--wrap=klu_l_factor" "LINKER:--wrap=klu_l_refactor" "LINKER:--wrap=klu_l_rgrowth")
+    josim_instrument_target(josim-runtime-solver-regression)
+    add_test(NAME regression::runtime_solver COMMAND josim-runtime-solver-regression
+      "${CMAKE_CURRENT_SOURCE_DIR}/comp/jj.cir"
+      "${CMAKE_CURRENT_SOURCE_DIR}/comp/nonlinear_inductor.cir")
+    set_tests_properties(regression::runtime_solver PROPERTIES TIMEOUT 45)
+  endif()
+  add_executable(josim-runtime-variant runtime_variant_driver.cpp)
+  target_link_libraries(josim-runtime-variant PRIVATE josim)
+  josim_instrument_target(josim-runtime-variant)
+  add_executable(josim-nodal-regression nodal_regression.cpp)
+  target_link_libraries(josim-nodal-regression PRIVATE josim)
+  josim_instrument_target(josim-nodal-regression)
+  add_test(NAME regression::nodal COMMAND josim-nodal-regression)
+  set_tests_properties(regression::nodal PROPERTIES TIMEOUT 60)
+  add_executable(josim-block-runtime-regression block_runtime_regression.cpp)
+  target_link_libraries(josim-block-runtime-regression PRIVATE josim)
+  josim_instrument_target(josim-block-runtime-regression)
+  add_test(NAME regression::blocks COMMAND josim-block-runtime-regression
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/parallel_blocks.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/nodal_chain.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/nodal_parallel.cir")
+  set_tests_properties(regression::blocks PROPERTIES TIMEOUT 90)
+  add_executable(josim-structure-regression structure_regression.cpp)
+  target_link_libraries(josim-structure-regression PRIVATE josim)
+  josim_instrument_target(josim-structure-regression)
+  add_test(NAME regression::structure COMMAND josim-structure-regression
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/driven_clock.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/driven_clock_switching.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/driven_clock_initial.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/jj.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/nonlinear_inductor.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/capacitor_initial_voltage.cir"
+    "${CMAKE_CURRENT_SOURCE_DIR}/comp/tx.cir")
+  set_tests_properties(regression::structure PROPERTIES TIMEOUT 90)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME regression::qualification
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_qualification.py)
@@ -214,7 +264,7 @@ if(BUILD_TESTING)
     # Scope DLL discovery to these test processes; do not alter the host PATH.
     set(josim_test_path "$<TARGET_FILE_DIR:josim>;$ENV{PATH}")
     string(REPLACE ";" "\\;" josim_test_path "${josim_test_path}")
-    set_tests_properties(regression::library regression::functions regression::noise regression::junction_numerics
+    set_tests_properties(regression::library regression::functions regression::noise regression::junction_numerics regression::structure regression::blocks regression::nodal
       PROPERTIES ENVIRONMENT "PATH=${josim_test_path}")
   endif()
 endif()

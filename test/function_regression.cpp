@@ -245,6 +245,35 @@ int main() {
             }
         }
     });
+    check("piecewise lookup across jumps, rewinds, copies and reparsing", [&] {
+        for (const std::string kind : {"PWL", "PWS"}) {
+            Function source;
+            const std::string definition = kind + "(0 1 2 3 5 -1 9 7)";
+            source.parse_function(definition, input, std::nullopt);
+            const auto expected = [&](double t) {
+                if (t < 0) { return kind == "PWL" ? 0.0 : 1.0; }
+                if (t >= 9) { return 7.0; }
+                const double times[] = {0, 2, 5, 9}, values[] = {1, 3, -1, 7};
+                size_t i = t < 2 ? 0 : t < 5 ? 1 : 2;
+                double u = (t - times[i]) / (times[i + 1] - times[i]);
+                if (kind == "PWS") { u = .5 * (1 - std::cos(2 * std::acos(0.0) * u)); }
+                return values[i] + (values[i + 1] - values[i]) * u;
+            };
+            for (double t : {0., 1., 2., 8., 12., 3., 1., -1., 5., 8., 0.}) {
+                near(source.value(t), expected(t), "piecewise random access");
+            }
+            source.value(8.0);
+            auto copy = source;
+            near(copy.value(1.0), expected(1.0), "copied cursor can rewind independently");
+            near(source.value(8.5), expected(8.5), "original cursor remains independent");
+            source.clearMisc();
+            near(source.value(.5), expected(.5), "reset rewinds cursor");
+            source.parse_function(kind + "(0 10 1 20)", input, std::nullopt);
+            near(source.value(.5), 15, "shorter replacement resets cursor");
+            source.parse_function(kind + "(0 4)", input, std::nullopt);
+            near(source.value(2), 4, "single-point waveform");
+        }
+    });
     check("piecewise time-grid validation", [&] {
         for (const std::string kind : {"PWL", "PWS"}) {
             for (const std::string values : {"0 1 2", "0 1 0 2", "0 1 2 2 1 3", "-1 1 2 2",

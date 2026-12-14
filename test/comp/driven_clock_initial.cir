@@ -1,0 +1,9 @@
+* Incompatible startup: nonzero source current vs required zero initial inductor current.
+I1 0 P DC 100u
+LP P 0 30p
+LS S 0 100p
+K1 LP LS -.2
+C1 S 0 1p IC=1m
+RS S 0 10
+.tran .1p 30p DST
+.end

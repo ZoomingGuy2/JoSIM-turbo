@@ -1,0 +1,33 @@
+* Four independent secondary blocks share a driven clock tree.
+* Two clock injections, reversed terminals and signed mutual couplings exercise
+* compilation of the source projection. The ideal voltage drive switches B3.
+.MODEL JM JJ(RTYPE=1 VG=2.8m DELV=.1m CAP=.07p R0=160 RN=16 ICRIT=.1m)
+ICLOCK 0 P PWL(0 0 5p 300u 15p -300u 25p 0)
+IBRANCH Q 0 DC 20u
+LP P Q 30p
+LEND 0 Q 20p
+LS1 A 0 30p
+LS2 0 B 35p
+K1 LP LS1 -.3
+K2 LEND LS2 .25
+B1 A 0 JM
+B2 0 B JM
+R1 A 0 10
+R2 B 0 12
+I2 0 B PWL(0 0 10p 250u 20p -250u 25p 0)
+V3 C 0 PWL(0 0 5p 3.5m 10p -3.5m 15p 0 25p 0)
+B3 C 0 JM
+R3 C 0 15
+P4 D 0 PWL(0 0 10p 1 20p -1 25p 0)
+R4 D 0 20
+.PRINT NODEP A
+.PRINT NODEP B
+.PRINT NODEP C
+.PRINT NODEP D
+.PRINT NODEV A
+.PRINT NODEV C
+.PRINT DEVI B1
+.PRINT DEVI B3
+.PRINT DEVI ICLOCK
+.TRAN .05p 25p
+.END

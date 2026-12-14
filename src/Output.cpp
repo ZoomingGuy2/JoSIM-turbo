@@ -14,6 +14,11 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
+#include <cfenv>
+#include <charconv>
+#include <locale>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -392,14 +397,42 @@ void Output::format_csv_or_dat(const std::string& filename, const char& delimite
             bar.set_total((float) traces.at(0).data_.size());
             bar.create_thread();
         }
-        for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
-            if (!argmin) { bar.update(static_cast<float>(j)); }
-            for (auto i = 0; i < tIndices.size() - 1; ++i) {
-                outfile << std::scientific << std::setprecision(6) << traces.at(tIndices.at(i)).data_.at(j)
-                        << delimiter;
+#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
+        if(outfile.getloc()==std::locale::classic() && std::fegetround()==FE_TONEAREST) {
+            constexpr size_t chunkSize=64*1024;
+            std::string buffer;
+            buffer.reserve(chunkSize+32);
+            std::vector<const std::vector<double>*> columns;
+            columns.reserve(tIndices.size());
+            for(const auto index:tIndices) { columns.push_back(&traces.at(index).data_); }
+            for(size_t row=0;row<columns.front()->size();++row) {
+                if(!argmin) { bar.update(static_cast<float>(row)); }
+                for(size_t col=0;col<columns.size();++col) {
+                    char digits[32];
+                    const auto result=std::to_chars(digits,digits+sizeof(digits),columns[col]->at(row),
+                                                    std::chars_format::scientific,6);
+                    if(result.ec!=std::errc{}) { Errors::output_errors(OutputErrors::WRITE_FAILED,filename); }
+                    buffer.append(digits,result.ptr);
+                    buffer.push_back(col+1==columns.size()?'\n':delimiter);
+                    if(buffer.size()>=chunkSize) {
+                        outfile.write(buffer.data(),static_cast<std::streamsize>(buffer.size()));
+                        buffer.clear();
+                    }
+                }
             }
-            outfile << std::scientific << std::setprecision(6)
-                    << traces.at(tIndices.at(tIndices.size() - 1)).data_.at(j) << "\n";
+            outfile.write(buffer.data(),static_cast<std::streamsize>(buffer.size()));
+        } else
+#endif
+        {
+            for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
+                if (!argmin) { bar.update(static_cast<float>(j)); }
+                for (auto i = 0; i < tIndices.size() - 1; ++i) {
+                    outfile << std::scientific << std::setprecision(6) << traces.at(tIndices.at(i)).data_.at(j)
+                            << delimiter;
+                }
+                outfile << std::scientific << std::setprecision(6)
+                        << traces.at(tIndices.at(tIndices.size() - 1)).data_.at(j) << "\n";
+            }
         }
         outfile.close();
         if (!outfile) { Errors::output_errors(OutputErrors::WRITE_FAILED, filename); }

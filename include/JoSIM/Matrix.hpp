@@ -19,6 +19,7 @@ class Matrix {
   private:
     std::vector<NodeConfig> nodeConfig, nodeConfig2;
     bool                    needsTR_ = true;
+    std::vector<size_t>      deviceOffsets_;
     void validate_inductor_coupling() const;
 
   public:
@@ -44,6 +45,8 @@ class Matrix {
     void reduce_step(Input& iObj);
     void create_csr();
     void create_nz();
+    // Synchronize one coefficient after a device changes its numeric stamp.
+    void update_coefficient(size_t device, size_t localIndex, double value);
     void create_ci();
     void create_rp();
 };

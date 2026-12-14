@@ -12,12 +12,12 @@ target_link_libraries(my_simulator PRIVATE josim::josim)
 
 Use headers and libraries from the same installation. Applications using an
 older release, including 3.0, must be rebuilt for 3.1. Shared libraries use ABI
-version 4; it is independent of the JoSIM release version.
+version 10 on this branch (upstream 3.1 uses 4).
 
 ## Running a circuit
 
 The command-line entry point in
-[src/josim.cpp](https://github.com/JoeyDelp/JoSIM/blob/master/src/josim.cpp)
+[src/josim.cpp](../src/josim.cpp)
 shows the complete sequence: parse input, expand the main design, identify the
 transient settings, create the matrix and run the simulation.
 
@@ -95,3 +95,90 @@ simulation is running.
 Reproducible runs require the same build, circuit, seed, timestep and sampling
 settings. Results are not guaranteed to be bit-identical across compilers or
 platforms.
+
+## Runtime optimizations in this checkout
+
+`Simulation(input, matrix)` enables driven-inductor elimination, compact numeric
+kernels, a direct block layout, KLU tuning, nodal condensation, a symmetric solver
+and vector junction kernels. The input circuit and public trace/matrix numbering
+are preserved. `SimulationOptions` is the optional third argument:
+
+```cpp
+SimulationOptions options;
+options.parallelBlocks = false; // One simulation worker in this example.
+options.tuneKlu = true;
+options.condenseNodes = true;
+options.symmetricSolve = true;
+options.vectorJunctions = true;
+Simulation simulation(input, matrix, options);
+```
+
+The first five aggregate fields remain `reduceDrivenInductors`, `compactDevices`,
+`directLayout`, `parallelBlocks`, `maxWorkers`. The four new booleans follow and
+default to true. `minNodalUnknowns` defaults to 16; smaller blocks retain KLU.
+Library worker defaults remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
+respecting Linux CPU affinity. The CLI defaults to **one worker**; `-j N` or
+`--threads N` requests up to N independent-block workers. Worker count never
+exceeds the block count. For the preceding runtime use:
+
+```cpp
+SimulationOptions previous{true,true,true,false,1,false,false,false,false};
+```
+
+Unsupported device models, stochastic source generators and voltage-mode dynamics retain
+the general implementation. The direct specialization supports ordinary
+single-harmonic JJs, linear inductors, resistors and deterministic
+independent current/voltage/phase sources. Requested eliminated primary traces
+retain the general reconstruction path. Loaded/nonlinear/cyclic clock networks
+retain their previous reduction eligibility checks.
+
+Internal JJ/resistor thermal noise is also supported for one connected block.
+It retains the general kernel's Gaussian draw order, source cursors, and
+per-step JJ conductance/amplitude update. Separate noisy blocks retain the
+general path to preserve the process-global random stream without races.
+Critical-current noise, gate controls and arbitrary CPR/temperature-dependent
+models keep their existing eligibility rules. The thermal model is unchanged.
+
+Within eligible blocks, nodal reduction eliminates resistor/JJ auxiliary
+variables and uncoupled linear-inductor currents, plus grounded ideal-source
+constraints. It preserves original equation RHS/history terms and reconstructs
+all requested unknowns. Remaining mutually coupled inductors, ungrounded ideal
+sources, unsuitable pivots and excessive fill retain the block KLU system.
+Small blocks keep their previous KLU decomposition and scalar junction loop.
+
+The symmetric path requires an exactly symmetric matrix and finite positive
+scaled LDL pivots with an acceptable pivot ratio. First and periodic solves are
+checked against both condensed and original equations. Rejected pivots or bad
+original-system residuals select the full block KLU system. Other nonsymmetric
+KLU paths retain numeric-refactor growth/conditioning checks and fresh-factor
+recovery. The LDL implementation runs on one thread and adds no BLAS dependency.
+On eligible x86 systems, the solver packs rows of equal width at the same
+dependency level into AVX2 lanes. It keeps each row's accumulation order and
+projects directly into solver order between residual checks.
+
+The junction path precomputes timestep coefficients, avoids copying diagnostic
+history slots until the last five steps (recovering public final state exactly),
+and batches sine calls. On supported GNU/Clang Linux x86-64 systems it uses the
+system libmvec AVX2 ABI with runtime CPU checks. Unsupported CPUs/platforms,
+tails, non-finite or large angles use scalar `std::sin`. No global fast-math
+flags are used. Vector sine can differ in final bits from scalar sine; this is
+not a bitwise-reproducibility mode. Set `vectorJunctions=false` for scalar kernels.
+
+Public device histories and final numeric stamps remain coherent. Selective
+reconstruction follows all trace and device-history dependencies. An overflow
+bound forces complete reconstruction for extreme values; complete reconstruction
+also runs for residual checks and at the final step. All workers join before
+errors propagate or device objects are synchronized. A timestep retry rebuilds
+all blocks on the same finer grid. Source storage stays bounded by circuit size,
+plus requested histories.
+
+Statistics include `originalUnknowns`, the **actual** `solverUnknowns`, eliminated
+clock branches, compact device counts, `directLayout`, `independentBlocks`,
+`workers`, `condensedBlocks`, `symmetricBlocks`, `symmetricFallbacks`,
+`nodalFallbacks` and `vectorizedJunctions`. Counts describe the final timestep
+attempt. A fully prescribed block may require no sparse solve at all.
+
+This checkout uses ABI 10. Rebuild C++ consumers against matching headers and
+libraries. The existing restriction on concurrently running independent public
+`Simulation` objects still applies because random engines are process-global;
+internal deterministic block workers use independent state and no random draws.

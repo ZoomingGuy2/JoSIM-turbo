@@ -1,8 +1,8 @@
 # Updating to 3.1
 
-Download the package for your operating system from
-[GitHub Releases](https://github.com/JoeyDelp/JoSIM/releases). Replace the old
-executable with the one in `bin/`.
+The [upstream releases](https://github.com/JoeyDelp/JoSIM/releases) provide
+official packages for each operating system. See the [build instructions](DEVELOPMENT.md)
+to build this performance branch from source.
 
 ## Changes from 3.0
 
@@ -34,8 +34,11 @@ the main netlist or one of its includes.
 
 KLU is the supported solver. The old SuperLU and OpenMP options (`SLU=ON`,
 `USING_OPENMP=ON`, `-x` and `-p`) have been removed because they did not provide
-working alternative simulation modes. Run independent circuits in separate
-processes when parallel execution is needed.
+working alternative simulation modes. Run independent simulations in separate
+processes. Eligible deterministic phase-mode
+circuits support workers for independent blocks within one simulation. The CLI
+defaults to one worker; use `--threads N` for additional workers.
+see [runtime options](API.md#runtime-optimizations-in-this-checkout).
 
 The old `ivcurve.py` and `noise_insert.py` scripts are retired. Use the
 [circuit-sweep helper](sweeps.md) and native `.TEMP`/`.NEB` controls instead.
@@ -54,6 +57,6 @@ find_package(josim 3.1 CONFIG REQUIRED)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
-Shared libraries use ABI version 4, independently of the release version.
-Unix applications linked to ABI version 3 must be rebuilt. See [Embedding JoSIM](API.md) for
+This optimized build uses shared-library ABI version 10 (upstream 3.1 uses 4).
+Applications using earlier headers or ABI versions must be rebuilt; the runtime workspaces, waveform cursor, compact device arrays, matrix reduction, block runtime options and nodal solver controls change class layouts. See [Embedding JoSIM](API.md) for
 error handling, result storage and the restrictions on concurrent runs.

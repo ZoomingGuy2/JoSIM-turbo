@@ -55,6 +55,12 @@ The installed executable finds shared JoSIM relative to its installation.
 Windows applications using the shared library must make the installation's
 `bin` directory available to the DLL loader.
 
+For repeated local trials, build `josim-worker` alongside `josim-cli` with
+`cmake --build build/dev --config Release --target josim-worker`. The worker
+uses a binary stdin/stdout protocol for compatible clients such as qCS. Use a
+worker and CLI built from the same revision. For direct netlist simulation,
+use `josim-cli`.
+
 ## Tests and coverage
 
 CTest runs the circuit examples, numerical comparisons, input/output tests and

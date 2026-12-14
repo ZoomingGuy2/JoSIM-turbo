@@ -1,6 +1,12 @@
 # JoSIM
 ### Superconducting circuit simulator
 
+This branch contains performance work based on [upstream JoSIM](https://github.com/JoeyDelp/JoSIM)
+at commit [`febd56f`](https://github.com/JoeyDelp/JoSIM/commit/febd56f6fc97773c14d6ff02267cb6d9c851bbb4).
+It adds reduced solves for eligible phase-mode circuits, SIMD kernels, buffered
+CSV output, and a persistent worker for repeated trials. See
+[runtime and memory](docs/performance.md) for eligibility and measured results.
+
 ---
 
 ## Full Documentation
@@ -23,11 +29,11 @@ junctions and white/colored noise sources are also supported.
 
 JoSIM takes a *.cir* file as input and produces a *.dat/.csv* file as output.
 
-Prebuilt binaries can be found here:
+[Upstream GitHub Releases](https://github.com/JoeyDelp/JoSIM/releases) provide the
+official JoSIM binaries. Build this branch from source to use its performance changes.
 
-[GitHub Releases](https://github.com/JoeyDelp/JoSIM/releases)
-
-Source builds require C++17, C11 and CMake/CTest 3.21 or newer:
+Source builds require C++17, C11 and CMake/CTest 3.21 or newer. CMake fetches and
+verifies the pinned SuiteSparse sources on the first configure.
 
 ```bash
 cmake -S . -B build/dev -DCMAKE_BUILD_TYPE=Release
@@ -40,6 +46,9 @@ Windows uses `build/dev/Release/josim-cli.exe` with a multi-configuration
 generator. See the [build instructions](docs/DEVELOPMENT.md) for dependencies
 and installed-library consumers, and [compatibility guidance](docs/compatibility.md)
 for changes affecting existing circuits and C++ applications.
+
+The CLI defaults to one simulator worker. Use `-V 1` to display the effective
+timestep, solver size, and the fast paths selected for a given netlist.
 
 Referencing:
 

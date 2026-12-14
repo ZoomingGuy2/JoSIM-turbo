@@ -25,6 +25,7 @@ struct CliOptions {
 
     AnalysisType                    analysis_type = AnalysisType::Phase;
 
+    unsigned                        threads       = 1;
     int64_t                         verbose       = 0;
     bool                            minimal       = false;
     bool                            parallel      = false;

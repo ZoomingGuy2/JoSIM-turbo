@@ -46,6 +46,7 @@ static inline std::string upper_copy(std::string s) {
 }
 
 void Function::parse_function(const std::string& str_in, const Input& iObj, const string_o& subckt) {
+    segment_ = 0;
     const std::string str = trim_copy(str_in);
     const std::string u   = upper_copy(str);
 
@@ -385,9 +386,11 @@ void Function::parse_noise(const tokens_t& t, const Input& iObj, const string_o&
 
     // misc: y1, y2, x1, x2
     miscValues_.emplace_back(0.0);
-    miscValues_.emplace_back(Misc::grand() / (std::sqrt(2.0) * std::sqrt(tstep_noise)));
+    const double denominator=std::sqrt(2.0)*std::sqrt(tstep_noise);
+    miscValues_.emplace_back(Misc::grand()/denominator);
     miscValues_.emplace_back(td);
     miscValues_.emplace_back(td + tstep_noise);
+    miscValues_.emplace_back(denominator);
 
     if (iObj.argVerb) {
         if (VA == 0.0) { Errors::function_errors(FunctionErrors::NOISE_VA_ZERO, t.at(0)); }
@@ -632,24 +635,25 @@ void Function::parse_exp(const tokens_t& t, const Input& iObj, const string_o& s
     if (t.size() >= 6) { timeValues_.at(3) = parse_param(t.at(5), iObj.parameters, s); }
 }
 
-double Function::return_pwl(double& x) {
-    // If x larger than the last timestep then assume last amplitude value
-    if (x >= timeValues_.back()) {
-        return ampValues_.back();
-        // Else check within which range x falls
+size_t Function::find_segment(double x) {
+    // The caller has handled endpoints. Forward simulation only advances this
+    // cursor; source probes and repeated runs may move time backwards.
+    if (segment_ >= timeValues_.size() - 1 || x < timeValues_[segment_]) {
+        segment_ = static_cast<size_t>(std::upper_bound(timeValues_.begin(), timeValues_.end(), x)
+                                       - timeValues_.begin() - 1);
     } else {
-        for (auto i = 0; i < timeValues_.size() - 1; ++i) {
-            if (x >= timeValues_.at(i) && x < timeValues_.at(i + 1)) {
-                double& y2 = ampValues_.at(i + 1);
-                double& y1 = ampValues_.at(i);
-                double& x2 = timeValues_.at(i + 1);
-                double& x1 = timeValues_.at(i);
-                // Calculate function value and return it
-                return y1 + ((y2 - y1) / (x2 - x1)) * (x - x1);
-            }
-        }
+        while (segment_ + 1 < timeValues_.size() - 1 && x >= timeValues_[segment_ + 1]) { ++segment_; }
     }
-    return 0.0;
+    return segment_;
+}
+
+double Function::return_pwl(double& x) {
+    if (x >= timeValues_.back()) { return ampValues_.back(); }
+    if (x < timeValues_.front()) { return 0.0; }
+    const auto i = find_segment(x);
+    const double y2 = ampValues_[i + 1], y1 = ampValues_[i];
+    const double x2 = timeValues_[i + 1], x1 = timeValues_[i];
+    return y1 + ((y2 - y1) / (x2 - x1)) * (x - x1);
 }
 
 double Function::return_pulse(double& x) {
@@ -729,16 +733,22 @@ double Function::return_cus(double& x) {
     return 0.0;
 }
 
-double Function::return_noise(double& x) {
+double Function::thermal_value(NoiseInterpolation& scratch) {
+    if(fType_!=FunctionType::NOISE) { return value(scratch.time); }
+    return return_noise(scratch.time,&scratch);
+}
+
+double Function::return_noise(double& x,NoiseInterpolation* scratch) {
     const double td = timeValues_.front();
     const double T  = timeValues_.back();
 
     if (x < td) { return ampValues_.at(1); }
 
-    double& y1 = miscValues_.at(0);
-    double& y2 = miscValues_.at(1);
-    double& x1 = miscValues_.at(2);
-    double& x2 = miscValues_.at(3);
+    const double denominator=miscValues_.at(4);
+    double& y1=miscValues_[0];
+    double& y2=miscValues_[1];
+    double& x1=miscValues_[2];
+    double& x2=miscValues_[3];
 
     // Ensure sane interval
     if (x2 <= x1) { x2 = x1 + T; }
@@ -746,14 +756,22 @@ double Function::return_noise(double& x) {
     // Advance as many noise segments as needed (handles dt > T too)
     while (x >= x2) {
         y1 = y2;
-        y2 = Misc::grand() / (std::sqrt(2.0) * std::sqrt(T));
+        y2 = Misc::grand() / (scratch?denominator:(std::sqrt(2.0)*std::sqrt(T)));
         x1 = x2;
         x2 = x1 + T;
     }
 
     // Linear interpolation within current segment
-    const double u = (x - x1) / (x2 - x1); // 0..1
-    return ampValues_.at(0) * (y1 + (y2 - y1) * u);
+    double fraction;
+    if(scratch && scratch->valid && x1==scratch->begin && x2==scratch->end) {
+        fraction=scratch->fraction;
+    } else {
+        fraction=(x-x1)/(x2-x1);
+        if(scratch) {
+            scratch->begin=x1;scratch->end=x2;scratch->fraction=fraction;scratch->valid=true;
+        }
+    }
+    return ampValues_.at(0)*(y1+(y2-y1)*fraction);
 }
 
 double Function::return_pnoise(double& x) {
@@ -820,29 +838,11 @@ double Function::return_pws(double& x) {
     // Hold last value after last time (your original behavior)
     if (x >= timeValues_.back()) { return ampValues_.back(); }
 
-    // Find the segment [x1, x2)
-    for (size_t i = 0; i + 1 < timeValues_.size(); ++i) {
-        double x1 = timeValues_[i];
-        double x2 = timeValues_[i + 1];
-
-        if (x >= x1 && x < x2) {
-            double y1 = ampValues_[i];
-            double y2 = ampValues_[i + 1];
-
-            double dx = x2 - x1;
-            if (dx <= 0.0) {
-                return y2; // should never happen if parse validated
-            }
-
-            double u = (x - x1) / dx; // 0..1
-
-            // sinusoidal spline (half-cosine)
-            return y1 + (y2 - y1) * 0.5 * (1.0 - std::cos(Constants::PI * u));
-        }
-    }
-
-    // Should be unreachable if x is within range
-    return ampValues_.back();
+    const auto i = find_segment(x);
+    const double x1 = timeValues_[i], x2 = timeValues_[i + 1];
+    const double y1 = ampValues_[i], y2 = ampValues_[i + 1];
+    const double u = (x - x1) / (x2 - x1);
+    return y1 + (y2 - y1) * 0.5 * (1.0 - std::cos(Constants::PI * u));
 }
 
 double Function::return_dc() { return ampValues_.back(); }

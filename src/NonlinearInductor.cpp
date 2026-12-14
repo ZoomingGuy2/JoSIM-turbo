@@ -74,20 +74,32 @@ void Matrix::validate_inductor_coupling() const {
 }
 
 bool Simulation::solve_step(Matrix& matrix) {
-    const auto solve = [&] {
-        auto solution = b_;
-        if (!klu_l_tsolve(Symbolic_, Numeric_, matrix.rp.size() - 1, 1, solution.data(), &Common_)) {
-            Errors::simulation_errors(SimulationErrors::MATRIX_SINGULAR);
+    const auto solve = [&](std::vector<double>& solution) {
+        if (driven_.active()) {
+            // Every retained unknown and known branch current is overwritten;
+            // avoid copying the entire original RHS only to overwrite it again.
+            solution.resize(b_.size());
+            solution.back() = 0.0;
+            driven_.project(b_, solution);
+            if (!klu_l_tsolve(Symbolic_, Numeric_, driven_.rp.size() - 1, 1, driven_.rhs.data(), &Common_)) {
+                Errors::simulation_errors(SimulationErrors::MATRIX_SINGULAR);
+            }
+            driven_.expand(b_, solution);
+        } else {
+            solution.assign(b_.begin(), b_.end());
+            if (!klu_l_tsolve(Symbolic_, Numeric_, matrix.rp.size() - 1, 1, solution.data(), &Common_)) {
+                Errors::simulation_errors(SimulationErrors::MATRIX_SINGULAR);
+            }
         }
-        return solution;
     };
-    auto trial = solve();
+    auto& trial = trial_;
+    solve(trial);
     if (nonlinearInductors_.empty()) {
         if (!std::all_of(trial.begin(), trial.end(), [](double x) { return std::isfinite(x); })) {
             Errors::simulation_errors(SimulationErrors::SOLVER_FAILURE,
                 "Non-finite solution; model or numerical range exceeded");
         }
-        x_ = std::move(trial);
+        x_.swap(trial);
         return true;
     }
     const auto failed = [&](const std::string& message) {
@@ -133,12 +145,13 @@ bool Simulation::solve_step(Matrix& matrix) {
     // setup_b samples sources/predictors and shifts histories once. Inner
     // iterations change only the nonlinear inductor rows and the trial solution.
     for (int iteration = 0; iteration <= 40; ++iteration) {
-        std::vector<double> residuals, tolerances;
+        auto& residuals = residuals_;
+        auto& tolerances = tolerances_;
         if (!evaluate(trial, residuals, &tolerances)) {
             return failed("non-finite nonlinear flux or differential inductance");
         }
         const double previous = norm(residuals, tolerances);
-        if (previous <= 1.0) { x_ = std::move(trial); return true; }
+        if (previous <= 1.0) { x_.swap(trial); return true; }
         if (iteration == 40) { return failed("nonlinear inductor Newton iteration limit reached"); }
         for (auto index : nonlinearInductors_) {
             auto& device = std::get<Inductor>(matrix.components.devices[index]);
@@ -147,21 +160,27 @@ bool Simulation::solve_step(Matrix& matrix) {
             b_[row] = scale * (device.fluxHistory_ + device.flux(current)
                               - device.differential_inductance(current) * current);
             if (!std::isfinite(b_[row])) { return failed("non-finite nonlinear inductor linearization"); }
-            needsLU_ = device.linearize(current, stepSize_) || needsLU_;
+            if (device.linearize(current, stepSize_)) {
+                matrix.update_coefficient(index, device.self_coefficient_index(), device.matrixInfo.nonZeros_[device.self_coefficient_index()]);
+                needsLU_ = true;
+            }
         }
         if (needsLU_) { factorize(matrix); }
-        const auto candidate = solve();
+        auto& candidate = candidate_;
+        solve(candidate);
         bool accepted = false;
         double damping = 1.0;
         for (int backtrack = 0; backtrack <= 16; ++backtrack, damping *= 0.5) {
-            std::vector<double> next(trial.size()), nextResiduals;
+            auto& next = next_;
+            auto& nextResiduals = nextResiduals_;
+            next.resize(trial.size());
             for (size_t i = 0; i < next.size(); ++i) {
                 next[i] = (1.0 - damping) * trial[i] + damping * candidate[i];
             }
             if (evaluate(next, nextResiduals, nullptr)) {
                 const double nextNorm = norm(nextResiduals, tolerances);
                 if (nextNorm <= 1.0 || nextNorm < previous * (1.0 - 1e-4 * damping)) {
-                    trial = std::move(next);
+                    trial.swap(next);
                     accepted = true;
                     break;
                 }

@@ -21,7 +21,7 @@ if(SLU)
 endif()
 option(USING_OPENMP "Retired parallel-processing placeholder (ON is unsupported)" OFF)
 if(USING_OPENMP)
-  message(FATAL_ERROR "Parallel processing is unsupported. JoSIM has no OpenMP simulation path; remove -DUSING_OPENMP=ON.")
+  message(FATAL_ERROR "The legacy OpenMP option is unsupported. Independent block workers are automatic; remove -DUSING_OPENMP=ON.")
 endif()
 option(BUILD_SHARED_LIBS "Build shared JoSIM (KLU dependencies remain static)" OFF)
 option(MAKING_STATIC_BUILD "Build josim to be as static as possible" OFF)
@@ -73,6 +73,13 @@ add_library(
   src/CCVS.cpp
   src/CliOptions.cpp
   src/CurrentSource.cpp
+  src/DrivenInductors.cpp
+  src/CompactDevices.cpp
+  src/BlockRuntime.cpp
+  src/NodalReduction.cpp
+  src/SymmetricSolve.cpp
+  src/VectorMath.cpp
+  src/NumericChecks.cpp
   src/Errors.cpp
   src/Function.cpp
   src/Inductor.cpp
@@ -132,9 +139,37 @@ if(NOT MSVC AND NOT APPLE)
   cmake_pop_check_state()
 endif()
 
+# Use the system vector-math ABI only where the compiler, library and CPU
+# dispatch support it. Other platforms keep the scalar implementation.
+include(CheckCXXSourceCompiles)
+include(CMakePushCheckState)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"
+   AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
+  cmake_push_check_state(RESET)
+  set(CMAKE_REQUIRED_LIBRARIES mvec)
+  check_cxx_source_compiles("#include <immintrin.h>
+extern \"C\" __m256d _ZGVdN4v_sin(__m256d);
+__attribute__((target(\"avx2\"))) int probe() { volatile double x=.1; __m256d y=_ZGVdN4v_sin(_mm256_set1_pd(x)); return _mm256_movemask_pd(y); }
+int main() { return probe(); }" JOSIM_HAVE_VECTOR_SINE)
+  cmake_pop_check_state()
+  if(JOSIM_HAVE_VECTOR_SINE)
+    target_compile_definitions(josim PRIVATE JOSIM_HAVE_VECTOR_SINE)
+    target_link_libraries(josim PRIVATE mvec)
+  endif()
+endif()
+
+cmake_push_check_state(RESET)
+check_cxx_source_compiles("#include <charconv>
+int main() { char buffer[32]; return int(std::to_chars(buffer, buffer + 32, 1.0, std::chars_format::scientific, 6).ec); }"
+                         JOSIM_HAVE_FLOAT_TO_CHARS)
+cmake_pop_check_state()
+if(JOSIM_HAVE_FLOAT_TO_CHARS)
+  target_compile_definitions(josim PRIVATE JOSIM_HAVE_FLOAT_TO_CHARS)
+endif()
+
 # Properties
 set_target_properties(josim PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
-set(JOSIM_ABI_VERSION 4)
+set(JOSIM_ABI_VERSION 10) # Compact device records now carry thermal-state pointers.
 set_target_properties(josim PROPERTIES VERSION ${JOSIM_ABI_VERSION}.0.0 SOVERSION ${JOSIM_ABI_VERSION})
 make_target_static(josim)
 target_add_warnings(josim)
@@ -145,6 +180,18 @@ josim_instrument_target(josim)
 # ----------------------------
 
 add_executable(josim-cli src/josim.cpp)
+add_executable(josim-worker src/worker.cpp src/PhaseEvents.cpp)
+target_link_libraries(josim-worker PRIVATE josim suitesparse::klu)
+make_target_static(josim-worker)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(josim-worker PRIVATE -ffp-contract=off)
+endif()
+josim_instrument_target(josim-worker)
+add_executable(phase-events-probe test/phase_events_probe.cpp src/PhaseEvents.cpp)
+target_include_directories(phase-events-probe PRIVATE include)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(phase-events-probe PRIVATE -ffp-contract=off)
+endif()
 
 # Dependencies
 target_link_libraries(josim-cli PRIVATE josim)
@@ -197,7 +244,7 @@ install(DIRECTORY docs/ DESTINATION docs PATTERN "context" EXCLUDE)
 
 # Install targets
 install(
-  TARGETS josim josim-cli
+  TARGETS josim josim-cli josim-worker
   EXPORT josim-targets
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

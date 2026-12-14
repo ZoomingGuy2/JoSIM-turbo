@@ -40,7 +40,7 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
         {"-i", 'i'}, {"--input", 'i'}, {"-m", 'm'}, {"--minimal", 'm'},
         {"-o", 'o'}, {"--output", 'o'}, {"-p", 'p'}, {"--parallel", 'p'},
         {"-s", 's'}, {"--sanity", 's'}, {"-V", 'V'}, {"--verbose", 'V'},
-        {"-v", 'v'}, {"--version", 'v'}, {"-x", 'x'}, {"--solver", 'x'}};
+        {"-v", 'v'}, {"--version", 'v'}, {"-j", 'j'}, {"--threads", 'j'}, {"-x", 'x'}, {"--solver", 'x'}};
     bool positional = false;
     for (size_t i = 0; i < tokens.size(); ++i) {
         const auto& token = tokens[i];
@@ -69,7 +69,7 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
                 || ((next.front() == '-' || next.front() == '+') && next.size() > 1
                     && next[1] >= '0' && next[1] <= '9'));
             // Optional numeric values must not swallow a following filename.
-            const bool numeric_option = option == 'm' || option == 'V';
+            const bool numeric_option = option == 'm' || option == 'V' || option == 'j';
             const bool can_consume = !next.empty() && (next.front() != '-' || numeric);
             const bool trailing_sanity_file = option == 's' && i + 2 == tokens.size();
             if (can_consume && (!numeric_option || numeric) && !trailing_sanity_file) { value = tokens[++i]; }
@@ -134,6 +134,17 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                         out.output_file = OutputFile(i.second.value());
                     }
                     break;
+                case 'j': {
+                    unsigned count=0;
+                    const auto value=i.second.value_or("");
+                    if(value.empty()) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT,"Thread count must be an integer from 1 to 1024"); }
+                    for(char digit:value) {
+                        if(digit<'0' || digit>'9' || count>1024) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT,"Thread count must be an integer from 1 to 1024"); }
+                        count=count*10+unsigned(digit-'0');
+                    }
+                    if(count<1 || count>1024) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT,"Thread count must be an integer from 1 to 1024"); }
+                    out.threads=count;break;
+                }
                 case 'p':
                     Errors::cli_errors(CLIErrors::UNSUPPORTED_PARALLEL);
                     break;
@@ -240,6 +251,7 @@ void CliOptions::display_help() {
     std::cout << std::setw(16) << std::left << "--minimal" << std::setw(3) << std::left << "|"
               << " " << std::endl;
     std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
+    std::cout << std::setw(16) << std::left << "-j, --threads=" << "   Maximum independent-block workers (default 1).\n";
     // Output
     // ---------------------------------------------------------------------------
     std::cout << std::setw(16) << std::left << "-o" << std::setw(3) << std::left << "|"

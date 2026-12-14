@@ -1,0 +1,672 @@
+// Copyright (c) 2026 Johannes Delport
+// This code is licensed under MIT license (see LICENSE for details)
+#include "BlockJunction.hpp"
+#include "JoSIM/Simulation.hpp"
+#include "JoSIM/Constants.hpp"
+#include "JoSIM/NodalReduction.hpp"
+#include "JoSIM/NumericChecks.hpp"
+#include "JoSIM/SymmetricSolve.hpp"
+#include "JoSIM/SymbolicCache.hpp"
+#include "JoSIM/VectorMath.hpp"
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <map>
+#include <exception>
+#include <numeric>
+#include <thread>
+#include <limits>
+#ifdef __linux__
+#include <sched.h>
+#endif
+
+using namespace JoSIM;
+
+namespace {
+struct Solver {
+    klu_l_common common{};
+    klu_l_symbolic* symbolic = nullptr;
+    klu_l_numeric* numeric = nullptr;
+    std::shared_ptr<detail::SymbolicLease> symbolicOwner;
+    std::vector<int64_t> patternRows,patternColumns;
+    explicit Solver(bool tune) { klu_l_defaults(&common);common.btf=tune?0:1; }
+    ~Solver() {
+        klu_l_free_numeric(&numeric, &common);
+    }
+    Solver(const Solver&) = delete;
+    Solver& operator=(const Solver&) = delete;
+    [[noreturn]] void fail() const {
+        Errors::simulation_errors(common.status == KLU_SINGULAR ? SimulationErrors::MATRIX_SINGULAR
+                                                                : SimulationErrors::SOLVER_FAILURE,
+                                  "Block solver status " + std::to_string(common.status));
+    }
+    void factor(std::vector<int64_t>& rp, std::vector<int64_t>& ci, std::vector<double>& nz) {
+        if(patternRows!=rp || patternColumns!=ci) {
+            klu_l_free_numeric(&numeric,&common);symbolic=nullptr;symbolicOwner.reset();
+            patternRows=rp;patternColumns=ci;
+        }
+        if (!symbolic) { symbolicOwner=detail::cached_symbolic(rp,ci,common);symbolic=symbolicOwner?&symbolicOwner->value:nullptr; }
+        if (!symbolic) { fail(); }
+        if (numeric && klu_l_refactor(rp.data(), ci.data(), nz.data(), symbolic, numeric, &common)
+            && klu_l_rgrowth(rp.data(), ci.data(), nz.data(), symbolic, numeric, &common)
+            && std::isfinite(common.rgrowth) && common.rgrowth >= 1e-3
+            && klu_l_rcond(symbolic, numeric, &common)
+            && std::isfinite(common.rcond) && common.rcond >= 1e-12) { return; }
+        klu_l_free_numeric(&numeric, &common);
+        numeric = klu_l_factor(rp.data(), ci.data(), nz.data(), symbolic, &common);
+        if (!numeric) { fail(); }
+    }
+};
+struct ResistorState { size_t original; CompactResistor d; };
+struct Voltage {
+    size_t device, positive, negative, current, source;
+    double pn1, pn2, pn3, pn4;
+};
+struct Phase { size_t device, current, source; double pn1, pn2; };
+struct Injection { size_t row, source; double coefficient; };
+struct Capture { size_t original, local; std::vector<double>* history; };
+struct Before { size_t original, local; std::array<double, 2> history{}; };
+struct SourceCapture { size_t local; std::vector<double>* history; };
+struct Block {
+    std::vector<int64_t> rp{0}, ci, original;
+    std::vector<double> nz, x, rhs;
+    std::vector<uint8_t> kinds;
+    std::vector<detail::Junction> junctions;
+    std::vector<ResistorState> resistors;
+    std::vector<Voltage> voltages;
+    std::vector<Phase> phases;
+    std::vector<Injection> injections;
+    std::vector<Capture> captures;
+    std::vector<Before> before;
+    std::vector<Function> sources;
+    std::vector<size_t> sourceOriginal;
+    std::vector<double> sourceValues;
+    std::vector<SourceCapture> sourceCaptures;
+    bool retry = false;
+    bool condensed=false,symmetricUsed=false;
+    size_t solveDimension=0,symmetricFallbacks=0,vectorized=0,nodalFallbacks=0;
+    std::exception_ptr error;
+
+    void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options) {
+        Solver solver(options.tuneKlu && original.size()>=16),nodalKlu(options.tuneKlu && original.size()>=16);
+        detail::NodalReduction reduction;
+        detail::SymmetricSolve symmetric;
+        std::vector<bool> needed(original.size(),false);
+        const auto require=[&](size_t index) { if(index<needed.size()) { needed[index]=true; } };
+        for(const auto& j:junctions) { require(j.d.positive);require(j.d.negative);require(j.d.variable); }
+        for(const auto& r:resistors) { require(r.d.positive);require(r.d.negative); }
+        for(const auto& v:voltages) { require(v.positive);require(v.negative); }
+        for(const auto& capture:captures) { require(capture.local); }
+        for(const auto& capture:before) { require(capture.local); }
+        std::vector<bool> rhsWritten(original.size(),false),accumulated(original.size(),false);
+        const auto stamp_row=[&](size_t index) { if(index<rhsWritten.size()) { rhsWritten[index]=true; } };
+        const auto add_row=[&](size_t index) {
+            if(index<rhsWritten.size()) { rhsWritten[index]=true;accumulated[index]=true; }
+        };
+        for(const auto& j:junctions) {
+            stamp_row(j.d.variable);stamp_row(j.d.current);
+            if(j.d.thermal) { add_row(j.d.positive);add_row(j.d.negative); }
+        }
+        for(const auto& r:resistors) {
+            stamp_row(r.d.current);
+            if(r.d.thermal) { add_row(r.d.positive);add_row(r.d.negative); }
+        }
+        for(const auto& v:voltages) { stamp_row(v.current); }
+        for(const auto& p:phases) { stamp_row(p.current); }
+        for(const auto& injection:injections) { add_row(injection.row); }
+        std::vector<size_t> clearBeforeStamp;
+        for(size_t row=0;row<accumulated.size();++row) {
+            if(accumulated[row]) { clearBeforeStamp.push_back(row); }
+        }
+        struct SharedHistory { size_t junction,resistor;int64_t from,to; };
+        std::vector<SharedHistory> sharedHistories;
+        std::vector<size_t> ownResistors;
+        if(!resistors.empty()) {
+            std::map<std::pair<int64_t,int64_t>,size_t> terminalPairs;
+            for(size_t k=0;k<junctions.size();++k) {
+                const auto& d=junctions[k].d;
+                if(!d.thermal && !accumulated[d.variable]) { terminalPairs.try_emplace({d.positive,d.negative},k); }
+            }
+            const auto same_bits=[](const double& a,const double& b) { return std::memcmp(&a,&b,sizeof(double))==0; };
+            for(size_t k=0;k<resistors.size();++k) {
+                const auto& r=resistors[k].d;
+                const auto found=terminalPairs.find({r.positive,r.negative});
+                if(!r.thermal && found!=terminalPairs.end()) {
+                    const auto& j=junctions[found->second].d;
+                    if(same_bits(j.pn1,r.pn1) && same_bits(j.pn2,r.pn2)
+                        && same_bits(j.pn3,r.pn3) && same_bits(j.pn4,r.pn4)) {
+                        sharedHistories.push_back({found->second,k,j.variable,r.current});
+                        continue;
+                    }
+                }
+                ownResistors.push_back(k);
+            }
+        }
+        bool rejectReduction=false,fusedProjection=false;
+        size_t solves=0;
+        const auto refactor=[&] {
+            solves=0;
+            condensed=!rejectReduction && options.condenseNodes && original.size()>=options.minNodalUnknowns
+                && reduction.build(rp,ci,nz,kinds,needed,rhsWritten);
+            solveDimension=condensed?reduction.size():original.size();
+            symmetricUsed=false;fusedProjection=false;
+            if(condensed && solveDimension==0) { return; }
+            if(condensed && options.symmetricSolve) {
+                symmetricUsed=symmetric.factor(reduction.rp,reduction.ci,reduction.nz);
+                if(symmetricUsed) { fusedProjection=symmetric.pack_projection(reduction); }
+                if(!symmetricUsed) {
+                    ++symmetricFallbacks;++nodalFallbacks;
+                    rejectReduction=true;condensed=false;solveDimension=original.size();
+                }
+            }
+            if(!symmetricUsed) {
+                if(condensed) { nodalKlu.factor(reduction.rp,reduction.ci,reduction.nz); }
+                else { solver.factor(rp,ci,nz); }
+            }
+        };
+        refactor();
+        std::vector<double> angles(junctions.size()),sines(junctions.size()),unmodified,fullUnmodified;
+        const bool lean=options.vectorJunctions && junctions.size()>=4;
+        const bool vectors=lean && detail::vector_sine_available();
+        vectorized=vectors?(junctions.size()/4)*4:0;
+        for(auto& junction:junctions) {
+            junction.cap1=(2.0*junction.d.capacitance)/h;
+            junction.cap2=junction.d.capacitance/(2.0*h);
+        }
+#ifdef JOSIM_AVX2_DEVICES
+        std::vector<detail::JunctionPacket> packedJunctions;
+        if(vectors && original.size()<static_cast<size_t>(std::numeric_limits<int32_t>::max())
+            && std::none_of(junctions.begin(),junctions.end(),[](const detail::Junction& j) { return j.d.thermal; })) {
+            packedJunctions.reserve(junctions.size()/4);
+            for(size_t k=0;k+4<=junctions.size();k+=4) { packedJunctions.emplace_back(junctions.data()+k); }
+        }
+        const size_t packedCount=packedJunctions.size()*4;
+#else
+        const size_t packedCount=0;
+#endif
+        const double advance = (1.0 / Constants::SIGMA) * ((2.0 * h) / 3.0);
+        for (int64_t i = -startup; i < samples; ++i) {
+            // In the condensed path the stamps stay in this vector.
+            // Assignment rows overwrite their entries and untouched rows stay zero.
+            if(condensed) {
+                for(const size_t row:clearBeforeStamp) { rhs[row]=0.0; }
+            } else { std::fill(rhs.begin(),rhs.end(),0.0); }
+            for (size_t k=0; k<sources.size(); ++k) { sourceValues[k]=sources[k].value(i*h); }
+            bool changed = false;
+            Function::NoiseInterpolation interpolation{i*h};
+            const bool checkAdvance = (double)i / (double)samples > 0.01;
+            // These older slots are public final-state diagnostics only. Five
+            // final updates recover them exactly, including very short runs.
+            const bool keepColdHistory=!lean || i>=samples-5;
+            const auto prepare=[&](detail::Junction& junction) {
+                auto& d = junction.d;
+                d.pn1 = x[d.positive] - x[d.negative];
+                d.vn1 = x[d.variable];
+                const double v0 = (5.0 / 2.0) * d.vn1 - 2.0 * d.vn2 + (1.0 / 2.0) * d.vn3;
+                d.predicted = v0;
+                d.phi0 = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2 + advance * v0;
+                if (checkAdvance && std::abs(d.phi0 - d.pn1) > 0.20 * Constants::TWO_PI) {
+                    retry = true; return false;
+                }
+                rhs[d.variable] = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
+                if(keepColdHistory) {
+                    d.pn4=d.pn3;d.pn3=d.pn2;
+                    d.vn6=d.vn5;d.vn5=d.vn4;d.vn4=d.vn3;
+                }
+                d.pn2=d.pn1;d.vn3=d.vn2;
+                int noiseRegion=0;
+                if (d.variableResistance) {
+                    double stamp;
+                    if (std::abs(v0) < d.lower) { stamp = d.subgap; d.it = 0.0; }
+                    else if (std::abs(v0) < d.upper) {
+                        stamp = d.transition;
+                        noiseRegion=1;
+                        d.it = v0 < 0 ? -d.transitionCurrent : d.transitionCurrent;
+                    } else { stamp = d.normal; d.it = 0.0;noiseRegion=2; }
+                    if (stamp != d.stamp) { d.stamp = stamp; nz[junction.coefficient] = stamp; changed = true; }
+                }
+                if (d.thermal) {
+                    // Match the general kernel: select this step's active
+                    // conductance before taking exactly one thermal sample.
+                    // Keep the original Function cursor and global draw order.
+                    auto& source=*d.thermal;
+                    *source.amplitude=noiseRegion==0 ? source.subgap :
+                        (noiseRegion==1 ? source.transition : source.normal);
+                    const double noise=source.function->thermal_value(interpolation);
+                    if (d.positive<original.size()) { rhs[d.positive]-=noise; }
+                    if (d.negative<original.size()) { rhs[d.negative]+=noise; }
+                }
+                return true;
+            };
+            const auto finish=[&](detail::Junction& junction,double sine) {
+                auto& d=junction.d;
+                const double supercurrent=d.critical*(d.harmonic*sine);
+                const double cap1=lean?junction.cap1:((2.0*d.capacitance)/h);
+                const double cap2=lean?junction.cap2:(d.capacitance/(2.0*h));
+                rhs[d.current]=d.stamp*(supercurrent-cap1*d.vn1+cap2*d.vn2+d.it);
+                d.vn2=d.vn1;
+            };
+            if(lean) {
+#ifdef JOSIM_AVX2_DEVICES
+                for(size_t packet=0;packet<packedJunctions.size();++packet) {
+                    if(!packedJunctions[packet].prepare(x.data(),rhs.data(),nz.data(),angles.data()+packet*4,
+                            advance,checkAdvance,keepColdHistory,changed)) {
+                        retry=true;return;
+                    }
+                }
+#endif
+                for(size_t k=packedCount;k<junctions.size();++k) {
+                    auto& junction=junctions[k];if(!prepare(junction)) { return; }
+                    angles[k]=junction.d.phi0-junction.d.offset;
+                }
+                detail::sine_batch(angles.data(),sines.data(),sines.size(),vectors);
+#ifdef JOSIM_AVX2_DEVICES
+                for(size_t packet=0;packet<packedJunctions.size();++packet) {
+                    packedJunctions[packet].finish(rhs.data(),sines.data()+packet*4);
+                }
+#endif
+                for(size_t k=packedCount;k<junctions.size();++k) { finish(junctions[k],sines[k]); }
+            } else {
+                for(auto& junction:junctions) {
+                    if(!prepare(junction)) { return; }
+                    finish(junction,std::sin(junction.d.phi0-junction.d.offset));
+                }
+            }
+            if(changed) { refactor(); }
+            for (const auto& injection : injections) {
+                rhs[injection.row] += injection.coefficient * sourceValues[injection.source];
+            }
+            for(const auto& share:sharedHistories) { rhs[share.to]=rhs[share.from]; }
+            for(const size_t k:ownResistors) {
+                auto& d=resistors[k].d;
+                if (d.thermal) {
+                    const double noise=d.thermal->thermal_value(interpolation);
+                    if (d.positive<original.size()) { rhs[d.positive]-=noise; }
+                    if (d.negative<original.size()) { rhs[d.negative]+=noise; }
+                }
+                d.pn1 = x[d.positive] - x[d.negative];
+                rhs[d.current] = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
+                if(keepColdHistory) { d.pn4=d.pn3;d.pn3=d.pn2; }
+                d.pn2=d.pn1;
+            }
+            for (auto& d : voltages) {
+                d.pn1 = x[d.positive] - x[d.negative];
+                rhs[d.current] = ((2 * h) / (3 * Constants::SIGMA)) * sourceValues[d.source]
+                                  + (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
+                d.pn4 = d.pn3; d.pn3 = d.pn2; d.pn2 = d.pn1;
+            }
+            for (auto& d : phases) {
+                const double phase = sourceValues[d.source];
+                rhs[d.current] = phase; d.pn2 = d.pn1; d.pn1 = phase;
+            }
+            const bool checkOriginal=condensed && (solves<4 || solves%256==0 || i==samples-1);
+            if(checkOriginal) { fullUnmodified=rhs; }
+            bool finiteSolution=false;
+            if(condensed) {
+                const bool checkSymmetric=solves<4 || solves%256==0;
+                const std::vector<double>* permuted=nullptr;
+                if(symmetricUsed && fusedProjection && !checkSymmetric) {
+                    permuted=&symmetric.solve_projected(reduction,rhs);
+                } else {
+                    reduction.project_from(rhs);
+                    if(solveDimension) {
+                        if(symmetricUsed) {
+                            const bool check=checkSymmetric;
+                            if(check) { unmodified=reduction.rhs; }
+                            symmetric.solve(reduction.rhs);
+                            if(check) {
+                                bool accurate=true;
+                                double maximum=0;
+                                for(double value:reduction.rhs) { maximum=std::max(maximum,std::abs(value)); }
+                                for(size_t row=0;row<solveDimension;++row) {
+                                    double residual=-unmodified[row],scale=std::abs(unmodified[row]);
+                                    for(auto k=reduction.rp[row];k<reduction.rp[row+1];++k) {
+                                        const double term=reduction.nz[k]*reduction.rhs[reduction.ci[k]];
+                                        residual+=term;scale+=std::abs(reduction.nz[k])*maximum;
+                                    }
+                                    accurate=accurate && std::isfinite(residual) && std::isfinite(scale) && std::abs(residual)<=1e-10*scale+1e-300;
+                                }
+                                if(!accurate) {
+                                    symmetricUsed=false;++symmetricFallbacks;
+                                    nodalKlu.factor(reduction.rp,reduction.ci,reduction.nz);
+                                    reduction.rhs=unmodified;
+                                }
+                            }
+                        }
+                        if(!symmetricUsed && !klu_l_tsolve(nodalKlu.symbolic,nodalKlu.numeric,solveDimension,1,reduction.rhs.data(),&nodalKlu.common)) {
+                            nodalKlu.fail();
+                        }
+                    }
+                }
+                // Device stamps have finished using the previous solution.
+                // Leave unobserved slots alone except on complete reconstructions.
+                finiteSolution=reduction.expand_into(rhs,x,checkOriginal || i==samples-1,permuted);
+                if(checkOriginal) {
+                    bool accurate=true;
+                    // Backward error is normalized within physical units.
+                    // A nearly zero row can inherit roundoff from nonzero
+                    // neighboring phases/currents; its own tiny terms alone
+                    // are not a meaningful error scale.
+                    double maxima[3]={0,0,0};
+                    const auto unit=[&](size_t column) { return kinds[column]==0?0:(kinds[column]==3?1:2); };
+                    for(size_t k=0;k<original.size();++k) { maxima[unit(k)]=std::max(maxima[unit(k)],std::abs(x[k])); }
+                    for(size_t row=0;row<original.size();++row) {
+                        double residual=-fullUnmodified[row],scale=std::abs(fullUnmodified[row]);
+                        for(auto k=rp[row];k<rp[row+1];++k) {
+                            const double term=nz[k]*x[ci[k]];residual+=term;
+                            scale+=std::abs(nz[k])*maxima[unit(ci[k])];
+                        }
+                        accurate=accurate && std::isfinite(residual) && std::isfinite(scale) && std::abs(residual)<=1e-10*scale+1e-300;
+                    }
+                    if(!accurate) {
+                        rejectReduction=true;condensed=false;symmetricUsed=false;++nodalFallbacks;
+                        solveDimension=original.size();solver.factor(rp,ci,nz);rhs=fullUnmodified;
+                        if(!klu_l_tsolve(solver.symbolic,solver.numeric,original.size(),1,rhs.data(),&solver.common)) { solver.fail(); }
+                    }
+                }
+            } else if(!klu_l_tsolve(solver.symbolic,solver.numeric,original.size(),1,rhs.data(),&solver.common)) {
+                solver.fail();
+            }
+            ++solves;
+            if (!condensed) { x.swap(rhs); }
+            if (!finiteSolution && !detail::bounded_values(x.data(),x.size())) {
+                Errors::simulation_errors(SimulationErrors::SOLVER_FAILURE, "Non-finite solution; model or numerical range exceeded");
+            }
+            if (i < 0) {
+                for (auto& capture : before) {
+                    capture.history[1] = capture.history[0]; capture.history[0] = x[capture.local];
+                }
+            } else {
+                for (const auto& capture : captures) { capture.history->push_back(x[capture.local]); }
+                for (const auto& capture : sourceCaptures) { capture.history->push_back(sourceValues[capture.local]); }
+            }
+        }
+#ifdef JOSIM_AVX2_DEVICES
+        for(size_t packet=0;packet<packedJunctions.size();++packet) {
+            packedJunctions[packet].unpack(junctions.data()+packet*4);
+        }
+#endif
+        for(const auto& share:sharedHistories) {
+            const auto& j=junctions[share.junction].d;
+            auto& r=resistors[share.resistor].d;
+            r.pn1=j.pn1;r.pn2=j.pn2;r.pn3=j.pn3;r.pn4=j.pn4;
+        }
+    }
+};
+
+unsigned available_cpus() {
+#ifdef __linux__
+    cpu_set_t allowed;
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
+        return std::max(1, CPU_COUNT(&allowed));
+    }
+#endif
+    return std::max(1u, std::thread::hardware_concurrency());
+}
+} // namespace
+
+bool Simulation::run_blocks(Matrix& matrix) {
+    // Conservative specialization: arbitrary models, stochastic sources,
+    // capacitor initial conditions and voltage-mode dynamics use the general
+    // path. Its full equation/trace semantics remain available without remapping.
+    if (!options_.directLayout || !options_.compactDevices || atyp_ != AnalysisType::Phase
+        || !nonlinearInductors_.empty()) { return false; }
+    const auto& c = matrix.components;
+    if (c.devices.size() != c.junctionIndices.size() + c.resistorIndices.size() + c.inductorIndices.size()
+                            + c.vsIndices.size() + c.psIndices.size()) { return false; }
+    for (const auto& source : matrix.sourcegen) { if (source.stochastic()) { return false; } }
+    prepare_compact(matrix,true);
+    if (!genericJunctions_.empty() || !genericResistors_.empty()) { return false; }
+    const bool thermal=std::any_of(compactJunctions_.begin(),compactJunctions_.end(),
+        [](const auto& d){return d.thermal!=nullptr;}) ||
+        std::any_of(compactResistors_.begin(),compactResistors_.end(),[](const auto& d){return d.thermal!=nullptr;});
+    const auto& rp = driven_.active() ? driven_.rp : matrix.rp;
+    const auto& ci = driven_.active() ? driven_.ci : matrix.ci;
+    const auto& nz = driven_.active() ? driven_.nz : matrix.nz;
+    const size_t n = rp.size()-1;
+    std::vector<int64_t> retained;
+    if (driven_.active()) { retained = driven_.retained(); }
+    else { retained.resize(n); std::iota(retained.begin(), retained.end(), 0); }
+    std::vector<int64_t> reduced(matrix.branchIndex+1, -1);
+    for (size_t k=0; k<n; ++k) { reduced[retained[k]] = k; }
+    // Requested eliminated potentials/currents need original-row reconstruction.
+    // Retain the general implementation for those requests, including the
+    // implicit "all unknowns" result set.
+    for (auto k : retainedIndices_) { if (reduced[k] < 0) { return false; } }
+    for (const auto& history : results.phaseBefore) { if (reduced[history.first] < 0) { return false; } }
+
+    std::vector<size_t> parent(n), group(n), local(n);
+    std::iota(parent.begin(), parent.end(), 0);
+    const auto find = [&](size_t node) {
+        while (parent[node] != node) { parent[node] = parent[parent[node]]; node = parent[node]; }
+        return node;
+    };
+    for (size_t row=0; row<n; ++row) {
+        for (auto k=rp[row]; k<rp[row+1]; ++k) {
+            const auto a=find(row), b=find(ci[k]);
+            if (a!=b) { parent[b]=a; }
+        }
+    }
+    // History reads are dependencies too. In particular a junction with equal
+    // terminals can have its nodal entries cancel out of the sparse matrix,
+    // even though the ordinary kernel still reads that node's previous phase.
+    for (const auto& variant : c.devices) {
+        const bool supported=std::visit([&](const auto& device) {
+            using T=std::decay_t<decltype(device)>;
+            if constexpr (std::is_same_v<T,Inductor>) { return true; }
+            else {
+                const auto current=device.indexInfo.currentIndex_;
+                if (!current || reduced[*current]<0) { return false; }
+                const auto link=[&](size_t original) {
+                    if (reduced[original]<0) { return false; }
+                    const auto a=find(reduced[*current]), b=find(reduced[original]);
+                    if (a!=b) { parent[b]=a; }
+                    return true;
+                };
+                for (const auto& terminal : {device.indexInfo.posIndex_,device.indexInfo.negIndex_}) {
+                    if (terminal && !link(*terminal)) { return false; }
+                }
+                if constexpr (std::is_same_v<T,JJ>) { if (!link(device.variableIndex_)) { return false; } }
+                return true;
+            }
+        },variant);
+        if (!supported) { return false; }
+    }
+    std::vector<Block> blocks;
+    std::vector<int64_t> rootBlock(n, -1);
+    for (size_t k=0; k<n; ++k) {
+        const auto root=find(k);
+        if (rootBlock[root] < 0) { rootBlock[root]=blocks.size(); blocks.emplace_back(); }
+        group[k]=rootBlock[root]; auto& block=blocks[group[k]];
+        local[k]=block.original.size(); block.original.push_back(retained[k]);block.kinds.push_back(0);
+    }
+    // Compile every original index into its worker-local coordinate once.
+    // The process-global Gaussian stream must retain the ordinary per-step
+    // JJ/source/resistor order. Independent noisy blocks retain the general
+    // path rather than changing seeded trajectories or racing that stream.
+    if (thermal && blocks.size()!=1) { return false; }
+    const auto index = [&](size_t original, size_t owner) -> size_t {
+        if (original == static_cast<size_t>(matrix.branchIndex)) { return blocks[owner].original.size(); }
+        const auto red=reduced.at(original);
+        if (red < 0 || group[red] != owner) { throw std::logic_error("Cross-block device dependency"); }
+        return local[red];
+    };
+    for (size_t row=0; row<n; ++row) {
+        auto& block=blocks[group[row]];
+        for (auto k=rp[row]; k<rp[row+1]; ++k) {
+            block.ci.push_back(local[ci[k]]); block.nz.push_back(nz[k]);
+        }
+        block.rp.push_back(block.nz.size());
+    }
+    for (size_t k=0; k<compactJunctions_.size(); ++k) {
+        auto d=compactJunctions_[k]; const auto owner=group[reduced[d.current]];
+        d.positive=index(d.positive,owner); d.negative=index(d.negative,owner);
+        d.variable=index(d.variable,owner); d.current=index(d.current,owner);
+        const auto& block=blocks[owner]; size_t coefficient=block.nz.size();
+        for (auto j=block.rp[d.current]; j<block.rp[d.current+1]; ++j) {
+            if (block.ci[j] == d.current) { coefficient=j; break; }
+        }
+        if (coefficient==block.nz.size()) { throw std::logic_error("Missing junction stamp"); }
+        blocks[owner].junctions.push_back({k,coefficient,d});
+        blocks[owner].kinds[d.current]=2;blocks[owner].kinds[d.variable]=3;
+    }
+    for (size_t k=0; k<compactResistors_.size(); ++k) {
+        auto d=compactResistors_[k]; const auto owner=group[reduced[d.current]];
+        d.positive=index(d.positive,owner); d.negative=index(d.negative,owner); d.current=index(d.current,owner);
+        blocks[owner].resistors.push_back({k,d});blocks[owner].kinds[d.current]=1;
+    }
+    for(auto k:c.inductorIndices) {
+        const auto current=*std::get<Inductor>(c.devices[k]).indexInfo.currentIndex_;
+        if(reduced[current]>=0) { blocks[group[reduced[current]]].kinds[local[reduced[current]]]=4; }
+    }
+    for (auto k : c.vsIndices) {
+        const auto& d=std::get<VoltageSource>(c.devices[k]); const auto current=*d.indexInfo.currentIndex_;
+        const auto owner=group[reduced[current]];
+        blocks[owner].kinds[index(current,owner)]=5;
+        blocks[owner].voltages.push_back({static_cast<size_t>(k),
+            index(d.indexInfo.posIndex_.value_or(matrix.branchIndex),owner),
+            index(d.indexInfo.negIndex_.value_or(matrix.branchIndex),owner),index(current,owner),
+            static_cast<size_t>(d.sourceIndex_),d.pn1_,d.pn2_,d.pn3_,d.pn4_});
+    }
+    for (auto k : c.psIndices) {
+        const auto& d=std::get<PhaseSource>(c.devices[k]); const auto current=*d.indexInfo.currentIndex_;
+        const auto owner=group[reduced[current]];
+        blocks[owner].kinds[index(current,owner)]=5;
+        blocks[owner].phases.push_back({static_cast<size_t>(k),index(current,owner),
+                                      static_cast<size_t>(d.sourceIndex_),d.pn1_,d.pn2_});
+    }
+    // Compile the linear current-source projection at setup, instead of walking
+    // the eliminated trees and gathering/scattering all unknowns every step.
+    std::vector<double> unit(matrix.branchIndex+1), known(matrix.branchIndex+1);
+    for (const auto& source : c.currentsources) {
+        std::fill(unit.begin(),unit.end(),0.0);
+        if (source.indexInfo.posIndex_) { unit[*source.indexInfo.posIndex_] -= 1.0; }
+        if (source.indexInfo.negIndex_) { unit[*source.indexInfo.negIndex_] += 1.0; }
+        if (driven_.active()) { driven_.project(unit,known); }
+        for (size_t row=0; row<n; ++row) {
+            const double coefficient=driven_.active() ? driven_.rhs[row] : unit[retained[row]];
+            if (coefficient != 0.0) {
+                blocks[group[row]].injections.push_back({local[row],static_cast<size_t>(source.sourceIndex_),coefficient});
+            }
+        }
+    }
+    for (auto k : retainedIndices_) {
+        const auto owner=group[reduced[k]];
+        blocks[owner].captures.push_back({k,index(k,owner),&results.xVector[k].value()});
+    }
+    for (const auto& history : results.phaseBefore) {
+        const auto owner=group[reduced[history.first]];
+        blocks[owner].before.push_back({static_cast<size_t>(history.first),index(history.first,owner),{}});
+    }
+    for (auto& block : blocks) {
+        block.x.resize(block.original.size()+1,0.0); block.rhs.resize(block.original.size()+1,0.0);
+    }
+    int64_t startup=0;
+    if (startup_) {
+        const double proposed=2 * pow(10,(abs(log10(stepSize_))-12)*2+1);
+        startup=proposed>=1000 ? 1000 : static_cast<int64_t>(proposed);
+        if (!std::isfinite(static_cast<double>(startup)*stepSize_)) {
+            Errors::control_errors(ControlErrors::TRANS_ERROR,"Startup interval exceeds the supported range");
+        }
+    }
+    // Each worker owns the waveform cursors it uses. Evaluate a shared clock
+    // once per worker/step, rather than once per coupled inductor. Storage is
+    // bounded by the circuit, without a full source table for every timestep.
+    const auto addSource = [&](Block& block,size_t original) {
+        const auto found=std::find(block.sourceOriginal.begin(),block.sourceOriginal.end(),original);
+        if (found!=block.sourceOriginal.end()) { return static_cast<size_t>(found-block.sourceOriginal.begin()); }
+        block.sourceOriginal.push_back(original); block.sources.push_back(matrix.sourcegen[original]);
+        block.sourceValues.push_back(0.0); return block.sources.size()-1;
+    };
+    std::vector<int64_t> sourceOwner(matrix.sourcegen.size(),-1);
+    std::vector<size_t> sourceLocal(matrix.sourcegen.size());
+    for (size_t k=0; k<blocks.size(); ++k) {
+        auto& block=blocks[k];
+        for (auto& d : block.injections) { d.source=addSource(block,d.source); }
+        for (auto& d : block.voltages) { d.source=addSource(block,d.source); }
+        for (auto& d : block.phases) { d.source=addSource(block,d.source); }
+        for (size_t j=0; j<block.sourceOriginal.size(); ++j) {
+            const auto original=block.sourceOriginal[j];
+            if (sourceOwner[original]<0) { sourceOwner[original]=k; sourceLocal[original]=j; }
+        }
+    }
+    for (size_t k=0; k<sourceOwner.size(); ++k) {
+        // Keep even unused source generators' public final state coherent.
+        if (sourceOwner[k]<0) { sourceOwner[k]=0; sourceLocal[k]=addSource(blocks[0],k); }
+        if (k<results.sourceCurrents.size() && results.sourceCurrents[k]) {
+            blocks[sourceOwner[k]].sourceCaptures.push_back({sourceLocal[k],&results.sourceCurrents[k].value()});
+        }
+    }
+    unsigned workers=1;
+    if (options_.parallelBlocks) {
+        workers=std::min<size_t>(blocks.size(),options_.maxWorkers ? options_.maxWorkers : available_cpus());
+    }
+    // Largest first keeps an uneven set of fixtures from leaving one worker
+    // with all the long jobs. No timestep barriers or shared solver state.
+    std::vector<size_t> order(blocks.size()); std::iota(order.begin(),order.end(),0);
+    std::stable_sort(order.begin(),order.end(),[&](size_t a,size_t b) { return blocks[a].nz.size()>blocks[b].nz.size(); });
+    std::atomic<size_t> next{0};
+    const auto work=[&] {
+        for (;;) {
+            const auto job=next.fetch_add(1,std::memory_order_relaxed);
+            if (job>=order.size()) { return; }
+            auto& block=blocks[order[job]];
+            try { block.run(stepSize_,simSize_,startup,options_); }
+            catch (...) { block.error=std::current_exception(); }
+        }
+    };
+    std::vector<std::thread> threads;
+    threads.reserve(workers-1);
+    try { for (unsigned k=1; k<workers; ++k) { threads.emplace_back(work); } }
+    catch (const std::system_error&) { /* Existing workers and caller finish the queue. */ }
+    catch (...) {
+        for (auto& thread : threads) { thread.join(); }
+        throw;
+    }
+    work();
+    for (auto& thread : threads) { thread.join(); }
+    statistics_.directLayout=true; statistics_.independentBlocks=blocks.size(); statistics_.workers=threads.size()+1;
+    // Errors and restart requests are inspected only after all workers join.
+    // No partial histories or partially updated device objects escape a retry.
+    for (const auto& block : blocks) { if (block.error) { std::rethrow_exception(block.error); } }
+    for (const auto& block : blocks) { needsTR_=needsTR_ || block.retry; }
+    if (needsTR_) { return true; }
+    statistics_.solverUnknowns=0;statistics_.condensedBlocks=0;statistics_.symmetricBlocks=0;
+    statistics_.symmetricFallbacks=0;statistics_.vectorizedJunctions=0;statistics_.nodalFallbacks=0;
+    for(const auto& block:blocks) {
+        statistics_.solverUnknowns+=block.solveDimension;statistics_.condensedBlocks+=block.condensed;
+        statistics_.symmetricBlocks+=block.symmetricUsed;statistics_.symmetricFallbacks+=block.symmetricFallbacks;
+        statistics_.vectorizedJunctions+=block.vectorized;statistics_.nodalFallbacks+=block.nodalFallbacks;
+    }
+    x_.assign(matrix.branchIndex+1,0.0);
+    for (const auto& block : blocks) {
+        for (size_t k=0; k<block.original.size(); ++k) { x_[block.original[k]]=block.x[k]; }
+        for (const auto& junction : block.junctions) {
+            auto& d=compactJunctions_[junction.original]; const auto old=d; d=junction.d;
+            d.positive=old.positive; d.negative=old.negative; d.variable=old.variable; d.current=old.current;
+            if (d.variableResistance) {
+                auto& cold=std::get<JJ>(matrix.components.devices[d.device]); cold.update_value(d.predicted);
+                matrix.update_coefficient(d.device,cold.matrixInfo.nonZeros_.size()-1,cold.matrixInfo.nonZeros_.back());
+            }
+        }
+        for (const auto& resistor : block.resistors) {
+            auto& d=compactResistors_[resistor.original]; const auto old=d; d=resistor.d;
+            d.positive=old.positive; d.negative=old.negative; d.current=old.current;
+        }
+        for (const auto& d : block.voltages) {
+            auto& cold=std::get<VoltageSource>(matrix.components.devices[d.device]);
+            cold.pn1_=d.pn1; cold.pn2_=d.pn2; cold.pn3_=d.pn3; cold.pn4_=d.pn4;
+        }
+        for (const auto& d : block.phases) {
+            auto& cold=std::get<PhaseSource>(matrix.components.devices[d.device]); cold.pn1_=d.pn1; cold.pn2_=d.pn2;
+        }
+        for (const auto& capture : block.before) { results.phaseBefore.at(capture.original)=capture.history; }
+    }
+    results.timeAxis.clear();
+    for (int64_t i=0; i<simSize_; ++i) { results.timeAxis.push_back(i*stepSize_); }
+    for (size_t k=0; k<sourceOwner.size(); ++k) {
+        matrix.sourcegen[k]=std::move(blocks[sourceOwner[k]].sources[sourceLocal[k]]);
+    }
+    return true;
+}

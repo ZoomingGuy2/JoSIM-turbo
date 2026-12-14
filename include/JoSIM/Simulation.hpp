@@ -4,6 +4,8 @@
 #define JOSIM_SIMULATION_HPP
 
 #include "JoSIM/Errors.hpp"
+#include "JoSIM/CompactDevices.hpp"
+#include "JoSIM/DrivenInductors.hpp"
 #include "JoSIM/LUSolve.hpp"
 #include "JoSIM/Matrix.hpp"
 #include "JoSIM/Misc.hpp"
@@ -31,11 +33,49 @@ class Results {
     std::unordered_map<int64_t, std::array<double, 2>> phaseBefore;
 };
 
+struct SimulationOptions {
+    bool reduceDrivenInductors = true;
+    bool compactDevices = true;
+    bool directLayout = true;
+    bool parallelBlocks = true;
+    // Zero selects the available CPU count; workers are bounded by block count.
+    unsigned maxWorkers = 0;
+    bool tuneKlu = true;
+    bool condenseNodes = true;
+    bool symmetricSolve = true;
+    bool vectorJunctions = true;
+    // Transformation overhead dominates tiny blocks.
+    size_t minNodalUnknowns = 16;
+};
+
+struct SimulationStatistics {
+    size_t originalUnknowns = 0, solverUnknowns = 0, eliminatedBranches = 0;
+    size_t compactJunctions = 0, compactResistors = 0;
+    bool directLayout = false;
+    size_t independentBlocks = 0, workers = 1;
+    size_t condensedBlocks = 0, symmetricBlocks = 0, symmetricFallbacks = 0;
+    size_t vectorizedJunctions = 0, nodalFallbacks = 0;
+};
+
 class Simulation {
   private:
     // Preserve the existing class layout while retiring the unused selection.
     [[maybe_unused]] bool SLU = false;
     std::vector<double> x_, b_;
+    // Workspaces survive steps and Newton/backtracking iterations.
+    std::vector<double> trial_, candidate_, next_, residuals_, tolerances_, nextResiduals_;
+    std::vector<size_t> retainedIndices_;
+    SimulationOptions options_;
+    SimulationStatistics statistics_;
+    DrivenInductors driven_;
+    std::vector<CompactJunction> compactJunctions_;
+    std::vector<CompactResistor> compactResistors_;
+    std::vector<ThermalJunction> thermalJunctions_;
+    std::vector<int64_t> genericJunctions_, genericResistors_;
+    void prepare_compact(Matrix& matrix, bool thermal = false);
+    void sync_compact(Matrix& matrix);
+    void handle_compact_junctions(Matrix& matrix, int64_t i);
+    void handle_compact_resistors();
     int64_t             simSize_;
     JoSIM::AnalysisType atyp_;
     bool                minOut_;
@@ -55,6 +95,7 @@ class Simulation {
     bool initialize_capacitors(Matrix& mObj);
     void factorize(Matrix& mObj);
     bool solve_step(Matrix& mObj);
+    bool run_blocks(Matrix& mObj);
     void setup(Input& iObj, Matrix& mObj);
     void trans_sim(Matrix& mObj);
     void setup_b(Matrix& mObj, int64_t i, double step, double factor = 1);
@@ -74,7 +115,8 @@ class Simulation {
   public:
     Results results;
 
-    Simulation(Input& iObj, Matrix& mObj);
+    Simulation(Input& iObj, Matrix& mObj, SimulationOptions options = {});
+    const SimulationStatistics& statistics() const { return statistics_; }
 };
 } // namespace JoSIM
 #endif // JOSIM_SIMULATION_HPP

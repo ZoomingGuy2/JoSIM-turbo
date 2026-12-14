@@ -50,12 +50,20 @@ struct PNoiseState {
 };
 
 class Function {
+  public:
+    struct NoiseInterpolation {
+        double time,begin=0.0,end=0.0,fraction=0.0;
+        bool valid=false;
+    };
+
   private:
     FunctionType               fType_ = FunctionType::PWL;
     std::vector<double>        timeValues_;
     std::vector<double>        ampValues_;
     std::vector<double>        miscValues_;
     std::optional<PNoiseState> pnoise_;
+    size_t                    segment_ = 0;
+    size_t                    find_segment(double x);
 
     void                       parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s);
     void                       parse_pulse(const tokens_t& t, const Input& iObj, const string_o& s);
@@ -72,7 +80,7 @@ class Function {
     double                     return_pulse(double& x);
     double                     return_sin(double& x);
     double                     return_cus(double& x);
-    double                     return_noise(double& x);
+    double                     return_noise(double& x,NoiseInterpolation* scratch=nullptr);
     double                     return_pnoise(double& x);
     double                     return_fnoise(double& x);
     double                     return_icnoise(double& x);
@@ -84,13 +92,18 @@ class Function {
     Function() {};
     void                       parse_function(const std::string& str, const Input& iObj, const string_o& subckt);
     double                     value(double x);
+    double                     thermal_value(NoiseInterpolation& scratch);
+    bool stochastic() const {
+        return fType_ == FunctionType::NOISE || fType_ == FunctionType::PNOISE
+            || fType_ == FunctionType::FNOISE || fType_ == FunctionType::ICNOISE;
+    }
     void                       ampValues(std::vector<double> values);
 
     std::vector<double>&       ampValuesRef() { return ampValues_; }
 
     const std::vector<double>& ampValues() const { return ampValues_; }
 
-    void                       clearMisc() { miscValues_.clear(); }
+    void                       clearMisc() { miscValues_.clear(); segment_ = 0; }
 
 
 

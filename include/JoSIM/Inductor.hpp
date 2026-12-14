@@ -68,6 +68,7 @@ class Inductor : public BasicComponent {
     double flux(double current) const;
     double differential_inductance(double current) const;
     bool linearize(double current, double timestep);
+    size_t self_coefficient_index() const { return selfIndex_; }
 
     void                  update_timestep(const double& factor) override;
 

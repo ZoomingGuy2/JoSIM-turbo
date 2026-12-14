@@ -12,6 +12,7 @@
 #include "JoSIM/Rng.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -380,8 +381,12 @@ void Matrix::create_nz() {
             nz.emplace_back(ti.first);
         }
     }
+    // Offsets are rebuilt with the full numeric array, including after retries.
+    deviceOffsets_.clear();
+    deviceOffsets_.reserve(components.devices.size());
     // Loop through all the devices
     for (auto& i : components.devices) {
+        deviceOffsets_.push_back(nz.size());
         // Get each device's non zero vector
         const auto& nonZeros = std::visit(
                 [](const auto& device) noexcept -> const std::vector<double>& { return device.matrixInfo.nonZeros_; },
@@ -389,6 +394,16 @@ void Matrix::create_nz() {
         // Insert the non zero vector of the device into the greater vector
         nz.insert(nz.end(), nonZeros.begin(), nonZeros.end());
     }
+}
+
+void Matrix::update_coefficient(size_t device, size_t localIndex, double value) {
+    if (!std::isfinite(value)) {
+        Errors::simulation_errors(SimulationErrors::INVALID_MATRIX, "Non-finite coefficient.");
+    }
+    const auto begin = deviceOffsets_.at(device);
+    const auto end = device + 1 < deviceOffsets_.size() ? deviceOffsets_[device + 1] : nz.size();
+    if (localIndex >= end - begin) { throw std::out_of_range("Invalid device coefficient index"); }
+    nz.at(begin + localIndex) = value;
 }
 
 void Matrix::create_ci() {

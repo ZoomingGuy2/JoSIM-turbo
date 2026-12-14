@@ -34,6 +34,21 @@ class CliRegression(unittest.TestCase):
                     rows = list(csv.reader(stream))
             return result, rows
 
+    def test_worker_budget(self):
+        deck="I1 0 A DC 1u\nR1 A 0 10\nI2 0 B DC 2u\nR2 B 0 20\n.tran .1p 2p DST\n.print NODEP A\n.print NODEP B\n"
+        expected=None
+        for args,count in [((),1),(("--threads","1"),1),(("--threads=2",),2),(("-j","2"),2)]:
+            result,rows=self.run_deck(deck,extra=("-V","1",*args))
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertIn(f"Independent blocks/workers: 2 / {count}",result.stdout)
+            if expected is None:expected=rows
+            self.assertEqual(expected,rows)
+        for value in ["0","-1","1.5","foo","1025","999999999999999999999",""]:
+            result,rows=self.run_deck(deck,extra=(f"--threads={value}",))
+            self.assertNotEqual(result.returncode,0)
+            self.assertIsNone(rows)
+            self.assertIn("Thread count",result.stdout+result.stderr)
+
     def test_pulse_invalid_parameters_fail_without_output(self):
         for mode in (0, 1):
             for verbose in (0, 1):

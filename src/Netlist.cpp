@@ -163,6 +163,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         const Subcircuit* definition = nullptr;
         tokens_t io;
         std::string path;
+        std::string type;
         string_o scope;
         size_t next = 0;
         size_t first = 0;
@@ -170,6 +171,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
     };
     std::vector<Frame> stack(1);
     expNetlist.clear();
+    expandedOrigins.clear();
     nodeAliases.clear();
     mainNodeCounts.clear();
     while (!stack.empty()) {
@@ -187,6 +189,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         }
         auto tokens = frame.definition ? frame.definition->lines[frame.next++].first : maindesign[frame.next++];
         if (tokens.front().front() != 'X') {
+            expandedOrigins.emplace_back(frame.type,tokens.front());
             const tokens_t empty;
             const auto& formal = frame.definition ? frame.definition->io : empty;
             expand_line(tokens, formal, frame.io, frame.path, frame.scope);
@@ -207,6 +210,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         }
         Frame child;
         child.definition = &definition;
+        child.type = type;
         child.io = std::move(io);
         child.path = label + (frame.path.empty() ? "" : "|" + frame.path);
         // Leading '|' distinguishes instance environments from type defaults.

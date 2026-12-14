@@ -92,6 +92,13 @@ example, with an ideal voltage source and one noisy junction across the same
 terminals, `-(I(Vdrive)+I(B))` recovers the injected thermal current. There is no
 separate named trace for an internal thermal source.
 
+For an eligible single connected phase-mode block, internal thermal sources
+retain the compact-device and reduced solver paths. Noise samples are applied
+in the original per-step JJ/source/resistor order and use the original source
+objects; selecting this path does not change bandwidth, generator, or device
+noise equations. Multiple independent noisy blocks, explicit stochastic source
+generators and unsupported junction models retain the general implementation.
+
 ## Power-law noise
 
 ```spice

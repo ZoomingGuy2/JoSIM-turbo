@@ -61,23 +61,39 @@ void validate_matrix(const Matrix& matrix) {
 
 } // namespace
 
-Simulation::Simulation(Input& iObj, Matrix& mObj) {
+Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : options_(options) {
     while (needsTR_) {
         validate_matrix(mObj);
         // Do generic simulation setup for given step size
         setup(iObj, mObj);
+        driven_.build(mObj, retainedIndices_, options_.reduceDrivenInductors && nonlinearInductors_.empty());
+        statistics_.originalUnknowns = mObj.branchIndex;
+        statistics_.solverUnknowns = driven_.active() ? driven_.rp.size() - 1 : mObj.branchIndex;
+        statistics_.eliminatedBranches = driven_.branches();
+        auto& rp = driven_.active() ? driven_.rp : mObj.rp;
+        auto& ci = driven_.active() ? driven_.ci : mObj.ci;
+        auto& nz = driven_.active() ? driven_.nz : mObj.nz;
+        // This path owns a reduced layout and an independent solver per block.
+        // Unsupported models retain the general simulation path below.
+        if (run_blocks(mObj)) {
+            sync_compact(mObj);
+            if (!needsTR_) { break; }
+            reduce_step(iObj, mObj);
+            continue;
+        }
         // Do solver setup
         // KLU setup
         simOK_ = klu_l_defaults(&Common_);
         if (!simOK_) { solver_failure(Common_); }
         KluResources resources{Symbolic_, Numeric_, Common_};
-        Symbolic_ = klu_l_analyze(mObj.rp.size() - 1, &mObj.rp.front(), &mObj.ci.front(), &Common_);
+        Symbolic_ = klu_l_analyze(rp.size() - 1, rp.data(), ci.data(), &Common_);
         if (!Symbolic_) { solver_failure(Common_); }
-        Numeric_  = klu_l_factor(&mObj.rp.front(), &mObj.ci.front(), &mObj.nz.front(), Symbolic_, &Common_);
+        Numeric_  = klu_l_factor(rp.data(), ci.data(), nz.data(), Symbolic_, &Common_);
         if (!Numeric_) { solver_failure(Common_); }
 
         // Run transient simulation
         trans_sim(mObj);
+        sync_compact(mObj);
         // If step size is too large, reduce and try again
         if (needsTR_) {
             if (!nonlinearInductors_.empty() && nonlinearRetries_++ >= 8) {
@@ -91,10 +107,24 @@ Simulation::Simulation(Input& iObj, Matrix& mObj) {
 }
 
 void Simulation::factorize(Matrix& mObj) {
-    mObj.create_nz();
-    validate_matrix(mObj);
+    if (driven_.active()) { driven_.refresh(mObj); }
+    auto& rp = driven_.active() ? driven_.rp : mObj.rp;
+    auto& ci = driven_.active() ? driven_.ci : mObj.ci;
+    auto& nz = driven_.active() ? driven_.nz : mObj.nz;
+    // Topology is fixed and validated at setup. Changed coefficients are
+    // patched and checked at their known offsets before reaching this point.
+    if (klu_l_refactor(rp.data(), ci.data(), nz.data(), Symbolic_, Numeric_, &Common_)
+        && klu_l_rgrowth(rp.data(), ci.data(), nz.data(), Symbolic_, Numeric_, &Common_)
+        && std::isfinite(Common_.rgrowth) && Common_.rgrowth >= 1e-3
+        && klu_l_rcond(Symbolic_, Numeric_, &Common_)
+        && std::isfinite(Common_.rcond) && Common_.rcond >= 1e-12) {
+        needsLU_ = false;
+        return;
+    }
+    // Fixed pivots can become unsuitable after a junction transition. Restore
+    // numerical pivoting whenever refactorization fails or loses quality.
     klu_l_free_numeric(&Numeric_, &Common_);
-    Numeric_ = klu_l_factor(mObj.rp.data(), mObj.ci.data(), mObj.nz.data(), Symbolic_, &Common_);
+    Numeric_ = klu_l_factor(rp.data(), ci.data(), nz.data(), Symbolic_, &Common_);
     if (!Numeric_) { solver_failure(Common_); }
     needsLU_ = false;
 }
@@ -153,6 +183,15 @@ void Simulation::setup(Input& iObj, Matrix& mObj) {
     } else {
         results.xVector.resize(mObj.branchIndex, std::vector<double>(0));
     }
+    retainedIndices_.clear();
+    for (size_t index = 0; index < results.xVector.size(); ++index) {
+        if (results.xVector[index]) { retainedIndices_.push_back(index); }
+    }
+    candidate_.clear();
+    next_.clear();
+    residuals_.reserve(nonlinearInductors_.size());
+    tolerances_.reserve(nonlinearInductors_.size());
+    nextResiduals_.reserve(nonlinearInductors_.size());
     // The complete internal grid is retained, including when output is decimated.
     // Reserve only histories that are actually requested (or the default full set).
     try {
@@ -186,6 +225,9 @@ void Simulation::trans_sim(Matrix& mObj) {
     // Initialize the b matrix
     b_.resize(mObj.rp.size(), 0.0);
     capacitorIC_ = initialize_capacitors(mObj);
+    if (capacitorIC_) { mObj.create_nz(); }
+    x_.resize(static_cast<size_t>(mObj.branchIndex) + 1, 0.0); // permanent ground sentinel
+    prepare_compact(mObj);
     if (startup_) {
         // Stabilize the simulation before starting at t=0
         const double proposed = 2 * pow(10, (abs(log10(stepSize_)) - 12) * 2 + 1);
@@ -218,8 +260,8 @@ void Simulation::trans_sim(Matrix& mObj) {
         if (needsTR_) { return; }
         if (!solve_step(mObj)) { return; }
         // Store results (only requested, to prevent massive memory usage)
-        for (auto j = 0; j < results.xVector.size(); ++j) {
-            if (results.xVector.at(j)) { results.xVector.at(j).value().emplace_back(x_.at(j)); }
+        for (const auto index : retainedIndices_) {
+            results.xVector[index]->emplace_back(x_[index]);
         }
         // Store the time step
         results.timeAxis.emplace_back(step);
@@ -299,7 +341,8 @@ void Simulation::handle_cs(Matrix& mObj, double& step, const int64_t& i) {
 
 void Simulation::handle_resistors(Matrix& mObj, double& step) {
     double noiseVal;
-    for (const auto& j : mObj.components.resistorIndices) {
+    handle_compact_resistors();
+    for (const auto& j : genericResistors_) {
         auto&       temp = std::get<Resistor>(mObj.components.devices.at(j));
         if (temp.thermalNoise) {
             noiseVal = temp.thermalNoise.value().value(step);
@@ -331,6 +374,7 @@ void Simulation::handle_resistors(Matrix& mObj, double& step) {
 }
 
 void Simulation::handle_inductors(Matrix& mObj, double factor) {
+    if (options_.compactDevices && nonlinearInductors_.empty() && atyp_ == AnalysisType::Phase) { return; }
     for (const auto& j : mObj.components.inductorIndices) {
         auto& temp = std::get<Inductor>(mObj.components.devices.at(j));
         if (!nonlinearInductors_.empty()) {
@@ -353,7 +397,10 @@ void Simulation::handle_inductors(Matrix& mObj, double factor) {
                 needsTR_ = true;
                 return;
             }
-            if (temp.alpha_ > 0) { needsLU_ = temp.linearize(current, stepSize_ * factor) || needsLU_; }
+            if (temp.alpha_ > 0 && temp.linearize(current, stepSize_ * factor)) {
+                mObj.update_coefficient(j, temp.self_coefficient_index(), temp.matrixInfo.nonZeros_[temp.self_coefficient_index()]);
+                needsLU_ = true;
+            }
             b_.at(*temp.indexInfo.currentIndex_) = rhs;
         } else if (atyp_ == AnalysisType::Voltage) {
             // -2L/h Ip + L/2h Ip2
@@ -411,7 +458,9 @@ void Simulation::handle_capacitors(Matrix& mObj) {
 }
 
 void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor) {
-    for (const auto& j : mObj.components.junctionIndices) {
+    handle_compact_junctions(mObj, i);
+    if (needsTR_) { return; }
+    for (const auto& j : genericJunctions_) {
         auto&       temp  = std::get<JJ>(mObj.components.devices.at(j));
         const auto& model = temp.model_;
 
@@ -471,7 +520,10 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
         // ---- Update junction transition (may trigger LU refactor) ----
         if (model.rtype() == 1) {
             const bool testLU = temp.update_value(v0);
-            if (testLU && !needsLU_) { needsLU_ = true; }
+            if (testLU) {
+                mObj.update_coefficient(j, temp.matrixInfo.nonZeros_.size() - 1, temp.matrixInfo.nonZeros_.back());
+                needsLU_ = true;
+            }
         }
         // Apply one sample using the conductance selected for this step.
         if (temp.thermalNoise) {

@@ -50,6 +50,39 @@ void valid_simulation() {
     }
 }
 
+void incremental_matrix_values() {
+    auto run = input();
+    run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
+                             {{"L1", "N", "M", "1N", "ALPHA=1E4"}, std::nullopt},
+                             {{"R1", "M", "0", "1K"}, std::nullopt}};
+    JoSIM::Matrix matrix;
+    matrix.create_matrix(run);
+    const auto pattern = matrix.ci;
+    const auto rows = matrix.rp;
+    const auto index = matrix.components.inductorIndices.at(0);
+    auto& inductor = std::get<JoSIM::Inductor>(matrix.components.devices[index]);
+    for (double current : {0.0, .01, -.02, .1, 0.0}) {
+        inductor.linearize(current, run.transSim.tstep());
+        const auto local = inductor.self_coefficient_index();
+        matrix.update_coefficient(index, local, inductor.matrixInfo.nonZeros_[local]);
+        const auto patched = matrix.nz;
+        matrix.create_nz();
+        if (matrix.nz != patched || matrix.ci != pattern || matrix.rp != rows) {
+            throw std::runtime_error("Incremental numeric stamp differs from full assembly");
+        }
+    }
+    must_throw([&] { matrix.update_coefficient(index, 0, std::numeric_limits<double>::infinity()); },
+               "Non-finite coefficient");
+    bool rejected = false;
+    try { matrix.update_coefficient(index, inductor.matrixInfo.nonZeros_.size(), 0); }
+    catch (const std::out_of_range&) { rejected = true; }
+    if (!rejected) { throw std::runtime_error("Coefficient update crossed device boundary"); }
+    // Matrix copies/moves must retain numeric offsets, including after rebuild.
+    auto copy = matrix;
+    copy.update_coefficient(index, inductor.self_coefficient_index(), -123.0);
+    if (matrix.nz == copy.nz) { throw std::runtime_error("Copied matrix aliases numeric storage"); }
+}
+
 void output_flush_failure() {
     // Accept every character, then fail only when the writer flushes it.
     struct FailedBuffer : std::streambuf {
@@ -458,6 +491,7 @@ int main(int argc, char** argv) {
         const std::string selected = argc > 1 ? argv[1] : "all";
         if (selected == "all" || selected == "model" || selected == "beta") { beta_c_models(); }
         if (selected == "all" || selected == "nonlinear") { nonlinear_inductor_models(); }
+        incremental_matrix_values();
         // Repeated failures exercise solver cleanup; sanitizers check allocations.
         for (int i = 0; i < 8; ++i) {
             if (selected == "all" || selected == "missing") { missing_model(); }

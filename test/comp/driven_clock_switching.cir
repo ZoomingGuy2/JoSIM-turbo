@@ -1,0 +1,16 @@
+* Ordinary, noisy and general-CPR junctions share a coupled clock fixture.
+I1 0 P PWL(0 0 10p 300u 30p -300u 50p 300u 70p 0)
+LP P Q 30p
+LEND Q 0 20p
+LS S 0 30p
+K1 LP LS -.3
+B1 S 0 JM AREA=1
+RB S 0 10
+.model JM JJ(RTYPE=1 VG=2.8m DELV=.1m CAP=.07p R0=160 RN=16 ICRIT=.1m)
+I2 0 N PWL(0 0 10p 250u 30p -250u 50p 250u 70p 0)
+B2 N 0 JM TEMP=4.2
+I3 0 M PWL(0 0 10p 250u 30p -250u 50p 250u 70p 0)
+B3 M 0 GENERAL
+.model GENERAL JJ(RTYPE=1 VG=2.8m CAP=.07p R0=160 RN=16 ICRIT=.1m CPR={1,.1})
+.tran .1p 70p
+.end

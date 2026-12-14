@@ -1,0 +1,14 @@
+* Two ideal driven trees; signed coupling, reversed terminals, multiple injections.
+I1 0 P PWL(0 0 10p 100u 20p -50u 30p 20u)
+I2 Q 0 SIN(0 10u 10G)
+I3 0 T PWL(0 0 10p 20u 20p -30u 30p 10u)
+L1 P Q 30p
+L2 0 Q 40p
+L3 T 0 20p
+LS S 0 100p
+R1 S 0 10
+K1 L1 LS -.2
+K2 L3 L2 .1
+.tran .1p 30p
+* No PRINT: capture every unknown, including reconstructed primary potentials.
+.end

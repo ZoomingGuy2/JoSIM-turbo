@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added an optimized runtime for eligible phase-mode circuits, including
+  driven-inductor and nodal reduction, independent blocks, sparse LDLᵀ sweeps,
+  SIMD junction updates, and packed numerical checks.
+- Added a persistent local trial worker for compatible callers and buffered
+  CSV/DAT formatting on toolchains with floating-point `std::to_chars`.
+- Preserved seeded thermal-noise draw order in the optimized single-block path.
+- The shared library on this branch uses ABI version 10. Rebuild C++ consumers
+  against the matching headers and library.
+
 - Extended capacitor `IC=` initialization to phase sources and all four linear
   controlled sources (`E`, `F`, `G`, `H`) in both analysis modes. Initial source
   constraints, derivatives and phase offsets now supply consistent histories,
