@@ -113,30 +113,23 @@ all probed phases.
 
 ### Standalone example benchmarks
 
-These ten example netlists are directly under `test/`. Runs use default
-phase analysis, the same JoSIM 3.1.0 and Turbo Release binaries as the summary
-table, and one worker pinned to logical CPU 0. End-to-end timings include
-startup and output. Each binary runs 11 times for decks with a pilot runtime
-below 20 ms, three times for `ex_gen_pp_ipht.cir`, and five times for the
-remaining decks. The table reports medians.
+The table includes standalone examples directly under `test/` whose circuit
+transient takes at least 100 ms on official JoSIM 3.1.0. End-to-end timings
+include startup and output. Both binaries use default phase analysis and run
+on logical CPU 0, with one Turbo worker. Times are medians of three runs per
+binary for `ex_gen_pp_ipht.cir` and five per binary for the other examples.
+Voltage errors use printed values at matching CSV timestamps.
 
-All pairs use matching CSV timestamps. Voltage errors use printed values
-at those timestamps. The two DQFP benchmarks use scratch copies with legacy
-`FCHECK` annotations removed from inductor lines and a separate voltage-probe
-run at the top-level device terminals.
+| Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max voltage error |
+|---|---:|---:|---:|---:|
+| [ex_gen_pp_ipht.cir](../test/ex_gen_pp_ipht.cir) | 5,651.26 | 1,125.97 | 5.02× | 1 × 10⁻¹² V |
+| [ex_jtl_string.cir](../test/ex_jtl_string.cir) | 4,704.61 | 712.37 | 6.60× | 1 × 10⁻¹⁶ V |
+| [ex_ksa4bit.cir](../test/ex_ksa4bit.cir) | 2,602.63 | 486.26 | 5.35× | 1 × 10⁻¹² V |
 
-| Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max voltage error | Notes |
-|---|---:|---:|---:|---:|---|
-| [ex_dcsfq_jtl_sink.cir](../test/ex_dcsfq_jtl_sink.cir) | 17.28 | 7.17 | 2.41× | 1 × 10⁻¹⁵ V |  |
-| [ex_gen_pp_ipht.cir](../test/ex_gen_pp_ipht.cir) | 5,651.26 | 1,125.97 | 5.02× | 1 × 10⁻¹² V |  |
-| [ex_jtl_basic.cir](../test/ex_jtl_basic.cir) | 764.67 | 554.78 | 1.38× | 0 V |  |
-| [ex_jtl_param_times.cir](../test/ex_jtl_param_times.cir) | 8.80 | 4.20 | 2.10× | 0 V |  |
-| [ex_jtl_string.cir](../test/ex_jtl_string.cir) | 4,704.61 | 712.37 | 6.60× | 1 × 10⁻¹⁶ V |  |
-| [ex_ksa4bit.cir](../test/ex_ksa4bit.cir) | 2,602.63 | 486.26 | 5.35× | 1 × 10⁻¹² V |  |
-| [ex_mitll_dff_wr.cir](../test/ex_mitll_dff_wr.cir) | 33.60 | 13.10 | 2.57× | 0 V |  |
-| [ex_mitll_xor_wr.cir](../test/ex_mitll_xor_wr.cir) | 24.56 | 10.50 | 2.34× | 1 × 10⁻¹⁷ V |  |
-| [ex_pi_DQFP_buffer_chan.cir](../test/ex_pi_DQFP_buffer_chan.cir) | 93.86 | 44.08 | 2.13× | 1 × 10⁻¹¹ V | Separate voltage probes, legacy `FCHECK` removed |
-| [ex_pi_DQFP_inverter_chain.cir](../test/ex_pi_DQFP_inverter_chain.cir) | 96.15 | 46.39 | 2.07× | 1 × 10⁻¹⁰ V | Separate voltage probes, legacy `FCHECK` removed |
+[`ex_jtl_basic.cir`](../test/ex_jtl_basic.cir) runs a 480-point model I–V
+sweep before its two-junction transient. The full deck took 765 ms on original
+JoSIM and 553 ms on Turbo. With the `.IV` directive removed from a scratch
+copy, the transient took 8.62 ms and 4.12 ms, respectively.
 
 ## Reproducing a comparison
 
