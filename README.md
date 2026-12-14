@@ -6,9 +6,48 @@ JoSIM Turbo is an independently maintained performance-focused derivative of
 Delport. This project is based on upstream commit
 [`febd56f`](https://github.com/JoeyDelp/JoSIM/commit/febd56f6fc97773c14d6ff02267cb6d9c851bbb4)
 and retains the upstream history and [MIT license](LICENSE).
-It adds reduced solves for eligible phase-mode circuits, SIMD kernels, buffered
-CSV output, and a persistent worker for repeated trials. See
-[runtime and memory](docs/performance.md) for eligibility and measured results.
+
+- **Smaller transient systems.** For eligible current-driven inductive trees,
+  infer branch currents from Kirchhoff’s current law and stamp their mutual
+  coupling into the remaining equations. Schur-complement reduction removes
+  eligible junction auxiliary variables, branch currents for resistors,
+  uncoupled inductors and capacitors, lossless transmission-line port currents,
+  grounded ideal voltage and phase source constraints, and selected low-degree
+  node phases.
+  Reconstruct variables when device histories, traces, or residual checks need them.
+- **Faster sparse solves.** Use scaled sparse LDLᵀ with residual checks and
+  KLU fallback. Reuse KLU symbolic analysis for matching sparsity patterns and
+  reuse the pivot order when refactorization passes numerical checks.
+  Fill-reducing ordering and graph separators expose independent rows in
+  narrow circuits. Both scalar and SIMD solves combine right-hand-side projection
+  and diagonal scaling in solver order.
+- **Single-core timestep kernels.** Compact device records stamp into
+  solver-local buffers. Runtime-dispatched AVX2 batches junction updates and
+  sine evaluation, resistor and shunt updates, sparse triangular sweeps,
+  projection, reconstruction, and finite-value checks. Precompute timestep
+  coefficients, share compatible junction and shunt histories, and defer
+  diagnostic history updates until the final steps.
+- **Less setup and source work.** Index scoped junction models, patch sparse
+  matrix coefficients at known offsets, and reuse nonlinear-solve buffers.
+  Precompute current-source injection locations, share source evaluations within
+  each step, track piecewise waveform intervals with cursors, and retain settled
+  bias stamps. Compute each outgoing transmission-line wave once and store it
+  in a bounded delay buffer.
+- **Faster thermal-noise runs.** Reuse noise interpolation calculations and
+  run eligible single-block junction and resistor thermal noise through the
+  compact device path. Preserve seeded draw order and the junction’s
+  conductance-dependent noise amplitude during switching.
+- **Optional independent-block workers.** Run disconnected equation blocks
+  with worker-local state and no per-timestep synchronization. Schedule larger
+  blocks first. The CLI defaults to one worker, and `--threads` enables
+  independent-block parallelism.
+- **Less waveform and trial overhead.** Preallocate waveform storage, retain
+  the histories needed for requested traces, and buffer CSV and DAT formatting.
+  The persistent `josim-worker` reuses parsed, expanded netlist templates for
+  compatible numeric sweeps and returns phase events directly, saving process
+  launches, repeated netlist expansion, and CSV round trips.
+
+See [runtime and memory](docs/performance.md) for eligibility and measured results.
 
 ## Performance goal
 
