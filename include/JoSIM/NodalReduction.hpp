@@ -38,7 +38,8 @@ class NodalReduction {
     bool active() const { return active_; }
     size_t size() const { return retained_.size(); }
     // kinds: 0=node, 1=R current, 2=JJ current, 3=JJ voltage,
-    // 4=linear-L current, 5=independent V/phase-source current, 6=capacitor current.
+    // 4=linear-L current, 5=independent V/phase-source current,
+    // 6=capacitor current, 7=transmission-line port current.
     bool build(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
                const std::vector<double>& values,const std::vector<uint8_t>& kinds,
                std::vector<bool> needed = {},const std::vector<bool>& rhsWritten = {});

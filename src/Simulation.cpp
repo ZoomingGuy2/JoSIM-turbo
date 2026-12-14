@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "CapacitorHistory.hpp"
+#include "TransmissionLineHistory.hpp"
 #include "JoSIM/Simulation.hpp"
 
 #include "JoSIM/AnalysisType.hpp"
@@ -690,174 +691,37 @@ void Simulation::handle_tx(Matrix& mObj, const int64_t& i, double& step, double 
                 b_.at(curInd2) = Z * I1nk + temp.nk_1_;
             }
         } else if (atyp_ == AnalysisType::Phase) {
-            if (i > 0) {
-                temp.n2_1_ = temp.n1_1_;
-                temp.n2_2_ = temp.n1_2_;
-                // φ1n-1
-                if (nc == NodeConfig::POSGND) {
-                    temp.n1_1_ = (x_.at(posInd.value()));
-                } else if (nc == NodeConfig::GNDNEG) {
-                    temp.n1_1_ = (-x_.at(negInd.value()));
-                } else if (nc == NodeConfig::POSNEG) {
-                    temp.n1_1_ = (x_.at(posInd.value()) - x_.at(negInd.value()));
-                } else {
-                    temp.n1_1_ = 0.0;
+            const auto phase = [&](size_t port, int64_t sample) {
+                const auto& positive = port == 0 ? posInd : posInd2;
+                const auto& negative = port == 0 ? negInd : negInd2;
+                if (positive) {
+                    const double value = results.xVector.at(*positive).value().at(sample);
+                    return negative ? value - results.xVector.at(*negative).value().at(sample) : value;
                 }
-                // φ2n-1
-                if (nc2 == NodeConfig::POSGND) {
-                    temp.n1_2_ = (x_.at(posInd2.value()));
-                } else if (nc2 == NodeConfig::GNDNEG) {
-                    temp.n1_2_ = (-x_.at(negInd2.value()));
-                } else if (nc2 == NodeConfig::POSNEG) {
-                    temp.n1_2_ = (x_.at(posInd2.value()) - x_.at(negInd2.value()));
-                } else {
-                    temp.n1_2_ = 0.0;
-                }
+                return negative ? -results.xVector.at(*negative).value().at(sample) : 0.0;
+            };
+            const auto current = [&](size_t port, int64_t sample) {
+                return results.xVector.at(port == 0 ? curInd : curInd2).value().at(sample);
+            };
+            const double currentScale = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0);
+            auto rhs = detail::stamp_phase_line(temp, i, k, currentScale, phase, current);
+            if (capacitorIC_ && i >= k && i - k <= 1) {
+                const auto before = [&](int_o positive, int_o negative, size_t sample) {
+                    return (positive ? results.phaseBefore.at(*positive).at(sample) : 0.0)
+                         - (negative ? results.phaseBefore.at(*negative).at(sample) : 0.0);
+                };
+                // Recover the launch voltage at t=0 from its consistent
+                // phase history, while retaining zero incoming waves for t<TD.
+                const auto correction = [&](int_o positive, int_o negative) {
+                    return i == k ? -(4.0 / 3.0) * before(positive, negative, 0)
+                                      + (1.0 / 3.0) * before(positive, negative, 1)
+                                  : (1.0 / 3.0) * before(positive, negative, 0);
+                };
+                rhs[0] += correction(posInd2, negInd2);
+                rhs[1] += correction(posInd, negInd);
             }
-            if (i >= k) {
-                // φ1n-k
-                if (nc == NodeConfig::POSGND) {
-                    temp.nk_1_ = results.xVector.at(posInd.value()).value().at(i - k);
-                } else if (nc == NodeConfig::GNDNEG) {
-                    temp.nk_1_ = -results.xVector.at(negInd.value()).value().at(i - k);
-                } else if (nc == NodeConfig::POSNEG) {
-                    temp.nk_1_ = results.xVector.at(posInd.value()).value().at(i - k)
-                                 - results.xVector.at(negInd.value()).value().at(i - k);
-                } else {
-                    temp.nk_1_ = 0.0;
-                }
-                // φ2n-k
-                if (nc2 == NodeConfig::POSGND) {
-                    temp.nk_2_ = results.xVector.at(posInd2.value()).value().at(i - k);
-                } else if (nc2 == NodeConfig::GNDNEG) {
-                    temp.nk_2_ = -results.xVector.at(negInd2.value()).value().at(i - k);
-                } else if (nc2 == NodeConfig::POSNEG) {
-                    temp.nk_2_ = results.xVector.at(posInd2.value()).value().at(i - k)
-                                 - results.xVector.at(negInd2.value()).value().at(i - k);
-                } else {
-                    temp.nk_2_ = 0.0;
-                }
-                // I1n-k
-                double& I1nk = results.xVector.at(curInd).value().at(i - k);
-                // I2n-k
-                double& I2nk = results.xVector.at(curInd2).value().at(i - k);
-                if (i == k) {
-                    // I1 = Z(2e/hbar)(2h/3)I2n-k + (4/3)φ1n-1 - (1/3)φ1n-2 + φ2n-k
-                    b_.at(curInd) = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0) * I2nk
-                                    + (4.0 / 3.0) * temp.n1_1_ - (1.0 / 3.0) * temp.n2_1_ + temp.nk_2_;
-                    // I2 = Z(2e/hbar)(2h/3)I1n-k + (4/3)φ2n-1 - (1/3)φ2n-2 + φ1n-k
-                    b_.at(curInd2) = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0) * I1nk
-                                     + (4.0 / 3.0) * temp.n1_2_ - (1.0 / 3.0) * temp.n2_2_ + temp.nk_1_;
-                } else if (i == k + 1) {
-                    // φ1n-k-1
-                    if (nc == NodeConfig::POSGND) {
-                        temp.nk1_1_ = results.xVector.at(posInd.value()).value().at(i - k - 1);
-                    } else if (nc == NodeConfig::GNDNEG) {
-                        temp.nk1_1_ = -results.xVector.at(negInd.value()).value().at(i - k - 1);
-                    } else if (nc == NodeConfig::POSNEG) {
-                        temp.nk1_1_ = results.xVector.at(posInd.value()).value().at(i - k - 1)
-                                      - results.xVector.at(negInd.value()).value().at(i - k - 1);
-                    } else {
-                        temp.nk1_1_ = 0.0;
-                    }
-                    // φ2n-k-1
-                    if (nc2 == NodeConfig::POSGND) {
-                        temp.nk1_2_ = results.xVector.at(posInd2.value()).value().at(i - k - 1);
-                    } else if (nc2 == NodeConfig::GNDNEG) {
-                        temp.nk1_2_ = -results.xVector.at(negInd2.value()).value().at(i - k - 1);
-                    } else if (nc2 == NodeConfig::POSNEG) {
-                        temp.nk1_2_ = results.xVector.at(posInd2.value()).value().at(i - k - 1)
-                                      - results.xVector.at(negInd2.value()).value().at(i - k - 1);
-                    } else {
-                        temp.nk1_2_ = 0.0;
-                    }
-                    // I1 = Z(2e/hbar)(2h/3)I2n-k + (4/3)φ1n-1 - (1/3)φ1n-2 +
-                    //      φ2n-k - (4/3)φ2n-k-1
-                    b_.at(curInd) = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0) * I2nk
-                                    + (4.0 / 3.0) * temp.n1_1_ - (1.0 / 3.0) * temp.n2_1_ + temp.nk_2_
-                                    - (4.0 / 3.0) * temp.nk1_2_;
-                    // I2 = Z(2e/hbar)(2h/3)I1n-k + (4/3)φ2n-1 - (1/3)φ2n-2 +
-                    //      φ1n-k - (4/3)φ1n-k-1
-                    b_.at(curInd2) = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0) * I1nk
-                                     + (4.0 / 3.0) * temp.n1_2_ - (1.0 / 3.0) * temp.n2_2_ + temp.nk_1_
-                                     - (4.0 / 3.0) * temp.nk1_1_;
-                } else if (i > k + 1) {
-                    // φ1n-k-1
-                    if (nc == NodeConfig::POSGND) {
-                        temp.nk1_1_ = results.xVector.at(posInd.value()).value().at(i - k - 1);
-                    } else if (nc == NodeConfig::GNDNEG) {
-                        temp.nk1_1_ = -results.xVector.at(negInd.value()).value().at(i - k - 1);
-                    } else if (nc == NodeConfig::POSNEG) {
-                        temp.nk1_1_ = results.xVector.at(posInd.value()).value().at(i - k - 1)
-                                      - results.xVector.at(negInd.value()).value().at(i - k - 1);
-                    } else {
-                        temp.nk1_1_ = 0.0;
-                    }
-                    // φ2n-k-1
-                    if (nc2 == NodeConfig::POSGND) {
-                        temp.nk1_2_ = results.xVector.at(posInd2.value()).value().at(i - k - 1);
-                    } else if (nc2 == NodeConfig::GNDNEG) {
-                        temp.nk1_2_ = -results.xVector.at(negInd2.value()).value().at(i - k - 1);
-                    } else if (nc2 == NodeConfig::POSNEG) {
-                        temp.nk1_2_ = results.xVector.at(posInd2.value()).value().at(i - k - 1)
-                                      - results.xVector.at(negInd2.value()).value().at(i - k - 1);
-                    } else {
-                        temp.nk1_2_ = 0.0;
-                    }
-                    // φ1n-k-2
-                    if (nc == NodeConfig::POSGND) {
-                        temp.nk2_1_ = results.xVector.at(posInd.value()).value().at(i - k - 2);
-                    } else if (nc == NodeConfig::GNDNEG) {
-                        temp.nk2_1_ = -results.xVector.at(negInd.value()).value().at(i - k - 2);
-                    } else if (nc == NodeConfig::POSNEG) {
-                        temp.nk2_1_ = results.xVector.at(posInd.value()).value().at(i - k - 2)
-                                      - results.xVector.at(negInd.value()).value().at(i - k - 2);
-                    } else {
-                        temp.nk2_1_ = 0.0;
-                    }
-                    // φ2n-k-2
-                    if (nc2 == NodeConfig::POSGND) {
-                        temp.nk2_2_ = results.xVector.at(posInd2.value()).value().at(i - k - 2);
-                    } else if (nc2 == NodeConfig::GNDNEG) {
-                        temp.nk2_2_ = -results.xVector.at(negInd2.value()).value().at(i - k - 2);
-                    } else if (nc2 == NodeConfig::POSNEG) {
-                        temp.nk2_2_ = results.xVector.at(posInd2.value()).value().at(i - k - 2)
-                                      - results.xVector.at(negInd2.value()).value().at(i - k - 2);
-                    } else {
-                        temp.nk2_2_ = 0.0;
-                    }
-                    // I1 = Z(2e/hbar)(2h/3)I2n-k + (4/3)φ1n-1 - (1/3)φ1n-2 +
-                    //      φ2n-k - (4/3)φ2n-k-1 + (1/3)φ2n-k-2
-                    b_.at(curInd) = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0) * I2nk
-                                    + (4.0 / 3.0) * temp.n1_1_ - (1.0 / 3.0) * temp.n2_1_ + temp.nk_2_
-                                    - (4.0 / 3.0) * temp.nk1_2_ + (1.0 / 3.0) * temp.nk2_2_;
-                    // I2 = Z(2e/hbar)(2h/3)I1n-k + (4/3)φ2n-1 - (1/3)φ2n-2 +
-                    //      φ1n-k - (4/3)φ1n-k-1 + (1/3)φ1n-k-2
-                    b_.at(curInd2) = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0) * I1nk
-                                     + (4.0 / 3.0) * temp.n1_2_ - (1.0 / 3.0) * temp.n2_2_ + temp.nk_1_
-                                     - (4.0 / 3.0) * temp.nk1_1_ + (1.0 / 3.0) * temp.nk2_1_;
-                }
-                if (capacitorIC_ && i <= k + 1) {
-                    const auto before = [&](int_o positive, int_o negative, size_t sample) {
-                        return (positive ? results.phaseBefore.at(*positive).at(sample) : 0.0)
-                             - (negative ? results.phaseBefore.at(*negative).at(sample) : 0.0);
-                    };
-                    // Recover the launch voltage at t=0 from its consistent
-                    // phase history, while retaining zero incoming waves for t<TD.
-                    const auto correction = [&](int_o positive, int_o negative) {
-                        return i == k ? -(4.0 / 3.0) * before(positive, negative, 0)
-                                          + (1.0 / 3.0) * before(positive, negative, 1)
-                                      : (1.0 / 3.0) * before(positive, negative, 0);
-                    };
-                    b_.at(curInd) += correction(posInd2, negInd2);
-                    b_.at(curInd2) += correction(posInd, negInd);
-                }
-            } else {
-                // I1 = (4/3)φ1n-1 - (1/3)φ1n-2
-                b_.at(curInd)  = (4.0 / 3.0) * temp.n1_1_ - (1.0 / 3.0) * temp.n2_1_;
-                // I2 = (4/3)φ2n-1 - (1/3)φ2n-2
-                b_.at(curInd2) = (4.0 / 3.0) * temp.n1_2_ - (1.0 / 3.0) * temp.n2_2_;
-            }
+            b_.at(curInd) = rhs[0];
+            b_.at(curInd2) = rhs[1];
         }
     }
 }

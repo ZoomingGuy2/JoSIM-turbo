@@ -52,9 +52,11 @@ applicable to the direct runtime.
 
 
 The nodal runtime further removes eligible auxiliary equations, including linear
-capacitor branch currents. It carries the capacitor phase history between
-steps and reconstructs requested branch quantities from the original discrete
-equations. Grounded input phases are prescribed directly. A scaled sparse LDLᵀ
+capacitor branch currents and lossless transmission-line port currents. It
+carries capacitor phase history between steps and keeps both transmission-line
+ports on the same worker for delayed-wave sampling. It reconstructs branch
+quantities from the original discrete equations. Grounded input phases are
+prescribed directly. A scaled sparse LDLᵀ
 solver handles eligible symmetric systems. KLU remains available for unsupported
 or numerically unsuitable blocks. See [runtime options](API.md#runtime-optimizations-in-this-checkout).
 
@@ -81,22 +83,24 @@ and columns by trace name. Each pair has the same trace headers.
 |---|---|---:|---:|---:|
 | 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 / 23,450 | 0 rad |
 | 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 / 24,000 | 1 × 10⁻¹³ V |
-| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 / 4,000 | 0 V |
+| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 / 4,000 | 1 × 10⁻¹² V |
 | JTL string | RSFQ-style | 0.25 ps | 8,000 / 8,000 | 1 × 10⁻¹⁶ V |
 
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
 `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-JoSIM Turbo used the source at `0325338`, built with GCC 16.2.1 in Release mode.
-With linear-capacitor reduction enabled, Turbo retained 21,137 of 68,902 solver
+The Kogge–Stone adder benchmark uses the runtime with transmission-line
+reduction. The other Turbo results use source at `0325338`. Both Turbo builds
+used GCC 16.2.1 in Release mode. With linear-capacitor reduction enabled, Turbo
+retained 21,137 of 68,902 solver
 unknowns on MAC MCM and completed at the requested 0.25 ps timestep with one
 symmetric solve block and zero fallbacks.
 
 The 4-bit Kogge–Stone adder deck contains 241 `T` transmission-line elements.
-Turbo handles their delayed-wave history on the general KLU path, which solves
-for all 24,410 unknowns. Compact junction and resistor updates still apply.
-The JTL string is built from lumped devices, so Turbo can reduce its solve
-from 24,070 to 9,026 unknowns.
+Turbo reduced the system from 24,410 to 8,982 unknowns with one symmetric solve
+block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The
+general solver from the same source produced byte-identical CSV to upstream
+JoSIM 3.1.0 on this deck.
 
 ## Reproducing a comparison
 

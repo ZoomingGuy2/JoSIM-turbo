@@ -54,6 +54,9 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
                 state.push_back(d.pn1_);state.push_back(d.pn2_);
             } else if constexpr(std::is_same_v<T,Capacitor>) {
                 for(double x:{d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.pn5_,d.pn6_,d.pn7_}) { state.push_back(x); }
+            } else if constexpr(std::is_same_v<T,TransmissionLine>) {
+                for(double x:{d.n1_1_,d.n1_2_,d.n2_1_,d.n2_2_,d.nk_1_,d.nk_2_,
+                              d.nk1_1_,d.nk1_2_,d.nk2_1_,d.nk2_2_}) { state.push_back(x); }
             }
         },component);
     }
@@ -180,6 +183,28 @@ int main(int argc,char** argv) {
                     "Capacitors did not reduce to the two nodal unknowns");
             if(symmetric) { require(actual.stats.symmetricBlocks==1,"Reduced capacitor solve did not use LDL"); }
             compare(capacitorReference,actual);
+        }
+
+        // The ports must share a worker even when coupled only by history.
+        // Exercise a one-sample delay and preserve all port-current captures.
+        const auto lineFixture=temp.write("line-reduction.cir",model+
+            "I1 0 A PWL(0 0 1p 5u 4p 5u 5p 0)\n"
+            "T1 A 0 0 B TD=.1p Z0=5\nT2 B C D 0 TD=.43p Z0=9\n"
+            "R1 A 0 12\nR2 B 0 20\nR3 C 0 15\nR4 D 0 11\nB1 D 0 JM\n"
+            ".PRINT NODEV A\n.PRINT NODEV D\n.PRINT DEVI T1\n.PRINT DEVI T2\n"
+            ".TRAN .1p 20p\n.END\n");
+        const auto lineReference=run(lineFixture,legacy);
+        for(unsigned mask:{0u,1u,3u}) {
+            SimulationOptions options{true,true,true,true,2,true,bool(mask&1),bool(mask&2),true,0};
+            const auto actual=run(lineFixture,options);
+            require(actual.stats.directLayout && actual.stats.independentBlocks==1 && actual.stats.workers==1,
+                    "Delayed transmission-line ports did not use one direct block");
+            if(mask&1) {
+                require(actual.stats.condensedBlocks==1 && actual.stats.solverUnknowns==4,
+                        "Transmission lines did not reduce to four nodal unknowns");
+            }
+            if(mask&2) { require(actual.stats.symmetricBlocks==1,"Reduced line solve did not use LDL"); }
+            compare(lineReference,actual);
         }
         // Thermal currents preserve model/sampling semantics while retaining
         // the compact/nodal path for one connected circuit. Check every stored

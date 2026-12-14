@@ -33,7 +33,7 @@ Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K
 |---|---|---:|---:|---:|---|
 | 1,060-junction MUX testbench | PCL | 7.00 s | 1.07 s | 6.57× | Yes |
 | 5,672-junction MAC MCM | RSFQ | 59.41 s | 14.41 s | 4.12× | No |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.61 s | 1.66 s | 1.57× | Yes |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.67 s | 1.02 s | 2.63× | No |
 | [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.69 s | 1.77 s | 2.65× | No |
 
 See the [benchmark methodology and waveform differences](docs/performance.md#measured-results).

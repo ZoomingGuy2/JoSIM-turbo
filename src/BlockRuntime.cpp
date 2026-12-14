@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 #include "BlockJunction.hpp"
 #include "CapacitorHistory.hpp"
+#include "TransmissionLineHistory.hpp"
 #include "JoSIM/Simulation.hpp"
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/NodalReduction.hpp"
@@ -64,6 +65,28 @@ struct CapacitorState {
     size_t device, positive, negative, current;
     double pn1_, pn2_, pn3_, pn4_, pn5_, pn6_, pn7_;
 };
+struct LinePort {
+    const std::vector<double>* positive;
+    const std::vector<double>* negative;
+    const std::vector<double>* current;
+    size_t row;
+
+    double phase(size_t sample) const {
+        if (positive) {
+            const double value = (*positive)[sample];
+            return negative ? value - (*negative)[sample] : value;
+        }
+        return negative ? -(*negative)[sample] : 0.0;
+    }
+};
+struct LineState {
+    size_t device;
+    std::array<LinePort, 2> ports;
+    int64_t delay;
+    double currentScale;
+    double n1_1_, n1_2_, n2_1_, n2_2_;
+    double nk_1_, nk_2_, nk1_1_, nk1_2_, nk2_1_, nk2_2_;
+};
 struct Voltage {
     size_t device, positive, negative, current, source;
     double pn1, pn2, pn3, pn4;
@@ -80,6 +103,7 @@ struct Block {
     std::vector<detail::Junction> junctions;
     std::vector<ResistorState> resistors;
     std::vector<CapacitorState> capacitors;
+    std::vector<LineState> lines;
     std::vector<Voltage> voltages;
     std::vector<Phase> phases;
     std::vector<Injection> injections;
@@ -120,6 +144,9 @@ struct Block {
             if(r.d.thermal) { add_row(r.d.positive);add_row(r.d.negative); }
         }
         for(const auto& capacitor:capacitors) { stamp_row(capacitor.current); }
+        for(const auto& line:lines) {
+            for(const auto& port:line.ports) { stamp_row(port.row); }
+        }
         for(const auto& v:voltages) { stamp_row(v.current); }
         for(const auto& p:phases) { stamp_row(p.current); }
         for(const auto& injection:injections) { add_row(injection.row); }
@@ -320,6 +347,13 @@ struct Block {
                 const double phase = sourceValues[d.source];
                 rhs[d.current] = phase; d.pn2 = d.pn1; d.pn1 = phase;
             }
+            for (auto& line : lines) {
+                const auto phase = [&](size_t port, int64_t sample) { return line.ports[port].phase(sample); };
+                const auto current = [&](size_t port, int64_t sample) { return (*line.ports[port].current)[sample]; };
+                const auto values = detail::stamp_phase_line(line, i, line.delay, line.currentScale, phase, current);
+                rhs[line.ports[0].row] = values[0];
+                rhs[line.ports[1].row] = values[1];
+            }
             const bool checkOriginal=condensed && (solves<4 || solves%256==0 || i==samples-1);
             if(checkOriginal) { fullUnmodified=rhs; }
             bool finiteSolution=false;
@@ -434,7 +468,8 @@ bool Simulation::run_blocks(Matrix& matrix) {
         || !nonlinearInductors_.empty()) { return false; }
     const auto& c = matrix.components;
     if (c.devices.size() != c.junctionIndices.size() + c.resistorIndices.size() + c.inductorIndices.size()
-                            + c.capacitorIndices.size() + c.vsIndices.size() + c.psIndices.size()) { return false; }
+                            + c.capacitorIndices.size() + c.vsIndices.size() + c.psIndices.size()
+                            + c.txIndices.size()) { return false; }
     for(auto k:c.capacitorIndices) {
         if(std::get<Capacitor>(c.devices[k]).initialVoltage_) { return false; }
     }
@@ -489,6 +524,14 @@ bool Simulation::run_blocks(Matrix& matrix) {
                 };
                 for (const auto& terminal : {device.indexInfo.posIndex_,device.indexInfo.negIndex_}) {
                     if (terminal && !link(*terminal)) { return false; }
+                }
+                if constexpr (std::is_same_v<T,TransmissionLine>) {
+                    // The ports share delayed samples even if their
+                    // instantaneous matrix equations are disconnected.
+                    if (!link(device.currentIndex2_)) { return false; }
+                    for (const auto& terminal : {device.posIndex2_,device.negIndex2_}) {
+                        if (terminal && !link(*terminal)) { return false; }
+                    }
                 }
                 if constexpr (std::is_same_v<T,JJ>) { if (!link(device.variableIndex_)) { return false; } }
                 return true;
@@ -553,6 +596,26 @@ bool Simulation::run_blocks(Matrix& matrix) {
             index(d.indexInfo.negIndex_.value_or(matrix.branchIndex),owner),index(current,owner),
             d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.pn5_,d.pn6_,d.pn7_});
         block.kinds[index(current,owner)]=6;
+    }
+    const auto history = [&](int_o row) -> const std::vector<double>* {
+        return row ? &results.xVector[*row].value() : nullptr;
+    };
+    for (auto k : c.txIndices) {
+        const auto& d = std::get<TransmissionLine>(c.devices[k]);
+        const auto current = *d.indexInfo.currentIndex_;
+        const auto owner = group[reduced[current]];
+        auto& block = blocks[owner];
+        // Relevant traces already retain the two port currents and all
+        // terminals for delay sampling. Reuse those worker-local captures.
+        const LinePort first{history(d.indexInfo.posIndex_), history(d.indexInfo.negIndex_),
+                             history(current), index(current, owner)};
+        const LinePort second{history(d.posIndex2_), history(d.negIndex2_),
+                              history(d.currentIndex2_), index(d.currentIndex2_, owner)};
+        const double scale = (d.netlistInfo.value_ / Constants::SIGMA) * ((2.0 * stepSize_) / 3.0);
+        block.lines.push_back({static_cast<size_t>(k), {first, second}, d.timestepDelay_, scale,
+            d.n1_1_, d.n1_2_, d.n2_1_, d.n2_2_, d.nk_1_, d.nk_2_, d.nk1_1_, d.nk1_2_, d.nk2_1_, d.nk2_2_});
+        block.kinds[first.row] = 7;
+        block.kinds[second.row] = 7;
     }
     for (auto k : c.vsIndices) {
         const auto& d=std::get<VoltageSource>(c.devices[k]); const auto current=*d.indexInfo.currentIndex_;
@@ -692,6 +755,14 @@ bool Simulation::run_blocks(Matrix& matrix) {
             auto& cold=std::get<Capacitor>(matrix.components.devices[capacitor.device]);
             cold.pn1_=capacitor.pn1_;cold.pn2_=capacitor.pn2_;cold.pn3_=capacitor.pn3_;
             cold.pn4_=capacitor.pn4_;cold.pn5_=capacitor.pn5_;cold.pn6_=capacitor.pn6_;cold.pn7_=capacitor.pn7_;
+        }
+        for (const auto& line : block.lines) {
+            auto& cold = std::get<TransmissionLine>(matrix.components.devices[line.device]);
+            cold.n1_1_ = line.n1_1_; cold.n1_2_ = line.n1_2_;
+            cold.n2_1_ = line.n2_1_; cold.n2_2_ = line.n2_2_;
+            cold.nk_1_ = line.nk_1_; cold.nk_2_ = line.nk_2_;
+            cold.nk1_1_ = line.nk1_1_; cold.nk1_2_ = line.nk1_2_;
+            cold.nk2_1_ = line.nk2_1_; cold.nk2_2_ = line.nk2_2_;
         }
         for (const auto& d : block.voltages) {
             auto& cold=std::get<VoltageSource>(matrix.components.devices[d.device]);
