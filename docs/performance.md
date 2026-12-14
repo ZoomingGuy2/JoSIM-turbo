@@ -93,13 +93,10 @@ and columns by trace name. Each pair has the same trace headers.
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
 `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-The Kogge–Stone adder benchmark uses the runtime with transmission-line
-reduction. The JTL string uses the runtime with fused scalar projection and
-separator ordering. The MUX and MAC MCM results use source at `0325338`.
-All Turbo builds used GCC 16.2.1 in Release mode. With linear-capacitor reduction enabled, Turbo
-retained 21,137 of 68,902 solver
-unknowns on MAC MCM and completed at the requested 0.25 ps timestep with one
-symmetric solve block and zero fallbacks.
+All four Turbo benchmarks use source commit `50c11e0`, built with GCC 16.2.1
+in Release mode. With linear-capacitor reduction enabled, Turbo retained 21,137
+of 68,902 solver unknowns on MAC MCM and completed at the requested 0.25 ps
+timestep with one symmetric solve block and zero fallbacks.
 
 The 4-bit Kogge–Stone adder deck contains 241 `T` transmission-line elements.
 Turbo reduced the system from 24,410 to 8,982 unknowns with one symmetric solve
