@@ -51,11 +51,13 @@ retained unless requested as output traces. The history estimate above remains
 applicable to the direct runtime.
 
 
-The nodal runtime further removes eligible auxiliary equations, including linear
-capacitor branch currents and lossless transmission-line port currents. It
-carries capacitor phase history between steps and keeps both transmission-line
-ports on the same worker for delayed-wave sampling. It reconstructs branch
-quantities from the original discrete equations. Grounded input phases are
+The nodal runtime removes eligible auxiliary equations, including linear
+capacitor branch currents and lossless transmission-line port currents. It also
+eliminates low-degree node phases and reconstructs live phases after the solve.
+Transmission-line ports share a worker and store outgoing waves in bounded
+delay buffers. When traces are specified, the CLI stores the requested
+histories. Library callers retain the line-port histories by default and can
+set `SimulationOptions::retainLineHistories` to false. Grounded input phases are
 prescribed directly. A scaled sparse LDLᵀ
 solver handles eligible symmetric systems. KLU remains available for unsupported
 or numerically unsuitable blocks. See [runtime options](API.md#runtime-optimizations-in-this-checkout).
@@ -66,17 +68,19 @@ matrix connectivity and eliminates the independent interiors before their shared
 boundaries. The solver keeps the usual AMD order within each section and retries
 with the ordinary ordering if the separator plan fails or cannot pack enough
 rows. Both scalar and SIMD solves combine RHS projection and diagonal scaling
-in solver order. The phase-mode runtime also packs junction updates and shares
-phase history calculations with eligible shunts. CSV and DAT output use buffered
-scientific notation where the C++ library supports it.
+in solver order. The phase-mode runtime also batches junction updates, shunt
+updates and sparse RHS projection and reconstruction. It reuses settled bias
+stamps and shares phase histories with eligible shunts. CSV and DAT output use
+buffered scientific notation where the C++ library supports it.
 
 ## Measured results
 
 The baseline is the official Linux x86-64 binary from the
 [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0).
-The [runtime table](../README.md#benchmarks) uses interleaved runs on logical
-CPU 0 of an Intel Core i9-12900K. Each MUX, Kogge–Stone adder, and JTL string
-time is the median of three runs per binary. MAC MCM uses two runs per binary.
+The [runtime table](../README.md#benchmarks) uses interleaved runs pinned to
+logical CPU 0 of an Intel Core i9-12900K, with one Turbo worker. The
+Kogge–Stone adder and JTL string use the median of five runs per binary. The
+MUX and MAC MCM use two runs per binary.
 These are end-to-end timings that include startup, parsing, transient simulation,
 and CSV writing. Both executables used the requested timestep on every run.
 
@@ -93,20 +97,17 @@ and columns by trace name. Each pair has the same trace headers.
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
 `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-All four Turbo benchmarks use source commit `50c11e0`, built with GCC 16.2.1
-in Release mode. With linear-capacitor reduction enabled, Turbo retained 21,137
-of 68,902 solver unknowns on MAC MCM and completed at the requested 0.25 ps
-timestep with one symmetric solve block and zero fallbacks.
+All four Turbo benchmarks use source commit `a3ebd6f`, built with GCC 16.2.1
+in Release mode. Turbo retained 7,823 of 68,902 solver unknowns on MAC MCM and
+completed at the requested 0.25 ps timestep with one symmetric solve block
+and zero fallbacks.
 
 The 4-bit Kogge–Stone adder deck contains 241 `T` transmission-line elements.
-Turbo reduced the system from 24,410 to 8,982 unknowns with one symmetric solve
-block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The
-general solver from the same source produced byte-identical CSV to upstream
-JoSIM 3.1.0 on this deck.
-
-The JTL string retains 9,026 of 24,070 unknowns. The separator ordering exposes
-enough independent rows for SIMD sweeps while keeping the same timestep and
-sample count.
+Turbo reduced the system from 24,410 to 4,313 unknowns with one symmetric solve
+block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The JTL
+string retained 4,011 of 24,070 unknowns. An additional phase-output run on
+each circuit matched upstream JoSIM 3.1.0 at the CSV's printed precision for
+all probed phases.
 
 ## Reproducing a comparison
 
