@@ -7,6 +7,20 @@ It adds reduced solves for eligible phase-mode circuits, SIMD kernels, buffered
 CSV output, and a persistent worker for repeated trials. See
 [runtime and memory](docs/performance.md) for eligibility and measured results.
 
+## Performance goal
+
+This fork aims to run the same transient simulation faster while preserving its
+CSV output byte for byte. The acceptance criterion covers the entire file,
+including trace labels and order, sample timestamps, and numerical formatting.
+That makes a faster build usable in workflows that compare waveforms directly
+or rely on stable reference outputs.
+
+Performance comparisons use a pinned reference build on the same machine, with
+the same netlist, effective timestep, output grid, worker count, and random seed
+where applicable. We measure end-to-end time, including parsing and CSV writing,
+and check file equality on the circuits under test. The speedups and exact-match
+results are reported per workload.
+
 ---
 
 ## Full Documentation
