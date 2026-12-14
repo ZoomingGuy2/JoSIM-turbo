@@ -29,12 +29,12 @@ agreement separately for each workload.
 
 Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K.
 
-| Circuit | Original JoSIM 2.6.8 | JoSIM Turbo | Speedup | Byte-identical CSV |
+| Circuit | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Byte-identical CSV |
 |---|---:|---:|---:|---|
-| 1,060-junction MUX | 9.87 s | 1.09 s | 9.08× | No |
-| 5,672-junction MAC MCM | 82.89 s | 14.45 s | 5.74× | No |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 3.88 s | 1.67 s | 2.33× | No |
-| [JTL string](test/ex_jtl_string.cir) | 6.83 s | 1.78 s | 3.83× | No |
+| 1,060-junction MUX | 7.00 s | 1.07 s | 6.57× | Yes |
+| 5,672-junction MAC MCM | 59.41 s | 14.41 s | 4.12× | No |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 2.61 s | 1.66 s | 1.57× | Yes |
+| [JTL string](test/ex_jtl_string.cir) | 4.69 s | 1.77 s | 2.65× | No |
 
 See the [benchmark methodology and waveform differences](docs/performance.md#measured-results).
 
