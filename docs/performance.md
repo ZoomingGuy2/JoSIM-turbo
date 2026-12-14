@@ -77,12 +77,12 @@ and CSV writing. Both executables used the requested timestep on every run.
 The CSV comparison first checks the file bytes, then pairs rows by timestamp
 and columns by trace name. Each pair has the same trace headers.
 
-| Circuit | Requested timestep | CSV rows, original / Turbo | Max difference on shared samples |
-|---|---:|---:|---:|
-| 1,060-junction MUX | 0.1 ps | 23,450 / 23,450 | 0 rad |
-| 5,672-junction MAC MCM | 0.25 ps | 24,000 / 24,000 | 1 × 10⁻¹³ V |
-| 4-bit Kogge–Stone adder | 0.25 ps | 4,000 / 4,000 | 0 V |
-| JTL string | 0.25 ps | 8,000 / 8,000 | 1 × 10⁻¹⁶ V |
+| Circuit | Technology | Requested timestep | CSV rows, original / Turbo | Max difference on shared samples |
+|---|---|---:|---:|---:|
+| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 / 23,450 | 0 rad |
+| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 / 24,000 | 1 × 10⁻¹³ V |
+| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 / 4,000 | 0 V |
+| JTL string | RSFQ-style | 0.25 ps | 8,000 / 8,000 | 1 × 10⁻¹⁶ V |
 
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
@@ -91,6 +91,12 @@ JoSIM Turbo used the source at `0325338`, built with GCC 16.2.1 in Release mode.
 With linear-capacitor reduction enabled, Turbo retained 21,137 of 68,902 solver
 unknowns on MAC MCM and completed at the requested 0.25 ps timestep with one
 symmetric solve block and zero fallbacks.
+
+The 4-bit Kogge–Stone adder deck contains 241 `T` transmission-line elements.
+Turbo handles their delayed-wave history on the general KLU path, which solves
+for all 24,410 unknowns. Compact junction and resistor updates still apply.
+The JTL string is built from lumped devices, so Turbo can reduce its solve
+from 24,070 to 9,026 unknowns.
 
 ## Reproducing a comparison
 
