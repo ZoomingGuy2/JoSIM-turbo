@@ -92,6 +92,8 @@ class Function {
     Function() {};
     void                       parse_function(const std::string& str, const Input& iObj, const string_o& subckt);
     double                     value(double x);
+    // These functions hold a constant value at and after the returned time.
+    std::optional<double>      constant_after() const;
     double                     thermal_value(NoiseInterpolation& scratch);
     bool stochastic() const {
         return fType_ == FunctionType::NOISE || fType_ == FunctionType::PNOISE

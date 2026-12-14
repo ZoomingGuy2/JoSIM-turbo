@@ -13,6 +13,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 
 using namespace JoSIM;
 
@@ -863,6 +864,14 @@ double Function::return_exp(double& x) {
         return a1 + (a2 - a1) * (1 - exp(-(x - td1) / tau1)) + (a1 - a2) * (1 - exp(-(x - td2) / tau2));
     }
     return 0.0;
+}
+
+std::optional<double> Function::constant_after() const {
+    if (fType_ == FunctionType::DC) { return -std::numeric_limits<double>::infinity(); }
+    if (fType_ == FunctionType::PWL && !timeValues_.empty() && std::isfinite(timeValues_.back())) {
+        return timeValues_.back();
+    }
+    return std::nullopt;
 }
 
 double Function::value(double x) {

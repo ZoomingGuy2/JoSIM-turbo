@@ -50,6 +50,7 @@ int main(int argc, const char** argv) {
         SimulationOptions runtime;
         runtime.maxWorkers=cli_options.threads;
         runtime.parallelBlocks=cli_options.threads>1;
+        runtime.retainLineHistories=false;
         Simulation sObj(iObj, mObj, runtime);
         if (iObj.argVerb) {
             const auto& stats = sObj.statistics();

@@ -78,6 +78,9 @@ class JJ : public BasicComponent {
        Input&                               iObj,
        Spread&                              spread,
        int64_t&                             bi);
+    JJ(const std::pair<tokens_t, string_o>& s,const NodeConfig& ncon,const nodemap& nm,
+       std::unordered_set<std::string>& lm,nodeconnections& nc,Input& iObj,Spread& spread,
+       int64_t& bi,const detail::ModelIndex* models);
 
     double subgap_impedance();
     double transient_impedance();
@@ -86,6 +89,7 @@ class JJ : public BasicComponent {
     void   set_matrix_info();
 
     void   set_model(const tokens_t& t, const vector_pair_t<Model, string_o>& models, const string_o& subc);
+    void   set_model(const tokens_t& t, const Model* model);
 
     bool   update_value(const double& v);
     double supercurrent(double phase, double scale = 1.0) const;

@@ -111,7 +111,11 @@ JJ::JJ(const std::pair<tokens_t, string_o>& s,
        nodeconnections&                     nc,
        Input&                               iObj,
        Spread&                              spread,
-       int64_t&                             bi) {
+       int64_t&                             bi) : JJ(s,ncon,nm,lm,nc,iObj,spread,bi,nullptr) {}
+
+JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodemap& nm,
+       std::unordered_set<std::string>& lm,nodeconnections& nc,Input& iObj,Spread& spread,
+       int64_t& bi,const detail::ModelIndex* models) {
     double   spr = 1.0;
     tokens_t t;
     bool gateGiven = false;
@@ -130,9 +134,12 @@ JJ::JJ(const std::pair<tokens_t, string_o>& s,
         gateIndex_ = found->second;
     };
     size_t firstAttribute = 3;
+    const auto find_model=[&](const std::string& name) {
+        return models ? models->find(name,s.second) : Model::find_model(name,iObj.netlist.models_new,s.second);
+    };
     // The experimental branch also accepted B+ B- gate model ordering.
     if (s.first.size() > 4 && s.first.at(3).find('=') == std::string::npos) {
-        const auto* model = Model::find_model(s.first.at(4), iObj.netlist.models_new, s.second);
+        const auto* model = find_model(s.first.at(4));
         if (model && model->gateWidthSpecified()) {
             // WRspice decks may contain an unused phase-node field here.
             if (nm.count(s.first.at(3)) != 0) { set_gate(s.first.at(3)); }
@@ -185,7 +192,7 @@ JJ::JJ(const std::pair<tokens_t, string_o>& s,
     // Add the label to the known labels list
     lm.emplace(s.first.at(0));
     // Set the model for this JJ instance
-    set_model(t, iObj.netlist.models_new, s.second);
+    set_model(t,t.empty() ? nullptr : find_model(t.back()));
     // Set the phase constant
     if (at_ == AnalysisType::Voltage) {
         // Use the same Josephson scale as the phase-history RHS.
@@ -275,7 +282,10 @@ void JJ::set_matrix_info() {
 }
 
 void JJ::set_model(const tokens_t& t, const vector_pair_t<Model, string_o>& models, const string_o& subc) {
-    const auto* model = t.empty() ? nullptr : Model::find_model(t.back(), models, subc);
+    set_model(t,t.empty() ? nullptr : Model::find_model(t.back(),models,subc));
+}
+
+void JJ::set_model(const tokens_t& t,const Model* model) {
     if (!model) {
         Errors::invalid_component_errors(ComponentErrors::MODEL_NOT_DEFINED, Misc::vector_to_string(t));
     }

@@ -49,7 +49,7 @@ class Netlist {
                           std::string&                                       label,
                           const std::unordered_map<std::string, Subcircuit>& subcircuits);
     void expand_line(tokens_t& line, const tokens_t& formal, const tokens_t& actual,
-                     const std::string& label, const string_o& scope);
+                     const std::string& label, const string_o& scope,const detail::ModelIndex& modelIndex);
     void insert_parameter(tokens_t& t, s_map& params);
     void expand_design(param_map& parameters, bool scoped);
 

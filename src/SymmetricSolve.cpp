@@ -215,31 +215,56 @@ void SymmetricSolve::make_sweeps() {
         layoutScale_[slot]=scale_[permutation_[row]];
         layoutDiagonal_[slot]=diagonal_[row];
     }
+    layoutInverse_.reserve(n);
+    for (auto diagonal:layoutDiagonal_) {
+        const double inverse=1.0/diagonal;
+        if (!std::isnormal(inverse)) { layoutInverse_.clear(); break; }
+        layoutInverse_.push_back(inverse);
+    }
+    const auto contiguous=[](const std::array<int32_t,4>& slots) {
+        return slots[1]-slots[0]==1 && slots[2]-slots[1]==1 && slots[3]-slots[2]==1;
+    };
     for(auto* plan:{&forwardPlan_,&backwardPlan_}) {
         for(auto& job:plan->jobs) {
             job.originalRow=job.rows[0];
             for(size_t lane=0;lane<(job.packed?4:1);++lane) { job.rows[lane]=placed_[job.rows[lane]]; }
-        }
-        for(auto& term:plan->terms) {
-            for(auto& col:term.indices) { col=placed_[col]; }
+            if (!job.packed) { continue; }
+            std::array<size_t,4> lanes{0,1,2,3};
+            if (plan==&backwardPlan_) {
+                std::sort(lanes.begin(),lanes.end(),[&](size_t a,size_t b) { return job.rows[a]<job.rows[b]; });
+                const auto rows=job.rows;
+                for (size_t lane=0;lane<4;++lane) { job.rows[lane]=rows[lanes[lane]]; }
+            }
+            job.contiguous=contiguous(job.rows);
+            for (size_t i=job.begin;i<job.end;++i) {
+                auto& term=plan->terms[i];
+                const auto original=term;
+                for (size_t lane=0;lane<4;++lane) {
+                    term.indices[lane]=placed_[original.indices[lanes[lane]]];
+                    term.coefficients[lane]=original.coefficients[lanes[lane]];
+                }
+                term.contiguous=contiguous(term.indices);
+            }
         }
     }
 }
 
+template<bool forward>
 __attribute__((target("avx2")))
-void SymmetricSolve::run_sweep(const SweepPlan& plan,bool forward) {
+void SymmetricSolve::run_sweep(const SweepPlan& plan) {
     for(const auto& job:plan.jobs) {
         const auto row=job.rows[0];
         if(job.packed) {
             const auto index=_mm_loadu_si128(reinterpret_cast<const __m128i*>(job.rows.data()));
-            auto value=forward?_mm256_loadu_pd(work_.data()+row):_mm256_i32gather_pd(work_.data(),index,8);
+            auto value=(forward || job.contiguous)?_mm256_loadu_pd(work_.data()+row):_mm256_i32gather_pd(work_.data(),index,8);
             for(size_t j=job.begin;j<job.end;++j) {
                 const auto& term=plan.terms[j];
                 const auto neighbors=_mm_loadu_si128(reinterpret_cast<const __m128i*>(term.indices.data()));
-                const auto previous=_mm256_i32gather_pd(work_.data(),neighbors,8);
+                const auto previous=term.contiguous?_mm256_loadu_pd(work_.data()+term.indices[0])
+                                                    :_mm256_i32gather_pd(work_.data(),neighbors,8);
                 value=_mm256_sub_pd(value,_mm256_mul_pd(_mm256_loadu_pd(term.coefficients.data()),previous));
             }
-            if(forward) { _mm256_storeu_pd(work_.data()+row,value); }
+            if(forward || job.contiguous) { _mm256_storeu_pd(work_.data()+row,value); }
             else {
                 alignas(32) double values[4];
                 _mm256_store_pd(values,value);
@@ -266,9 +291,13 @@ const std::vector<double>& SymmetricSolve::solve_projected(const NodalReduction&
     reduction.project_scaled(input,layoutScale_,work_);
 #ifdef JOSIM_AVX2_SWEEP
     if (vectorSweep_) {
-        run_sweep(forwardPlan_,true);
-        for(size_t k=0;k<layoutScale_.size();++k) { work_[k]/=layoutDiagonal_[k]; }
-        run_sweep(backwardPlan_,false);
+        run_sweep<true>(forwardPlan_);
+        if (layoutInverse_.size()==work_.size()) {
+            for(size_t k=0;k<work_.size();++k) { work_[k]*=layoutInverse_[k]; }
+        } else {
+            for(size_t k=0;k<work_.size();++k) { work_[k]/=layoutDiagonal_[k]; }
+        }
+        run_sweep<false>(backwardPlan_);
     } else
 #endif
     { solve_scalar(); }
@@ -280,9 +309,9 @@ void SymmetricSolve::solve(std::vector<double>& rhs) {
 #ifdef JOSIM_AVX2_SWEEP
     if(vectorSweep_) {
         for(size_t k=0;k<n;++k) { work_[k]=rhs[layoutPermutation_[k]]*layoutScale_[k]; }
-        run_sweep(forwardPlan_,true);
+        run_sweep<true>(forwardPlan_);
         for(size_t k=0;k<n;++k) { work_[k]/=layoutDiagonal_[k]; }
-        run_sweep(backwardPlan_,false);
+        run_sweep<false>(backwardPlan_);
         for(size_t k=0;k<n;++k) { rhs[layoutPermutation_[k]]=work_[k]*layoutScale_[k]; }
         return;
     }

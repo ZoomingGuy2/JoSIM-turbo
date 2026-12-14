@@ -7,6 +7,7 @@
 #include "JoSIM/Constants.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -31,6 +32,8 @@ struct alignas(32) JunctionPacket {
     Values resistance,critical,harmonic,offset,cap1,cap2;
     Values lower,upper,transitionCurrent,subgap,transition,normal,stamp,it;
     Values pn1,pn2,pn3,pn4,phi0,vn1,vn2,vn3,vn4,vn5,vn6,predicted;
+    unsigned variableLanes=0;
+    bool allSubgap=false;
 
     explicit JunctionPacket(const Junction* junctions) {
         for(size_t lane=0;lane<4;++lane) {
@@ -42,6 +45,7 @@ struct alignas(32) JunctionPacket {
             current[lane]=d.current;
             coefficient[lane]=junction.coefficient;
             resistance[lane]=d.variableResistance?1.0:0.0;
+            if (d.variableResistance) { variableLanes|=1u<<lane; }
             critical[lane]=d.critical;
             harmonic[lane]=d.harmonic;
             offset[lane]=d.offset;
@@ -68,6 +72,7 @@ struct alignas(32) JunctionPacket {
             vn5[lane]=d.vn5;
             vn6[lane]=d.vn6;
         }
+        allSubgap=variableLanes==15 && stamp==subgap;
     }
 
     void unpack(Junction* junctions) const {
@@ -91,7 +96,7 @@ struct alignas(32) JunctionPacket {
     }
 
     __attribute__((target("avx2")))
-    bool prepare(const double* previous,double* rhs,double* nz,double* angles,
+    bool prepare(const double* previous,double* rhs,double* nz,__m256d& angles,
                  double advance,bool checkAdvance,bool keepColdHistory,bool& changed) {
         const auto gather=[&](const std::array<int32_t,4>& indices) __attribute__((target("avx2"))) {
             return _mm256_i32gather_pd(previous,_mm_loadu_si128(reinterpret_cast<const __m128i*>(indices.data())),8);
@@ -116,29 +121,35 @@ struct alignas(32) JunctionPacket {
             vn6=vn5;
             vn5=vn4;
             vn4=vn3;
+            _mm256_storeu_pd(pn1.data(),newPn1);
+            _mm256_storeu_pd(predicted.data(),v0);
+            _mm256_storeu_pd(phi0.data(),phi);
         }
-        _mm256_storeu_pd(pn1.data(),newPn1);
         _mm256_storeu_pd(pn2.data(),newPn1);
         _mm256_storeu_pd(vn1.data(),newVn1);
         _mm256_storeu_pd(vn3.data(),lastVn2);
-        _mm256_storeu_pd(predicted.data(),v0);
-        _mm256_storeu_pd(phi0.data(),phi);
-        _mm256_storeu_pd(angles,_mm256_sub_pd(phi,_mm256_loadu_pd(offset.data())));
+        angles=_mm256_sub_pd(phi,_mm256_loadu_pd(offset.data()));
         alignas(32) double rhsValues[4];
         _mm256_store_pd(rhsValues,phaseHistory);
         for(size_t lane=0;lane<4;++lane) { rhs[variable[lane]]=rhsValues[lane]; }
 
-        const auto zero=_mm256_setzero_pd();
-        const auto variableR=_mm256_cmp_pd(_mm256_loadu_pd(resistance.data()),zero,_CMP_NEQ_OQ);
-        if(_mm256_movemask_pd(variableR)) {
+        if(variableLanes) {
+            const auto zero=_mm256_setzero_pd();
             const auto absV=_mm256_andnot_pd(negativeSign,v0);
             const auto low=_mm256_cmp_pd(absV,_mm256_loadu_pd(lower.data()),_CMP_LT_OQ);
+            const auto below=_mm256_movemask_pd(low)==15;
+            if (allSubgap && below) {
+                _mm256_storeu_pd(it.data(),zero);
+                return true;
+            }
+            const auto variableR=_mm256_cmp_pd(_mm256_loadu_pd(resistance.data()),zero,_CMP_NEQ_OQ);
             const auto middle=_mm256_cmp_pd(absV,_mm256_loadu_pd(upper.data()),_CMP_LT_OQ);
             const auto oldStamp=_mm256_loadu_pd(stamp.data());
             const auto freshStamp=_mm256_blendv_pd(
                 _mm256_blendv_pd(_mm256_loadu_pd(normal.data()),_mm256_loadu_pd(transition.data()),middle),
                 _mm256_loadu_pd(subgap.data()),low);
             const auto newStamp=_mm256_blendv_pd(oldStamp,freshStamp,variableR);
+            allSubgap=variableLanes==15 && below;
             const int updates=_mm256_movemask_pd(_mm256_cmp_pd(oldStamp,newStamp,_CMP_NEQ_UQ));
             // Refactor only when a lane changes conductance region.
             if(updates) {
@@ -158,10 +169,10 @@ struct alignas(32) JunctionPacket {
     }
 
     __attribute__((target("avx2")))
-    void finish(double* rhs,const double* sine) {
+    void finish(double* rhs,__m256d sine) {
         const auto v1=_mm256_loadu_pd(vn1.data());
         const auto supercurrent=_mm256_mul_pd(_mm256_loadu_pd(critical.data()),
-            _mm256_mul_pd(_mm256_loadu_pd(harmonic.data()),_mm256_loadu_pd(sine)));
+            _mm256_mul_pd(_mm256_loadu_pd(harmonic.data()),sine));
         const auto balance=_mm256_add_pd(_mm256_sub_pd(supercurrent,_mm256_mul_pd(_mm256_loadu_pd(cap1.data()),v1)),
             _mm256_mul_pd(_mm256_loadu_pd(cap2.data()),_mm256_loadu_pd(vn2.data())));
         const auto contribution=_mm256_mul_pd(_mm256_loadu_pd(stamp.data()),
@@ -172,6 +183,35 @@ struct alignas(32) JunctionPacket {
         _mm256_storeu_pd(vn2.data(),v1);
     }
 };
+
+#ifdef JOSIM_HAVE_VECTOR_SINE
+extern "C" __m256d _ZGVdN4v_sin(__m256d);
+
+// Keep the sine argument and result in registers and finish each packet
+// while its state is still hot. Independent packets write disjoint RHS rows.
+__attribute__((target("avx2")))
+inline bool advance_junction_packets(JunctionPacket* packets,size_t count,const double* previous,
+                                     double* rhs,double* nz,double advance,bool checkAdvance,
+                                     bool keepColdHistory,bool& changed) {
+    const auto sign=_mm256_set1_pd(-0.0),limit=_mm256_set1_pd(1e6);
+    for (size_t k=0;k<count;++k) {
+        __m256d angles;
+        auto& packet=packets[k];
+        if (!packet.prepare(previous,rhs,nz,angles,advance,checkAdvance,keepColdHistory,changed)) { return false; }
+        const auto ordinary=_mm256_cmp_pd(_mm256_andnot_pd(sign,angles),limit,_CMP_LT_OQ);
+        __m256d values;
+        if (_mm256_movemask_pd(ordinary)==15) { values=_ZGVdN4v_sin(angles); }
+        else {
+            alignas(32) double lanes[4];
+            _mm256_store_pd(lanes,angles);
+            for (auto& lane:lanes) { lane=std::sin(lane); }
+            values=_mm256_load_pd(lanes);
+        }
+        packet.finish(rhs,values);
+    }
+    return true;
+}
+#endif
 #endif
 
 } // namespace JoSIM::detail

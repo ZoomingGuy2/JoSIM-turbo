@@ -8,14 +8,20 @@
 #include <map>
 #include <limits>
 #include <set>
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
+#include <immintrin.h>
+#define JOSIM_AVX2_AFFINE 1
+#endif
 using namespace JoSIM::detail;
 
 bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector<int64_t>& columns,
                            const std::vector<double>& values,const std::vector<uint8_t>& kinds,std::vector<bool> needed,
-                           const std::vector<bool>& rhsWritten) {
+                           const std::vector<bool>& rhsWritten,bool removeAlgebraicNodes,
+                           const std::vector<size_t>& rhsAliases) {
     *this=NodalReduction{};
     const size_t n=kinds.size();
-    if (!n || offsets.size()!=n+1) { return false; }
+    if (!n || offsets.size()!=n+1 || (!rhsAliases.empty() && rhsAliases.size()!=n)
+        || std::any_of(rhsAliases.begin(),rhsAliases.end(),[&](size_t row) { return row>=n; })) { return false; }
     // A plan with a stamp mask is evaluated on RHS vectors whose absent
     // components are always positive zero. The sums start at positive zero.
     const bool omitZero=rhsWritten.size()==n && std::fegetround()==FE_TONEAREST;
@@ -41,7 +47,7 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     const size_t entryLimit=std::max<size_t>(values.size()*8,n*16);
     const size_t workLimit=std::max<size_t>(values.size()*128,1000000);
     std::vector<bool> eliminated(n,false);
-    const auto eliminate=[&](size_t pivot) {
+    const auto eliminate=[&](size_t pivot,bool symmetricPivot=false) {
         const auto found=rows[pivot].find(pivot);
         if(found==rows[pivot].end() || !std::isfinite(found->second)) { return false; }
         double scale=0;
@@ -64,7 +70,11 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
                 const auto& term=outgoing_[j];
                 const auto before=rows[row].find(term.index);
                 const double old=before==rows[row].end()?0.0:before->second;
-                const double next=old-coefficient*term.value;
+                // For a symmetric node pivot, form both off-diagonal updates
+                // in the same floating-point order.
+                const double contribution=symmetricPivot && row>term.index
+                    ? rows[pivot].at(term.index)*(coefficient*inverse) : coefficient*term.value;
+                const double next=old-contribution;
                 if(!std::isfinite(next)) { return false; }
                 if(next==0) {
                     if(before!=rows[row].end()) { rows[row].erase(before);incoming[term.index].erase(row);--entries; }
@@ -98,6 +108,34 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         operations_.push_back({node,current,0,0,0,0,0,true});
         if(!eliminate(node) || !eliminate(current)) { return false; }
     }
+    if (removeAlgebraicNodes && needed.size()==n) {
+        const auto eligible_node=[&](size_t node,size_t width) {
+            if (eliminated[node] || kinds[node]!=0 || rows[node].size()>width
+                || incoming[node].size()!=rows[node].size()) { return false; }
+            const auto diagonal=rows[node].find(node);
+            if (diagonal==rows[node].end() || diagonal->second<=0 || !std::isfinite(diagonal->second)) { return false; }
+            for (const auto& [neighbor,value]:rows[node]) {
+                const auto reverse=rows[neighbor].find(node);
+                if (reverse==rows[neighbor].end() || reverse->second!=value) { return false; }
+            }
+            return true;
+        };
+        // Recover unobserved phases only for full residual checks.
+        for (size_t node=0;node<n;++node) {
+            if (needed[node] || !eligible_node(node,4)) { continue; }
+            if (!eliminate(node,true)) { return false; }
+            ++algebraicNodes_;
+        }
+        // Degree-one and degree-two pivots are cheap to reconstruct. Use
+        // independent pivots so their formulas need only existing neighbors.
+        std::vector<bool> adjacent(n,false);
+        for (size_t node=0;node<n;++node) {
+            if (adjacent[node] || !eligible_node(node,3)) { continue; }
+            for (const auto& term:rows[node]) { adjacent[term.first]=true; }
+            if (!eliminate(node,true)) { return false; }
+            ++algebraicNodes_;
+        }
+    }
     if(operations_.empty()) { return false; }
     std::vector<int64_t> map(n,-1);
     for(size_t i=0;i<n;++i) {
@@ -116,6 +154,11 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     }
     if(needed.empty()) { needed.assign(n,true); }
     if(needed.size()!=n) { return false; }
+    needed_=needed;
+    for(size_t i=0;i<retained_.size();++i) {
+        const auto variable=retained_[i];
+        if(needed[variable]) { observedRetained_.push_back({i,variable}); }
+    }
     // Compile the elimination sequence into sparse affine maps. Runtime
     // projection and reconstruction then have no pivot-dependency traversal.
     using Expression=std::map<size_t,double>;
@@ -131,6 +174,25 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         }
         return destination.size()<=entryLimit;
     };
+    const auto emit_rhs=[&](const Expression& expression,std::vector<Term>& destination) {
+        const bool aliased=!rhsAliases.empty() && std::any_of(expression.begin(),expression.end(),
+            [&](const auto& term) { return term.first!=rhsAliases[term.first]; });
+        if (!aliased) {
+            for (const auto& term:expression) {
+                if (read_rhs(term.first)) { destination.push_back({term.first,term.second}); }
+            }
+            return true;
+        }
+        Expression combined;
+        for (const auto& term:expression) {
+            if (read_rhs(term.first)) { combined[rhsAliases[term.first]]+=term.second; }
+        }
+        for (const auto& [row,value]:combined) {
+            if (!std::isfinite(value)) { return false; }
+            if (value!=0) { destination.push_back({row,value}); }
+        }
+        return true;
+    };
     for(const auto& op:operations_) {
         if(op.swap) { transformed[op.pivot].swap(transformed[op.other]);continue; }
         for(auto& term:transformed[op.pivot]) {
@@ -144,9 +206,7 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     forwardOffsets_.push_back(0);
     for(size_t i=0;i<retained_.size();++i) {
         const auto original=retained_[i];solvedX[original][i]=1;
-        for(const auto& term:transformed[original]) {
-            if(read_rhs(term.first)) { forward_.push_back({term.first,term.second}); }
-        }
+        if (!emit_rhs(transformed[original],forward_)) { return false; }
         forwardOffsets_.push_back(forward_.size());
     }
     for(size_t row=0;row<retained_.size();++row) {
@@ -166,10 +226,8 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         if(!eliminated[i]) { continue; }
         Formula formula{i,reconstructB_.size(),0,reconstructX_.size(),0};
         double gain=0;
-        for(const auto& term:solvedB[i]) {
-            if(read_rhs(term.first)) { reconstructB_.push_back({term.first,term.second}); }
-            gain+=std::abs(term.second);
-        }
+        if (!emit_rhs(solvedB[i],reconstructB_)) { return false; }
+        for(const auto& term:solvedB[i]) { gain+=std::abs(term.second); }
         for(const auto& term:solvedX[i]) { reconstructX_.push_back({term.first,term.second});gain+=std::abs(term.second); }
         formula.bEnd=reconstructB_.size();formula.xEnd=reconstructX_.size();
         reconstructionGain_=std::max(reconstructionGain_,gain);formulas_.push_back(formula);
@@ -214,6 +272,7 @@ void NodalReduction::project_from(const std::vector<double>& input) {
 }
 void NodalReduction::bind_projection_layout(const std::vector<int64_t>& permutation) {
     layoutOffsets_.clear();layoutForward_.clear();layoutRetained_.clear();
+    layoutObservedRetained_.clear();
     layoutOffsets_.reserve(permutation.size()+1);
     layoutForward_.reserve(forward_.size());layoutRetained_.reserve(permutation.size());
     std::vector<size_t> placed(permutation.size());
@@ -222,23 +281,127 @@ void NodalReduction::bind_projection_layout(const std::vector<int64_t>& permutat
         const size_t row=permutation[slot];
         placed[row]=slot;
         layoutRetained_.push_back(retained_[row]);
+        if(needed_[retained_[row]]) { layoutObservedRetained_.push_back({slot,retained_[row]}); }
         layoutForward_.insert(layoutForward_.end(),forward_.begin()+forwardOffsets_[row],
                               forward_.begin()+forwardOffsets_[row+1]);
         layoutOffsets_.push_back(layoutForward_.size());
     }
     layoutReconstructX_=reconstructX_;
     for(auto& term:layoutReconstructX_) { term.index=placed[term.index]; }
+#ifdef JOSIM_AVX2_AFFINE
+    if (permutation.size()>=128 && needed_.size()<=static_cast<size_t>(std::numeric_limits<int32_t>::max())
+        && __builtin_cpu_supports("avx2")) { make_layout_packets(); }
+#endif
 }
+
+#ifdef JOSIM_AVX2_AFFINE
+void NodalReduction::make_layout_packets() {
+    projectionPackets_.clear(); projectionTerms_.clear(); scalarProjection_.clear();
+    reconstructionPackets_.clear(); reconstructionTerms_.clear(); scalarReconstruction_.clear();
+    for (size_t row=0;row<layoutRetained_.size();) {
+        const auto width=layoutOffsets_[row+1]-layoutOffsets_[row];
+        bool packet=row+4<=layoutRetained_.size();
+        for (size_t lane=1;packet && lane<4;++lane) {
+            packet=layoutOffsets_[row+lane+1]-layoutOffsets_[row+lane]==width;
+        }
+        if (!packet) { scalarProjection_.push_back(row++); continue; }
+        const auto begin=projectionTerms_.size();
+        for (size_t term=0;term<width;++term) {
+            PacketTerm packed;
+            for (size_t lane=0;lane<4;++lane) {
+                const auto& source=layoutForward_[layoutOffsets_[row+lane]+term];
+                packed.columns[lane]=static_cast<int32_t>(source.index);
+                packed.weights[lane]=source.value;
+            }
+            projectionTerms_.push_back(packed);
+        }
+        projectionPackets_.push_back({row,begin,projectionTerms_.size()});
+        row+=4;
+    }
+    std::map<std::pair<size_t,size_t>,std::vector<const Formula*>> widths;
+    for (const auto& formula:observed_) {
+        widths[{formula.bEnd-formula.bBegin,formula.xEnd-formula.xBegin}].push_back(&formula);
+    }
+    for (const auto& [width,formulas]:widths) {
+        size_t i=0;
+        for (;i+4<=formulas.size();i+=4) {
+            ReconstructionPacket packet;
+            for (size_t lane=0;lane<4;++lane) { packet.variables[lane]=formulas[i+lane]->variable; }
+            packet.begin=reconstructionTerms_.size();
+            const auto append=[&](size_t terms,const std::vector<Term>& from,size_t Formula::* offset) {
+                for (size_t j=0;j<terms;++j) {
+                    PacketTerm packed;
+                    for (size_t lane=0;lane<4;++lane) {
+                        const auto& term=from[(formulas[i+lane]->*offset)+j];
+                        packed.columns[lane]=static_cast<int32_t>(term.index);
+                        packed.weights[lane]=term.value;
+                    }
+                    reconstructionTerms_.push_back(packed);
+                }
+            };
+            append(width.first,reconstructB_,&Formula::bBegin);
+            packet.mid=reconstructionTerms_.size();
+            append(width.second,layoutReconstructX_,&Formula::xBegin);
+            packet.end=reconstructionTerms_.size();
+            reconstructionPackets_.push_back(packet);
+        }
+        for (;i<formulas.size();++i) { scalarReconstruction_.push_back(*formulas[i]); }
+    }
+}
+
+__attribute__((target("avx2")))
+void NodalReduction::project_packets(const double* input,const double* scale,double* output) const {
+    for (const auto& packet:projectionPackets_) {
+        auto value=_mm256_setzero_pd();
+        for (size_t j=packet.begin;j<packet.end;++j) {
+            const auto& term=projectionTerms_[j];
+            const auto columns=_mm_loadu_si128(reinterpret_cast<const __m128i*>(term.columns.data()));
+            const auto samples=_mm256_i32gather_pd(input,columns,8);
+            value=_mm256_add_pd(value,_mm256_mul_pd(samples,_mm256_loadu_pd(term.weights.data())));
+        }
+        _mm256_storeu_pd(output+packet.row,_mm256_mul_pd(value,_mm256_loadu_pd(scale+packet.row)));
+    }
+}
+
+__attribute__((target("avx2")))
+void NodalReduction::reconstruct_packets(const double* input,const double* reduced,double* output) const {
+    for (const auto& packet:reconstructionPackets_) {
+        auto value=_mm256_setzero_pd();
+        const auto accumulate=[&](size_t begin,size_t end,const double* values) __attribute__((target("avx2"))) {
+            for (size_t j=begin;j<end;++j) {
+                const auto& term=reconstructionTerms_[j];
+                const auto columns=_mm_loadu_si128(reinterpret_cast<const __m128i*>(term.columns.data()));
+                const auto samples=_mm256_i32gather_pd(values,columns,8);
+                value=_mm256_add_pd(value,_mm256_mul_pd(samples,_mm256_loadu_pd(term.weights.data())));
+            }
+        };
+        accumulate(packet.begin,packet.mid,input);
+        accumulate(packet.mid,packet.end,reduced);
+        alignas(32) double results[4];
+        _mm256_store_pd(results,value);
+        for (size_t lane=0;lane<4;++lane) { output[packet.variables[lane]]=results[lane]; }
+    }
+}
+#endif
+
 void NodalReduction::project_scaled(const std::vector<double>& input,const std::vector<double>& scales,
                                     std::vector<double>& work) const {
-    for(size_t slot=0;slot<scales.size();++slot) {
+    const auto scalar=[&](size_t slot) {
         double value=0.0;
         for(size_t j=layoutOffsets_[slot];j<layoutOffsets_[slot+1];++j) {
             const auto& term=layoutForward_[j];
             value+=term.value*input[term.index];
         }
         work[slot]=value*scales[slot];
+    };
+#ifdef JOSIM_AVX2_AFFINE
+    if (!projectionPackets_.empty()) {
+        project_packets(input.data(),scales.data(),work.data());
+        for (auto row:scalarProjection_) { scalar(row); }
+        return;
     }
+#endif
+    for(size_t slot=0;slot<scales.size();++slot) { scalar(slot); }
 }
 void NodalReduction::expand(std::vector<double>& full,bool reconstructAll) const {
     expand_into(input_,full,reconstructAll);
@@ -263,9 +426,20 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
         certified=!reconstructAll && std::isfinite(limit)
             && reconstructB_.size()<roundingHeadroomTerms && reconstructX_.size()<roundingHeadroomTerms;
     }
-    for(size_t i=0;i<retained.size();++i) { output[retained[i]]=reduced[i]; }
-    const auto& formulas=reconstructAll?formulas_:observed_;
-    for(const auto& formula:formulas) {
+    const auto& selected=layoutRhs?layoutObservedRetained_:observedRetained_;
+    if (reconstructAll || selected.size()*4>=retained.size()*3) {
+        for(size_t i=0;i<retained.size();++i) { output[retained[i]]=reduced[i]; }
+    } else {
+        for(const auto& copy:selected) { output[copy.variable]=reduced[copy.slot]; }
+    }
+    const auto* formulas=reconstructAll?&formulas_:&observed_;
+#ifdef JOSIM_AVX2_AFFINE
+    if (!reconstructAll && layoutRhs && !reconstructionPackets_.empty()) {
+        reconstruct_packets(input.data(),reduced.data(),output.data());
+        formulas=&scalarReconstruction_;
+    }
+#endif
+    for(const auto& formula:*formulas) {
         double value=0;
         for(size_t j=formula.bBegin;j<formula.bEnd;++j) {
             const auto& term=reconstructB_[j];value+=term.value*input[term.index];

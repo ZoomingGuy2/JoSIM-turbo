@@ -85,6 +85,23 @@ void algebra() {
     Matrix coupled({{{0,-3},{1,.2}},{{0,.2},{1,-4}}});
     require(!plan.build(coupled.rp,coupled.ci,coupled.nz,{4,4}),"Coupled-L fallback was bypassed");
     Matrix floating({{{1,1}},{{0,1}}});require(!plan.build(floating.rp,floating.ci,floating.nz,{0,1}),"Missing pivot accepted");
+    // Unobserved nodes may be eliminated outright. Live low-degree nodes
+    // removed from the solve still have to be reconstructed at each step.
+    Matrix path({{{0,4},{1,-2}},{{0,-2},{1,5},{2,-1}},{{1,-1},{2,2},{3,-.25}},{{2,-.25},{3,1.5}}});
+    require(plan.build(path.rp,path.ci,path.nz,{0,0,0,0},{true,false,true,true},{},true),
+            "Algebraic node reduction rejected a valid path");
+    require(plan.algebraicNodes()>1 && plan.size()<3,"Low-degree live phases were not eliminated");
+    const std::vector<double> rhs{0.3,-0.1,0.7,0.2};
+    const auto expected=reference(path,rhs);
+    SymmetricSolve factor;
+    require(factor.factor(plan.rp,plan.ci,plan.nz),"Algebraic pivots did not preserve symmetry");
+    factor.pack_projection(plan);
+    auto recovered=rhs;
+    const auto& layout=factor.solve_projected(plan,rhs);
+    plan.expand_into(rhs,recovered,false,&layout);
+    for (size_t node:{0u,2u,3u}) { close(recovered[node],expected[node]); }
+    plan.expand_into(rhs,recovered,true,&layout);
+    residual(path,rhs,recovered);
 }
 void symmetric() {
     std::mt19937_64 random(234);

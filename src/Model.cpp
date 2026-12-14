@@ -245,9 +245,28 @@ void Model::validate() const {
 const Model* Model::find_model(const std::string& name, const vector_pair_t<Model, string_o>& models, string_o scope) {
     for (;;) {
         for (const auto& model : models) {
-            if (model.first.modelName() == name && model.second == scope) { return &model.first; }
+            if (model.first.modelName_ == name && model.second == scope) { return &model.first; }
         }
         if (!scope) { return nullptr; }
         scope = parent_parameter_scope(scope);
+    }
+}
+
+void detail::ModelIndex::append() {
+    while (indexed_<models_.size()) {
+        const auto& [model,scope]=models_[indexed_];
+        index_[model.modelName()].try_emplace(scope,indexed_);
+        ++indexed_;
+    }
+}
+
+const Model* detail::ModelIndex::find(const std::string& name,string_o scope) const {
+    const auto entry=index_.find(name);
+    if (entry==index_.end()) { return nullptr; }
+    for (;;) {
+        const auto scoped=entry->second.find(scope);
+        if (scoped!=entry->second.end()) { return &models_[scoped->second].first; }
+        if (!scope) { return nullptr; }
+        scope=parent_parameter_scope(scope);
     }
 }

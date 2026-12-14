@@ -46,6 +46,8 @@ struct SimulationOptions {
     bool vectorJunctions = true;
     // Transformation overhead dominates tiny blocks.
     size_t minNodalUnknowns = 16;
+    // Reduced lines keep their own delay buffers. CLI output can omit unrequested histories.
+    bool retainLineHistories = true;
 };
 
 struct SimulationStatistics {

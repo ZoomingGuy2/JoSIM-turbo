@@ -18,12 +18,14 @@ class SymmetricSolve {
     struct LaneTerm {
         std::array<int32_t,4> indices;
         std::array<double,4> coefficients;
+        bool contiguous=false;
     };
     struct SweepJob {
         std::array<int32_t,4> rows;
         size_t begin,end;
         bool packed;
         int32_t originalRow=0;
+        bool contiguous=false;
     };
     struct SweepPlan {
         std::vector<SweepJob> jobs;
@@ -33,9 +35,9 @@ class SymmetricSolve {
     bool vectorSweep_=false;
     std::vector<int32_t> placed_;
     std::vector<int64_t> layoutPermutation_;
-    std::vector<double> layoutScale_,layoutDiagonal_;
+    std::vector<double> layoutScale_,layoutDiagonal_,layoutInverse_;
     void make_sweeps();
-    void run_sweep(const SweepPlan&,bool forward);
+    template<bool forward> void run_sweep(const SweepPlan&);
     void solve_scalar();
     bool factor_ordered(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
                         const std::vector<double>& values,bool trySeparators,bool& reordered);

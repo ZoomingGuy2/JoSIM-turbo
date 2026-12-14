@@ -43,12 +43,12 @@ static std::string bind_node(const std::string& node, const tokens_t& formal, co
 }
 
 void Netlist::expand_line(tokens_t& tokens, const tokens_t& formal, const tokens_t& actual,
-                          const std::string& label, const string_o& scope) {
+                          const std::string& label, const string_o& scope,const detail::ModelIndex& modelIndex) {
     const auto map_node = [&](const std::string& node) { return bind_node(node, formal, actual, label); };
     if (!label.empty()) { tokens.front() += "|" + label; }
     size_t nodeCount = std::string("EFGHT").find(tokens.front().front()) != std::string::npos ? 4 : 2;
     if (tokens.front().front() == 'B' && tokens.size() > 4) {
-        const auto* model = Model::find_model(tokens[4], models_new, scope);
+        const auto* model = modelIndex.find(tokens[4],scope);
         if (model && model->gateWidthSpecified()) { nodeCount = 3; }
     }
     if (tokens.size() <= nodeCount) {
@@ -159,6 +159,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         if (entry.first.second) { localModels[*entry.first.second].push_back(entry.second); }
         else if (scoped) { Model::parse_model({entry.second, std::nullopt}, models_new, parameters); }
     }
+    detail::ModelIndex modelIndex(models_new);
     struct Frame {
         const Subcircuit* definition = nullptr;
         tokens_t io;
@@ -192,7 +193,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
             expandedOrigins.emplace_back(frame.type,tokens.front());
             const tokens_t empty;
             const auto& formal = frame.definition ? frame.definition->io : empty;
-            expand_line(tokens, formal, frame.io, frame.path, frame.scope);
+            expand_line(tokens, formal, frame.io, frame.path, frame.scope,modelIndex);
             expNetlist.emplace_back(std::move(tokens), frame.scope);
             continue;
         }
@@ -254,6 +255,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
                 models_new.emplace_back(entry.first, child.scope);
             }
         }
+        modelIndex.append();
         for (size_t pin = 0; pin < definition.io.size(); ++pin) {
             nodeAliases[definition.io[pin] + "|" + child.path] = child.io[pin];
         }

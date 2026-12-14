@@ -6,6 +6,8 @@
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/Parameters.hpp"
 #include "JoSIM/TypeDefines.hpp"
+#include <map>
+#include <unordered_map>
 
 namespace JoSIM {
 class Model {
@@ -111,6 +113,21 @@ class Model {
     static const Model* find_model(const std::string& name, const vector_pair_t<Model, string_o>& models,
                                   string_o scope);
 };
+
+namespace detail {
+// The owning vector may append during expansion. Keep positions instead of
+// pointers so reallocations do not invalidate the index.
+class ModelIndex {
+    const vector_pair_t<Model,string_o>& models_;
+    std::unordered_map<std::string,std::map<string_o,size_t>> index_;
+    size_t indexed_=0;
+
+  public:
+    explicit ModelIndex(const vector_pair_t<Model,string_o>& models) : models_(models) { append(); }
+    void append();
+    const Model* find(const std::string& name,string_o scope) const;
+};
+} // namespace detail
 } // namespace JoSIM
 
 #endif // JOSIM_MODEL_HPP

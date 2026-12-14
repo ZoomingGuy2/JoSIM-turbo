@@ -117,6 +117,7 @@ void Matrix::create_components(Input& iObj) {
         bar.set_total((float) iObj.netlist.expNetlist.size());
         bar.create_thread();
     }
+    const detail::ModelIndex modelIndex(iObj.netlist.models_new);
     // Loop through all the components in the netlist
     for (auto it = iObj.netlist.expNetlist.begin(); it != iObj.netlist.expNetlist.end(); it++) {
         const auto& i = *it;
@@ -137,7 +138,7 @@ void Matrix::create_components(Input& iObj) {
                 // Josephson junction (JJ)
             case 'B':
                 // Create a JJ and add it to the component list
-                components.devices.emplace_back(JJ(i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex));
+                components.devices.emplace_back(JJ(i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex, &modelIndex));
                 // Store this JJ's component list index for reference
                 components.junctionIndices.emplace_back(components.devices.size() - 1);
                 break;
