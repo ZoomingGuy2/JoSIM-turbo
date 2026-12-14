@@ -65,22 +65,52 @@ scientific notation where the C++ library supports it.
 
 ## Measured results
 
-The development build was measured on one P-core of an Intel Core i9-12900K
-with one JoSIM worker, an effective 0.1 ps timestep, and CSV output.
+The baseline is the original, unmodified
+[JoSIM 2.6.8](https://github.com/JoeyDelp/JoSIM/releases/tag/v2.6.8) Linux binary.
+The [runtime table](../README.md#benchmarks) uses interleaved runs on logical
+CPU 0 of an Intel Core i9-12900K. Each MUX, Kogge–Stone adder, and JTL string
+time is the median of three runs per binary. Each MAC MCM time is the median
+of two runs per binary. These are end-to-end timings that include startup,
+parsing, transient simulation, and CSV writing.
 
-| Workload | Previous optimized build | Performance branch | Speedup |
+The CSV comparison first checks the file bytes, then pairs rows by timestamp
+and columns by trace name. Each pair has the same trace headers. On these
+decks, JoSIM 2.6.8 produces one fewer output row, and the traces also differ
+numerically at some shared timestamps.
+
+| Circuit | Requested timestep | CSV rows, original / Turbo | Max difference on shared samples |
 |---|---:|---:|---:|
-| 1,060-junction MUX | 2.343 s | 1.088 s | 2.15× |
-| 100-cell thermal JTL | 0.651 s | 0.499 s | 1.30× |
+| 1,060-junction MUX | 0.1 ps | 23,449 / 23,450 | 1 × 10⁻⁶ rad |
+| 5,672-junction MAC MCM | 0.25 ps | 23,999 / 24,000 | 1 × 10⁻¹⁰ V |
+| 4-bit Kogge–Stone adder | 0.25 ps | 3,999 / 4,000 | 1 × 10⁻¹⁰ V |
+| JTL string | 0.25 ps | 7,999 / 8,000 | 1 × 10⁻¹⁴ V |
 
-These are end-to-end median wall times for two local benchmark circuits. The
-recorded double-precision traces matched the previous optimized build on both
-circuits, including the seeded JTL. Results depend on device eligibility,
-matrix structure, requested traces, and the host CPU. The public test suite
-includes smaller examples of independent blocks, nodal reduction, and
-solver recovery.
+The original binary's SHA-256 is
+`04e79dfd89911dd0583236a2d9eda0c18146ed10638f4ac908a4c4dc27b89c9b`.
+Turbo was built from source commit `a336b08` with GCC 16.2.1 in Release mode.
 
-To compare binaries on your own deck, use the same netlist, output format and
-worker count, for example `josim-cli -m -V 1 --threads 1 -o trial.csv test/ex_dcsfq_jtl_sink.cir`.
-Check the effective timestep and computed sample count in the diagnostics
-before interpreting the wall times.
+## Reproducing a comparison
+
+Run both binaries on the same netlist with the same requested transient and
+print settings, and pin each run to the same core. For example, the public
+[4-bit Kogge–Stone adder](../test/ex_ksa4bit.cir) can be run as follows using
+absolute paths to the binaries:
+
+```sh
+taskset -c 0 "$ORIGINAL_JOSIM" -m -V 1 -o original.csv test/ex_ksa4bit.cir
+taskset -c 0 "$JOSIM_TURBO" -m -V 1 --threads 1 -o turbo.csv test/ex_ksa4bit.cir
+cmp original.csv turbo.csv
+```
+
+Use the same seed for stochastic runs supported by both executables. Record
+the effective step and output row count when they are available, since release
+differences in either can affect runtime and CSV agreement.
+
+The MAC MCM benchmark uses an external 6 ns testbench with 34 voltage traces.
+Copy `MAC_MCM_testbench.cir`, `MAC_MCM.cir` and
+`subcircuits/` to two separate scratch directories. Remove the trailing
+standalone `FCHECK` annotation from inductor lines in both copies, retaining
+the inductor values and all transient settings. The original binary produced
+byte-identical output before and after removing these markers. Run each binary from its
+scratch directory using `-m -V 1 MAC_MCM_testbench.cir`. The testbench's
+`.FILE` directive writes `MAC_MCM.csv` in that directory.

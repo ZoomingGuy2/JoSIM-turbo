@@ -1,25 +1,42 @@
-# JoSIM
+# JoSIM Turbo
 ### Superconducting circuit simulator
 
-This branch contains performance work based on [upstream JoSIM](https://github.com/JoeyDelp/JoSIM)
-at commit [`febd56f`](https://github.com/JoeyDelp/JoSIM/commit/febd56f6fc97773c14d6ff02267cb6d9c851bbb4).
+JoSIM Turbo is an independently maintained performance-focused derivative of
+[JoSIM](https://github.com/JoeyDelp/JoSIM), originally developed by Johannes
+Delport. This project is based on upstream commit
+[`febd56f`](https://github.com/JoeyDelp/JoSIM/commit/febd56f6fc97773c14d6ff02267cb6d9c851bbb4)
+and retains the upstream history and [MIT license](LICENSE).
 It adds reduced solves for eligible phase-mode circuits, SIMD kernels, buffered
 CSV output, and a persistent worker for repeated trials. See
 [runtime and memory](docs/performance.md) for eligibility and measured results.
 
 ## Performance goal
 
-This fork aims to run the same transient simulation faster while preserving its
+JoSIM Turbo aims to run the same transient simulation faster while preserving its
 CSV output byte for byte. The acceptance criterion covers the entire file,
 including trace labels and order, sample timestamps, and numerical formatting.
 That makes a faster build usable in workflows that compare waveforms directly
 or rely on stable reference outputs.
 
-Performance comparisons use a pinned reference build on the same machine, with
-the same netlist, effective timestep, output grid, worker count, and random seed
-where applicable. We measure end-to-end time, including parsing and CSV writing,
-and check file equality on the circuits under test. The speedups and exact-match
-results are reported per workload.
+Public speed comparisons use an original, unmodified JoSIM release on the same
+machine, with the same netlist, requested timestep, output grid, worker count,
+and random seed where applicable. We measure end-to-end time, including parsing
+and CSV writing, and check the effective timestep and file equality. The
+[benchmark results](docs/performance.md#measured-results) report speed and CSV
+agreement separately for each workload.
+
+## Benchmarks
+
+Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K.
+
+| Circuit | Original JoSIM 2.6.8 | JoSIM Turbo | Speedup | Byte-identical CSV |
+|---|---:|---:|---:|---|
+| 1,060-junction MUX | 9.87 s | 1.09 s | 9.08× | No |
+| 5,672-junction MAC MCM | 81.86 s | 32.40 s | 2.53× | No |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 3.88 s | 1.67 s | 2.33× | No |
+| [JTL string](test/ex_jtl_string.cir) | 6.83 s | 1.78 s | 3.83× | No |
+
+See the [benchmark methodology and waveform differences](docs/performance.md#measured-results).
 
 ---
 
@@ -67,6 +84,8 @@ timestep, solver size, and the fast paths selected for a given netlist.
 Referencing:
 
 [JoSIM — Superconductor SPICE Simulator](https://ieeexplore.ieee.org/document/8633946/)
+
+See [third-party notices](THIRD_PARTY_NOTICES.md) for components with separate licenses.
 
 If you find this tool useful, you can help keep it alive by \
 [!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/joeydelp) \
