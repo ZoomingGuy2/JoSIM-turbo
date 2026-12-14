@@ -99,7 +99,7 @@ probe nodes on the same output grid.
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
 `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-All four Turbo benchmarks use source commit `a3ebd6f`, built with GCC 16.2.1
+All Turbo benchmarks use source commit `a3ebd6f`, built with GCC 16.2.1
 in Release mode. Turbo retained 7,823 of 68,902 solver unknowns on MAC MCM and
 completed at the requested 0.25 ps timestep with one symmetric solve block
 and zero fallbacks.
@@ -110,6 +110,33 @@ block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The JTL
 string retained 4,011 of 24,070 unknowns. An additional phase-output run on
 each circuit matched upstream JoSIM 3.1.0 at the CSV's printed precision for
 all probed phases.
+
+### Standalone example benchmarks
+
+These ten example netlists are directly under `test/`. Runs use default
+phase analysis, the same JoSIM 3.1.0 and Turbo Release binaries as the summary
+table, and one worker pinned to logical CPU 0. End-to-end timings include
+startup and output. Each binary runs 11 times for decks with a pilot runtime
+below 20 ms, three times for `ex_gen_pp_ipht.cir`, and five times for the
+remaining decks. The table reports medians.
+
+All pairs use matching CSV timestamps. Voltage errors use printed values
+at those timestamps. The two DQFP benchmarks use scratch copies with legacy
+`FCHECK` annotations removed from inductor lines and a separate voltage-probe
+run at the top-level device terminals.
+
+| Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max voltage error | Notes |
+|---|---:|---:|---:|---:|---|
+| [ex_dcsfq_jtl_sink.cir](../test/ex_dcsfq_jtl_sink.cir) | 17.28 | 7.17 | 2.41× | 1 × 10⁻¹⁵ V |  |
+| [ex_gen_pp_ipht.cir](../test/ex_gen_pp_ipht.cir) | 5,651.26 | 1,125.97 | 5.02× | 1 × 10⁻¹² V |  |
+| [ex_jtl_basic.cir](../test/ex_jtl_basic.cir) | 764.67 | 554.78 | 1.38× | 0 V |  |
+| [ex_jtl_param_times.cir](../test/ex_jtl_param_times.cir) | 8.80 | 4.20 | 2.10× | 0 V |  |
+| [ex_jtl_string.cir](../test/ex_jtl_string.cir) | 4,704.61 | 712.37 | 6.60× | 1 × 10⁻¹⁶ V |  |
+| [ex_ksa4bit.cir](../test/ex_ksa4bit.cir) | 2,602.63 | 486.26 | 5.35× | 1 × 10⁻¹² V |  |
+| [ex_mitll_dff_wr.cir](../test/ex_mitll_dff_wr.cir) | 33.60 | 13.10 | 2.57× | 0 V |  |
+| [ex_mitll_xor_wr.cir](../test/ex_mitll_xor_wr.cir) | 24.56 | 10.50 | 2.34× | 1 × 10⁻¹⁷ V |  |
+| [ex_pi_DQFP_buffer_chan.cir](../test/ex_pi_DQFP_buffer_chan.cir) | 93.86 | 44.08 | 2.13× | 1 × 10⁻¹¹ V | Separate voltage probes, legacy `FCHECK` removed |
+| [ex_pi_DQFP_inverter_chain.cir](../test/ex_pi_DQFP_inverter_chain.cir) | 96.15 | 46.39 | 2.07× | 1 × 10⁻¹⁰ V | Separate voltage probes, legacy `FCHECK` removed |
 
 ## Reproducing a comparison
 
