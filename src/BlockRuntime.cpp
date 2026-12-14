@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 #include "BlockJunction.hpp"
+#include "CapacitorHistory.hpp"
 #include "JoSIM/Simulation.hpp"
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/NodalReduction.hpp"
@@ -59,6 +60,10 @@ struct Solver {
     }
 };
 struct ResistorState { size_t original; CompactResistor d; };
+struct CapacitorState {
+    size_t device, positive, negative, current;
+    double pn1_, pn2_, pn3_, pn4_, pn5_, pn6_, pn7_;
+};
 struct Voltage {
     size_t device, positive, negative, current, source;
     double pn1, pn2, pn3, pn4;
@@ -74,6 +79,7 @@ struct Block {
     std::vector<uint8_t> kinds;
     std::vector<detail::Junction> junctions;
     std::vector<ResistorState> resistors;
+    std::vector<CapacitorState> capacitors;
     std::vector<Voltage> voltages;
     std::vector<Phase> phases;
     std::vector<Injection> injections;
@@ -96,6 +102,7 @@ struct Block {
         const auto require=[&](size_t index) { if(index<needed.size()) { needed[index]=true; } };
         for(const auto& j:junctions) { require(j.d.positive);require(j.d.negative);require(j.d.variable); }
         for(const auto& r:resistors) { require(r.d.positive);require(r.d.negative); }
+        for(const auto& capacitor:capacitors) { require(capacitor.positive);require(capacitor.negative); }
         for(const auto& v:voltages) { require(v.positive);require(v.negative); }
         for(const auto& capture:captures) { require(capture.local); }
         for(const auto& capture:before) { require(capture.local); }
@@ -112,6 +119,7 @@ struct Block {
             stamp_row(r.d.current);
             if(r.d.thermal) { add_row(r.d.positive);add_row(r.d.negative); }
         }
+        for(const auto& capacitor:capacitors) { stamp_row(capacitor.current); }
         for(const auto& v:voltages) { stamp_row(v.current); }
         for(const auto& p:phases) { stamp_row(p.current); }
         for(const auto& injection:injections) { add_row(injection.row); }
@@ -290,6 +298,18 @@ struct Block {
                 if(keepColdHistory) { d.pn4=d.pn3;d.pn3=d.pn2; }
                 d.pn2=d.pn1;
             }
+            const auto ground=original.size();
+            for(auto& capacitor:capacitors) {
+                const auto positive=capacitor.positive;
+                const auto negative=capacitor.negative;
+                double phase=0.0;
+                if(positive!=ground) {
+                    phase=negative==ground?x[positive]:x[positive]-x[negative];
+                } else if(negative!=ground) {
+                    phase=-x[negative];
+                }
+                rhs[capacitor.current]=detail::stamp_phase_capacitor(capacitor,phase);
+            }
             for (auto& d : voltages) {
                 d.pn1 = x[d.positive] - x[d.negative];
                 rhs[d.current] = ((2 * h) / (3 * Constants::SIGMA)) * sourceValues[d.source]
@@ -414,7 +434,10 @@ bool Simulation::run_blocks(Matrix& matrix) {
         || !nonlinearInductors_.empty()) { return false; }
     const auto& c = matrix.components;
     if (c.devices.size() != c.junctionIndices.size() + c.resistorIndices.size() + c.inductorIndices.size()
-                            + c.vsIndices.size() + c.psIndices.size()) { return false; }
+                            + c.capacitorIndices.size() + c.vsIndices.size() + c.psIndices.size()) { return false; }
+    for(auto k:c.capacitorIndices) {
+        if(std::get<Capacitor>(c.devices[k]).initialVoltage_) { return false; }
+    }
     for (const auto& source : matrix.sourcegen) { if (source.stochastic()) { return false; } }
     prepare_compact(matrix,true);
     if (!genericJunctions_.empty() || !genericResistors_.empty()) { return false; }
@@ -519,6 +542,17 @@ bool Simulation::run_blocks(Matrix& matrix) {
     for(auto k:c.inductorIndices) {
         const auto current=*std::get<Inductor>(c.devices[k]).indexInfo.currentIndex_;
         if(reduced[current]>=0) { blocks[group[reduced[current]]].kinds[local[reduced[current]]]=4; }
+    }
+    for(auto k:c.capacitorIndices) {
+        const auto& d=std::get<Capacitor>(c.devices[k]);
+        const auto current=*d.indexInfo.currentIndex_;
+        const auto owner=group[reduced[current]];
+        auto& block=blocks[owner];
+        block.capacitors.push_back({static_cast<size_t>(k),
+            index(d.indexInfo.posIndex_.value_or(matrix.branchIndex),owner),
+            index(d.indexInfo.negIndex_.value_or(matrix.branchIndex),owner),index(current,owner),
+            d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.pn5_,d.pn6_,d.pn7_});
+        block.kinds[index(current,owner)]=6;
     }
     for (auto k : c.vsIndices) {
         const auto& d=std::get<VoltageSource>(c.devices[k]); const auto current=*d.indexInfo.currentIndex_;
@@ -653,6 +687,11 @@ bool Simulation::run_blocks(Matrix& matrix) {
         for (const auto& resistor : block.resistors) {
             auto& d=compactResistors_[resistor.original]; const auto old=d; d=resistor.d;
             d.positive=old.positive; d.negative=old.negative; d.current=old.current;
+        }
+        for(const auto& capacitor:block.capacitors) {
+            auto& cold=std::get<Capacitor>(matrix.components.devices[capacitor.device]);
+            cold.pn1_=capacitor.pn1_;cold.pn2_=capacitor.pn2_;cold.pn3_=capacitor.pn3_;
+            cold.pn4_=capacitor.pn4_;cold.pn5_=capacitor.pn5_;cold.pn6_=capacitor.pn6_;cold.pn7_=capacitor.pn7_;
         }
         for (const auto& d : block.voltages) {
             auto& cold=std::get<VoltageSource>(matrix.components.devices[d.device]);

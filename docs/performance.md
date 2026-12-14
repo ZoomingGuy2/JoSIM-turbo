@@ -51,11 +51,12 @@ retained unless requested as output traces. The history estimate above remains
 applicable to the direct runtime.
 
 
-The nodal runtime further removes eligible auxiliary equations. Grounded input
-phases are prescribed directly, and requested branch quantities are reconstructed
-from the original discrete equations. A scaled sparse LDLᵀ solver handles eligible
-symmetric systems. KLU remains available for unsupported or numerically unsuitable
-blocks. See [runtime options](API.md#runtime-optimizations-in-this-checkout).
+The nodal runtime further removes eligible auxiliary equations, including linear
+capacitor branch currents. It carries the capacitor phase history between
+steps and reconstructs requested branch quantities from the original discrete
+equations. Grounded input phases are prescribed directly. A scaled sparse LDLᵀ
+solver handles eligible symmetric systems. KLU remains available for unsupported
+or numerically unsuitable blocks. See [runtime options](API.md#runtime-optimizations-in-this-checkout).
 
 The solver groups independent sparse rows into AVX2 lanes on supported x86
 systems. It can combine the RHS projection and diagonal scaling in solver
@@ -69,9 +70,9 @@ The baseline is the original, unmodified
 [JoSIM 2.6.8](https://github.com/JoeyDelp/JoSIM/releases/tag/v2.6.8) Linux binary.
 The [runtime table](../README.md#benchmarks) uses interleaved runs on logical
 CPU 0 of an Intel Core i9-12900K. Each MUX, Kogge–Stone adder, and JTL string
-time is the median of three runs per binary. Each MAC MCM time is the median
-of two runs per binary. These are end-to-end timings that include startup,
-parsing, transient simulation, and CSV writing.
+time is the median of three runs per binary. For MAC MCM, the medians use two
+original runs and three Turbo runs. These are end-to-end timings that include
+startup, parsing, transient simulation, and CSV writing.
 
 The CSV comparison first checks the file bytes, then pairs rows by timestamp
 and columns by trace name. Each pair has the same trace headers. On these
@@ -87,7 +88,11 @@ numerically at some shared timestamps.
 
 The original binary's SHA-256 is
 `04e79dfd89911dd0583236a2d9eda0c18146ed10638f4ac908a4c4dc27b89c9b`.
-Turbo was built from source commit `a336b08` with GCC 16.2.1 in Release mode.
+The MUX, Kogge–Stone adder, and JTL string Turbo results use source commit
+`a336b08`. The MAC MCM Turbo result uses the runtime with linear-capacitor
+reduction enabled. Both builds used GCC 16.2.1 in Release mode. The MAC MCM
+retained 21,137 of 68,902 solver unknowns and completed at the requested
+0.25 ps timestep with one symmetric solve block and zero fallbacks.
 
 ## Reproducing a comparison
 

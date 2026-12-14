@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
+#include "CapacitorHistory.hpp"
 #include "JoSIM/Simulation.hpp"
 
 #include "JoSIM/AnalysisType.hpp"
@@ -443,17 +444,10 @@ void Simulation::handle_capacitors(Matrix& mObj) {
         if (atyp_ == AnalysisType::Voltage) {
             // 4/3 Vp1 - 1/3 Vp2
             b_.at(temp.indexInfo.currentIndex_.value()) = (4.0 / 3.0) * temp.pn1_ - (1.0 / 3.0) * temp.pn2_;
+            temp.pn2_ = temp.pn1_;
         } else if (atyp_ == AnalysisType::Phase) {
-            // (8/3)φn-1 - (22/9)φn-2 + (8/9)φn-3 - (1/9)φn-4
-            b_.at(temp.indexInfo.currentIndex_.value()) = (8.0 / 3.0) * temp.pn1_ - (22.0 / 9.0) * temp.pn2_
-                                                          + (8.0 / 9.0) * temp.pn3_ - (1.0 / 9.0) * temp.pn4_;
-            temp.pn7_ = temp.pn6_;
-            temp.pn6_ = temp.pn5_;
-            temp.pn5_ = temp.pn4_;
-            temp.pn4_ = temp.pn3_;
-            temp.pn3_ = temp.pn2_;
+            b_.at(temp.indexInfo.currentIndex_.value()) = detail::stamp_phase_capacitor(temp, temp.pn1_);
         }
-        temp.pn2_ = temp.pn1_;
     }
 }
 

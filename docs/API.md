@@ -127,8 +127,9 @@ SimulationOptions previous{true,true,true,false,1,false,false,false,false};
 
 Unsupported device models, stochastic source generators and voltage-mode dynamics retain
 the general implementation. The direct specialization supports ordinary
-single-harmonic JJs, linear inductors, resistors and deterministic
-independent current/voltage/phase sources. Requested eliminated primary traces
+single-harmonic JJs, linear inductors, resistors, capacitors without explicit
+`IC=`, and deterministic independent current/voltage/phase sources. Capacitors
+with `IC=` use the general initial-state path. Requested eliminated primary traces
 retain the general reconstruction path. Loaded/nonlinear/cyclic clock networks
 retain their previous reduction eligibility checks.
 
@@ -140,10 +141,10 @@ Critical-current noise, gate controls and arbitrary CPR/temperature-dependent
 models keep their existing eligibility rules. The thermal model is unchanged.
 
 Within eligible blocks, nodal reduction eliminates resistor/JJ auxiliary
-variables and uncoupled linear-inductor currents, plus grounded ideal-source
-constraints. It preserves original equation RHS/history terms and reconstructs
-all requested unknowns. Remaining mutually coupled inductors, ungrounded ideal
-sources, unsuitable pivots and excessive fill retain the block KLU system.
+variables, linear-capacitor and uncoupled linear-inductor currents, and grounded
+ideal-source constraints. It preserves original equation RHS/history terms and
+reconstructs all requested unknowns. Remaining mutually coupled inductors,
+ungrounded ideal sources, unsuitable pivots and excessive fill retain the block KLU system.
 Small blocks keep their previous KLU decomposition and scalar junction loop.
 
 The symmetric path requires an exactly symmetric matrix and finite positive

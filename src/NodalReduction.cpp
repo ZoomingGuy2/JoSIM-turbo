@@ -80,7 +80,7 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         entries-=rows[pivot].size();rows[pivot].clear();incoming[pivot].clear();eliminated[pivot]=true;
         return true;
     };
-    for(uint8_t kind:{1,2,3,4}) {
+    for(uint8_t kind:{1,2,3,4,6}) {
         for(size_t i=0;i<n;++i) { if(kinds[i]==kind && !eliminate(i)) { return false; } }
     }
     for(size_t current=0;current<n;++current) {

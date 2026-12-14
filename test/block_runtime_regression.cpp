@@ -52,6 +52,8 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
                 }
             } else if constexpr(std::is_same_v<T,PhaseSource>) {
                 state.push_back(d.pn1_);state.push_back(d.pn2_);
+            } else if constexpr(std::is_same_v<T,Capacitor>) {
+                for(double x:{d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.pn5_,d.pn6_,d.pn7_}) { state.push_back(x); }
             }
         },component);
     }
@@ -146,10 +148,38 @@ int main(int argc,char** argv) {
         // Observation of an eliminated primary needs the general reconstruction.
         auto observed=temp.write("observed.cir","I1 0 P DC 100u\nLP P 0 20p\nLS A 0 30p\nK1 LP LS -.2\nR1 A 0 10\n.PRINT NODEP P\n.TRAN .1p 2p\n.END\n");
         std::cerr<<"primary fallback\n"; const auto primary=run(observed,{true,true,true,true,2});require(!primary.stats.directLayout,"Observed primary should use reconstruction fallback");compare(run(observed,legacy),primary);
-        for(const auto& declaration:{std::string("I1 0 A NOISE(1u 0 .1p)\nR1 A 0 10\n"),
-                                    std::string("V1 A 0 DC 1m\nC1 A 0 1p\n")}) {
-            std::cerr<<"model fallback\n"; auto file=temp.write("fallback.cir",declaration+".PRINT NODEP A\n.TRAN .1p 2p\n.END\n");
-            const auto actual=run(file,{true,true,true,true,2});require(!actual.stats.directLayout,"Unsupported model did not fall back");compare(run(file,legacy),actual);
+        const auto stochastic=temp.write("stochastic.cir",
+            "I1 0 A NOISE(1u 0 .1p)\nR1 A 0 10\n.PRINT NODEP A\n.TRAN .1p 2p\n.END\n");
+        const auto stochasticActual=run(stochastic,{true,true,true,true,2});
+        require(!stochasticActual.stats.directLayout,"Stochastic source did not fall back");
+        compare(run(stochastic,legacy),stochasticActual);
+
+        const auto initializedCap=temp.write("initialized-capacitor.cir",
+            "R1 A 0 10\nC1 A 0 1p IC=1m\n.PRINT NODEV A\n.TRAN .1p 2p DST\n.END\n");
+        const auto initializedActual=run(initializedCap,{true,true,true,true,2});
+        require(!initializedActual.stats.directLayout,"Capacitor initial state did not fall back");
+        compare(run(initializedCap,legacy),initializedActual);
+
+        // Include grounded, floating and reverse-oriented capacitors, and
+        // compare reconstructed currents as well as all seven history slots.
+        const auto capacitorFixture=temp.write("capacitor-reduction.cir",model+
+            "I1 0 A PWL(0 0 1p 1u 10p 1u 11p 0)\n"
+            "R1 A 0 20\nL1 A B 3p\nB1 B 0 JM\nR2 B 0 10\n"
+            "C1 A 0 1p\nC2 A B .25p\nC3 0 B .3p\n"
+            ".PRINT NODEV A\n.PRINT NODEP B\n.PRINT DEVI C1\n.PRINT DEVI C2\n.PRINT DEVI C3\n"
+            ".TRAN .1p 40p\n.END\n");
+        const auto capacitorReference=run(capacitorFixture,legacy);
+        const auto fullBlock=run(capacitorFixture,{true,true,true,false,1,true,false});
+        require(fullBlock.stats.directLayout && fullBlock.stats.condensedBlocks==0,
+                "Uncondensed block did not handle capacitors");
+        compare(capacitorReference,fullBlock);
+        for(bool symmetric:{false,true}) {
+            SimulationOptions options{true,true,true,false,1,true,true,symmetric,true,0};
+            const auto actual=run(capacitorFixture,options);
+            require(actual.stats.condensedBlocks==1 && actual.stats.solverUnknowns==2,
+                    "Capacitors did not reduce to the two nodal unknowns");
+            if(symmetric) { require(actual.stats.symmetricBlocks==1,"Reduced capacitor solve did not use LDL"); }
+            compare(capacitorReference,actual);
         }
         // Thermal currents preserve model/sampling semantics while retaining
         // the compact/nodal path for one connected circuit. Check every stored
