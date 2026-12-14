@@ -178,18 +178,18 @@ struct Block {
                 ownResistors.push_back(k);
             }
         }
-        bool rejectReduction=false,fusedProjection=false;
+        bool rejectReduction=false;
         size_t solves=0;
         const auto refactor=[&] {
             solves=0;
             condensed=!rejectReduction && options.condenseNodes && original.size()>=options.minNodalUnknowns
                 && reduction.build(rp,ci,nz,kinds,needed,rhsWritten);
             solveDimension=condensed?reduction.size():original.size();
-            symmetricUsed=false;fusedProjection=false;
+            symmetricUsed=false;
             if(condensed && solveDimension==0) { return; }
             if(condensed && options.symmetricSolve) {
                 symmetricUsed=symmetric.factor(reduction.rp,reduction.ci,reduction.nz);
-                if(symmetricUsed) { fusedProjection=symmetric.pack_projection(reduction); }
+                if(symmetricUsed) { symmetric.pack_projection(reduction); }
                 if(!symmetricUsed) {
                     ++symmetricFallbacks;++nodalFallbacks;
                     rejectReduction=true;condensed=false;solveDimension=original.size();
@@ -360,7 +360,7 @@ struct Block {
             if(condensed) {
                 const bool checkSymmetric=solves<4 || solves%256==0;
                 const std::vector<double>* permuted=nullptr;
-                if(symmetricUsed && fusedProjection && !checkSymmetric) {
+                if(symmetricUsed && !checkSymmetric) {
                     permuted=&symmetric.solve_projected(reduction,rhs);
                 } else {
                     reduction.project_from(rhs);

@@ -61,9 +61,13 @@ solver handles eligible symmetric systems. KLU remains available for unsupported
 or numerically unsuitable blocks. See [runtime options](API.md#runtime-optimizations-in-this-checkout).
 
 The solver groups independent sparse rows into AVX2 lanes on supported x86
-systems. It can combine the RHS projection and diagonal scaling in solver
-order. The phase-mode runtime also packs junction updates and shares phase
-history calculations with eligible shunts. CSV and DAT output use buffered
+systems. For long, narrow nodal graphs, it finds small separators from the
+matrix connectivity and eliminates the independent interiors before their shared
+boundaries. The solver keeps the usual AMD order within each section and retries
+with the ordinary ordering if the separator plan fails or cannot pack enough
+rows. Both scalar and SIMD solves combine RHS projection and diagonal scaling
+in solver order. The phase-mode runtime also packs junction updates and shares
+phase history calculations with eligible shunts. CSV and DAT output use buffered
 scientific notation where the C++ library supports it.
 
 ## Measured results
@@ -90,8 +94,9 @@ The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
 `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
 The Kogge–Stone adder benchmark uses the runtime with transmission-line
-reduction. The other Turbo results use source at `0325338`. Both Turbo builds
-used GCC 16.2.1 in Release mode. With linear-capacitor reduction enabled, Turbo
+reduction. The JTL string uses the runtime with fused scalar projection and
+separator ordering. The MUX and MAC MCM results use source at `0325338`.
+All Turbo builds used GCC 16.2.1 in Release mode. With linear-capacitor reduction enabled, Turbo
 retained 21,137 of 68,902 solver
 unknowns on MAC MCM and completed at the requested 0.25 ps timestep with one
 symmetric solve block and zero fallbacks.
@@ -101,6 +106,10 @@ Turbo reduced the system from 24,410 to 8,982 unknowns with one symmetric solve
 block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The
 general solver from the same source produced byte-identical CSV to upstream
 JoSIM 3.1.0 on this deck.
+
+The JTL string retains 9,026 of 24,070 unknowns. The separator ordering exposes
+enough independent rows for SIMD sweeps while keeping the same timestep and
+sample count.
 
 ## Reproducing a comparison
 

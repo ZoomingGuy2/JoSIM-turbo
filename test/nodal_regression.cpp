@@ -52,11 +52,16 @@ void algebra() {
             NodalReduction plan;require(plan.build(a.rp,a.ci,a.nz,kinds),"Schur plan rejected valid circuit");
             require(plan.size()==(prescribed?1u:2u),"Wrong reduced size");
             SymmetricSolve symmetric;require(symmetric.factor(plan.rp,plan.ci,plan.nz),"Nodal SPD matrix rejected");
+            symmetric.pack_projection(plan);
             for(size_t iteration=0;iteration<20;++iteration) {
                 std::vector<double> b(rows.size());for(size_t i=0;i<b.size();++i) {b[i]=std::sin((i+1)*(iteration+1));}
                 const auto expected=reference(a,b);auto actual=b;
                 plan.project(actual);symmetric.solve(plan.rhs);plan.expand(actual);
                 for(size_t i=0;i<b.size();++i) {close(actual[i],expected[i]);}residual(a,b,actual);
+                const auto& layout=symmetric.solve_projected(plan,b);
+                std::vector<double> fused(b.size());
+                plan.expand_into(b,fused,true,&layout);
+                require(fused==actual,"Fused scalar projection changed the solution");
             }
             // Only requested/consumed variables are reconstructed, including
             // transitive voltage dependencies. All-trace mode reconstructs all.
@@ -94,6 +99,32 @@ void symmetric() {
             std::vector<double> b(n);for(auto& v:b) {v=static_cast<int>(random()%100)-50;}
             auto x=b;factor.solve(x);residual(a,b,x);const auto expected=reference(a,b);for(size_t i=0;i<n;++i) {close(x[i],expected[i]);}
         }
+    }
+    // Long repeated cells exercise the separator-based ordering and symbolic
+    // cache with nonuniform values, independent of the original numbering.
+    constexpr size_t chainSize=1024;
+    const auto index=[](size_t i) {return (i*17)%chainSize;};
+    for(double scale:{1.0,2.0}) {
+        std::vector<std::map<size_t,double>> rows(chainSize);
+        for(size_t i=0;i<chainSize;++i) {rows[i][i]=0.25;}
+        const auto link=[&](size_t a,size_t b,double weight) {
+            const auto u=index(a),v=index(b);
+            rows[u][u]+=weight;rows[v][v]+=weight;
+            rows[u][v]=-weight;rows[v][u]=-weight;
+        };
+        for(size_t i=0;i+2<chainSize;i+=2) {
+            link(i,i+1,scale*0.4);
+            link(i+1,i+2,0.13);
+            link(i,i+2,0.2);
+        }
+        link(chainSize-2,chainSize-1,scale*0.4);
+        Matrix a(rows);SymmetricSolve factor;
+        require(factor.factor(a.rp,a.ci,a.nz),"Repeated-cell SPD matrix rejected");
+        std::vector<double> b(chainSize);
+        for(size_t i=0;i<b.size();++i) {b[i]=std::cos(i*0.02);}
+        auto x=b;factor.solve(x);residual(a,b,x);
+        const auto expected=reference(a,b);
+        for(size_t i=0;i<x.size();++i) {close(x[i],expected[i]);}
     }
     SymmetricSolve s;
     Matrix indefinite({{{0,1},{1,2}},{{0,2},{1,1}}});require(!s.factor(indefinite.rp,indefinite.ci,indefinite.nz),"Indefinite matrix accepted");

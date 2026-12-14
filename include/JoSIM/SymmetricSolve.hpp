@@ -36,11 +36,14 @@ class SymmetricSolve {
     std::vector<double> layoutScale_,layoutDiagonal_;
     void make_sweeps();
     void run_sweep(const SweepPlan&,bool forward);
+    void solve_scalar();
+    bool factor_ordered(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
+                        const std::vector<double>& values,bool trySeparators,bool& reordered);
   public:
     bool factor(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
                 const std::vector<double>& values);
     void solve(std::vector<double>& rhs);
-    bool pack_projection(NodalReduction&) const;
+    void pack_projection(NodalReduction&) const;
     const std::vector<double>& solve_projected(const NodalReduction&,const std::vector<double>&);
 
     size_t factorEntries() const { return lower_.size()+diagonal_.size(); }

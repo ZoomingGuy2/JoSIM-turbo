@@ -3,6 +3,7 @@
 #include "JoSIM/SymmetricSolve.hpp"
 #include "JoSIM/NodalReduction.hpp"
 #include "JoSIM/SymbolicCache.hpp"
+#include "SeparatorOrdering.hpp"
 #include <deque>
 #include <suitesparse/amd.h>
 #include <algorithm>
@@ -18,9 +19,23 @@ using namespace JoSIM::detail;
 
 bool SymmetricSolve::factor(const std::vector<int64_t>& rp,const std::vector<int64_t>& ci,
                             const std::vector<double>& nz) {
+    bool reordered=false;
+    if (factor_ordered(rp,ci,nz,true,reordered)) { return true; }
+    return reordered && factor_ordered(rp,ci,nz,false,reordered);
+}
+
+bool SymmetricSolve::factor_ordered(const std::vector<int64_t>& rp,const std::vector<int64_t>& ci,
+                                    const std::vector<double>& nz,bool trySeparators,bool& reordered) {
     *this=SymmetricSolve{};
+    reordered=false;
     const size_t n=rp.size()-1;
     if(!n) { return true; }
+    bool canPack=false;
+#ifdef JOSIM_AVX2_SWEEP
+    canPack=n>=96 && n<=static_cast<size_t>(std::numeric_limits<int32_t>::max())
+        && __builtin_cpu_supports("avx2");
+#endif
+    trySeparators=trySeparators && canPack;
     std::vector<std::map<size_t,double>> matrix(n);
     for(size_t i=0;i<n;++i) {
         for(auto k=rp[i];k<rp[i+1];++k) { matrix[i][ci[k]]+=nz[k]; }
@@ -38,18 +53,23 @@ bool SymmetricSolve::factor(const std::vector<int64_t>& rp,const std::vector<int
     struct Pattern {
         std::vector<int64_t> rows,columns,permutation,offsets,indices;
         std::vector<std::vector<std::pair<size_t,size_t>>> predecessors;
+        bool trySeparators,reordered;
     };
     static thread_local std::deque<Pattern> cache;
-    const auto cached=std::find_if(cache.begin(),cache.end(),[&](const Pattern& p){return p.rows==rp && p.columns==ci;});
+    const auto cached=std::find_if(cache.begin(),cache.end(),[&](const Pattern& p){
+        return p.trySeparators==trySeparators && p.rows==rp && p.columns==ci;
+    });
     std::vector<size_t> inverse(n);
     if(cached!=cache.end()) {
         ++symbolicCacheHits;
+        reordered=cached->reordered;
         permutation_=cached->permutation;offsets_=cached->offsets;indices_=cached->indices;predecessors_=cached->predecessors;
         for(size_t i=0;i<n;++i) { inverse[permutation_[i]]=i; }
         lower_.resize(indices_.size());diagonal_.resize(n);work_.resize(n);
     } else {
         permutation_.resize(n);
         if(amd_l_order(n,rp.data(),ci.data(),permutation_.data(),nullptr,nullptr)<0) { return false; }
+        reordered=trySeparators && order_by_separators(rp,ci,permutation_);
         for(size_t i=0;i<n;++i) { inverse[permutation_[i]]=i; }
         std::vector<std::set<size_t>> pattern(n);
         for(size_t old=0;old<n;++old) {
@@ -79,7 +99,7 @@ bool SymmetricSolve::factor(const std::vector<int64_t>& rp,const std::vector<int
             for(auto p=offsets_[j];p<offsets_[j+1];++p) { predecessors_[indices_[p]].push_back({j,p}); }
         }
         if(cache.size()==8) { cache.pop_front(); }
-        cache.push_back({rp,ci,permutation_,offsets_,indices_,predecessors_});
+        cache.push_back({rp,ci,permutation_,offsets_,indices_,predecessors_,trySeparators,reordered});
     }
     double minimum=1,maximum=0;
     for(size_t k=0;k<n;++k) {
@@ -105,9 +125,13 @@ bool SymmetricSolve::factor(const std::vector<int64_t>& rp,const std::vector<int
     }
     if(minimum<1e-12*maximum) { return false; }
 #ifdef JOSIM_AVX2_SWEEP
-    if(n>=96 && n<=static_cast<size_t>(std::numeric_limits<int32_t>::max())
-        && __builtin_cpu_supports("avx2")) { make_sweeps(); }
+    if (canPack) { make_sweeps(); }
 #endif
+    if (reordered && !vectorSweep_) { return false; }
+    if (!vectorSweep_) {
+        layoutScale_.resize(n);
+        for (size_t k=0;k<n;++k) { layoutScale_[k]=scale_[permutation_[k]]; }
+    }
     return true;
 }
 
@@ -234,22 +258,21 @@ void SymmetricSolve::run_sweep(const SweepPlan& plan,bool forward) {
 }
 #endif
 
-bool SymmetricSolve::pack_projection(NodalReduction& reduction) const {
-    if(!vectorSweep_) { return false; }
-    reduction.bind_projection_layout(layoutPermutation_);
-    return true;
+void SymmetricSolve::pack_projection(NodalReduction& reduction) const {
+    reduction.bind_projection_layout(vectorSweep_ ? layoutPermutation_ : permutation_);
 }
 const std::vector<double>& SymmetricSolve::solve_projected(const NodalReduction& reduction,
                                                            const std::vector<double>& input) {
-#ifdef JOSIM_AVX2_SWEEP
     reduction.project_scaled(input,layoutScale_,work_);
-    run_sweep(forwardPlan_,true);
-    for(size_t k=0;k<layoutScale_.size();++k) { work_[k]/=layoutDiagonal_[k]; }
-    run_sweep(backwardPlan_,false);
-    for(size_t k=0;k<layoutScale_.size();++k) { work_[k]*=layoutScale_[k]; }
-#else
-    (void)reduction;(void)input;
+#ifdef JOSIM_AVX2_SWEEP
+    if (vectorSweep_) {
+        run_sweep(forwardPlan_,true);
+        for(size_t k=0;k<layoutScale_.size();++k) { work_[k]/=layoutDiagonal_[k]; }
+        run_sweep(backwardPlan_,false);
+    } else
 #endif
+    { solve_scalar(); }
+    for(size_t k=0;k<layoutScale_.size();++k) { work_[k]*=layoutScale_[k]; }
     return work_;
 }
 void SymmetricSolve::solve(std::vector<double>& rhs) {
@@ -265,6 +288,12 @@ void SymmetricSolve::solve(std::vector<double>& rhs) {
     }
 #endif
     for(size_t k=0;k<n;++k) { const auto old=permutation_[k];work_[k]=rhs[old]*scale_[old]; }
+    solve_scalar();
+    for(size_t k=0;k<n;++k) { const auto old=permutation_[k];rhs[old]=work_[k]*scale_[old]; }
+}
+
+void SymmetricSolve::solve_scalar() {
+    const size_t n=permutation_.size();
     for(size_t k=0;k<n;++k) {
         const double value=work_[k];
         for(auto p=offsets_[k];p<offsets_[k+1];++p) { work_[indices_[p]]-=lower_[p]*value; }
@@ -275,5 +304,4 @@ void SymmetricSolve::solve(std::vector<double>& rhs) {
         for(auto p=offsets_[k];p<offsets_[k+1];++p) { value-=lower_[p]*work_[indices_[p]]; }
         work_[k]=value;
     }
-    for(size_t k=0;k<n;++k) { const auto old=permutation_[k];rhs[old]=work_[k]*scale_[old]; }
 }

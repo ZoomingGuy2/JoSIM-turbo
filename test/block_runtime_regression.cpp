@@ -187,8 +187,9 @@ int main(int argc,char** argv) {
 
         // The ports must share a worker even when coupled only by history.
         // Exercise a one-sample delay and preserve all port-current captures.
+        // Retain a DC bias through the final relative residual check.
         const auto lineFixture=temp.write("line-reduction.cir",model+
-            "I1 0 A PWL(0 0 1p 5u 4p 5u 5p 0)\n"
+            "I1 0 A PWL(0 0 1p 5u 4p 5u 5p 1u)\n"
             "T1 A 0 0 B TD=.1p Z0=5\nT2 B C D 0 TD=.43p Z0=9\n"
             "R1 A 0 12\nR2 B 0 20\nR3 C 0 15\nR4 D 0 11\nB1 D 0 JM\n"
             ".PRINT NODEV A\n.PRINT NODEV D\n.PRINT DEVI T1\n.PRINT DEVI T2\n"
