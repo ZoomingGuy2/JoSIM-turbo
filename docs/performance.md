@@ -84,12 +84,14 @@ MUX and MAC MCM use two runs per binary.
 These are end-to-end timings that include startup, parsing, transient simulation,
 and CSV writing. Both executables used the requested timestep on every run.
 
-The CSV comparison first checks the file bytes, then pairs rows by timestamp
-and columns by trace name. Each pair has the same trace headers.
+Maximum voltage error is the largest absolute difference across saved voltage
+samples matched by timestamp and trace name. The MUX timing runs print phase.
+For its voltage comparison, both simulators print voltage at the same 32
+probe nodes on the same output grid.
 
-| Circuit | Technology | Requested timestep | CSV rows, original / Turbo | Max difference on shared samples |
+| Circuit | Technology | Requested timestep | CSV rows, original / Turbo | Max voltage error |
 |---|---|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 / 23,450 | 0 rad |
+| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 / 23,450 | 1 × 10⁻¹⁶ V |
 | 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 / 24,000 | 1 × 10⁻¹³ V |
 | 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 / 4,000 | 1 × 10⁻¹² V |
 | JTL string | RSFQ-style | 0.25 ps | 8,000 / 8,000 | 1 × 10⁻¹⁶ V |

@@ -22,19 +22,19 @@ Public speed comparisons use an original, unmodified JoSIM release on the same
 machine, with the same netlist, requested timestep, output grid, worker count,
 and random seed where applicable. We measure end-to-end time, including parsing
 and CSV writing, and check the effective timestep and file equality. The
-[benchmark results](docs/performance.md#measured-results) report speed and CSV
-agreement separately for each workload.
+[benchmark results](docs/performance.md#measured-results) report runtime and
+maximum absolute voltage error for each workload.
 
 ## Benchmarks
 
 Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K.
 
-| Circuit | Technology | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Byte-identical CSV |
-|---|---|---:|---:|---:|---|
-| 1,060-junction MUX testbench | PCL | 7.03 s | 0.741 s | 9.49× | Yes |
-| 5,672-junction MAC MCM | RSFQ | 58.02 s | 9.06 s | 6.41× | No |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.67 s | 0.516 s | 5.18× | No |
-| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.73 s | 0.767 s | 6.17× | No |
+| Circuit | Technology | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max voltage error |
+|---|---|---:|---:|---:|---:|
+| 1,060-junction MUX testbench | PCL | 7.03 s | 0.741 s | 9.49× | 1 × 10⁻¹⁶ V |
+| 5,672-junction MAC MCM | RSFQ | 58.02 s | 9.06 s | 6.41× | 1 × 10⁻¹³ V |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.67 s | 0.516 s | 5.18× | 1 × 10⁻¹² V |
+| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.73 s | 0.767 s | 6.17× | 1 × 10⁻¹⁶ V |
 
 See the [benchmark methodology and waveform differences](docs/performance.md#measured-results).
 
