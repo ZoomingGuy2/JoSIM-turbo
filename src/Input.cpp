@@ -14,7 +14,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <regex>
 #include <thread>
 
 using namespace JoSIM;
@@ -29,10 +28,30 @@ void normalize_netlist_line(tokens_t& tokens) {
     std::transform(normalized.begin(), normalized.end(), normalized.begin(),
                    [](unsigned char c) { return std::toupper(c); });
     // CUS paths are filesystem names, including on continued logical lines.
-    static const std::regex custom_file(R"(\bCUS\s*\(\s*([^\s,)]+))", std::regex::icase);
-    for (auto match = std::sregex_iterator(original.begin(), original.end(), custom_file);
-         match != std::sregex_iterator(); ++match) {
-        normalized.replace(match->position(1), match->length(1), match->str(1));
+    // Match the case-insensitive "CUS(path)" form without constructing a
+    // regular-expression engine for every logical line.
+    const auto word=[](unsigned char c) { return std::isalnum(c) || c=='_'; };
+    for(size_t pos=0;pos+3<=original.size();) {
+        size_t start=pos;
+        while(start+3<=original.size()) {
+            if(std::toupper(static_cast<unsigned char>(original[start]))=='C'
+                && std::toupper(static_cast<unsigned char>(original[start+1]))=='U'
+                && std::toupper(static_cast<unsigned char>(original[start+2]))=='S') { break; }
+            ++start;
+        }
+        if(start+3>original.size()) { break; }
+        if(start>0 && word(static_cast<unsigned char>(original[start-1]))) { pos=start+1; continue; }
+        size_t open=start+3;
+        while(open<original.size() && std::isspace(static_cast<unsigned char>(original[open]))) { ++open; }
+        if(open>=original.size() || original[open]!='(') { pos=start+1; continue; }
+        ++open;
+        while(open<original.size() && std::isspace(static_cast<unsigned char>(original[open]))) { ++open; }
+        size_t end=open;
+        while(end<original.size() && !std::isspace(static_cast<unsigned char>(original[end]))
+              && original[end]!=',' && original[end]!=')') { ++end; }
+        if(end==open) { pos=start+1; continue; }
+        std::copy(original.begin()+open,original.begin()+end,normalized.begin()+open);
+        pos=end;
     }
     tokens = Misc::tokenize(normalized);
     if (iv && tokens.size() > 3) { tokens[3] = filename; }
