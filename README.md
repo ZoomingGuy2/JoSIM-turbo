@@ -76,9 +76,9 @@ See [runtime and memory](docs/performance.md) for eligibility and measured resul
 ## Performance goal
 
 JoSIM Turbo aims to run the same transient simulation faster while keeping every
-saved trace sample within `1e-9` absolute of stock JoSIM. On the six timed
-workloads the fast paths differ by at most `1e-12` V and `1e-13` A, and outputs
-such as the MUX power traces are byte-identical. The full 32-bit AQFP regression
+saved trace sample within `1e-9` absolute of stock JoSIM. In the benchmarks
+below, the fast paths differ by at most `1e-10` V and `1e-13` A. The MUX power
+traces are byte-identical. The full 32-bit AQFP regression
 uses the scalar reference path so its nonlinear trajectory stays stock-matched
 rather than relying on reduced arithmetic.
 
@@ -87,7 +87,7 @@ machine, with the same netlist, requested timestep, output grid, worker count,
 and random seed where applicable. We measure end-to-end time, including parsing
 and CSV writing, and check the effective timestep and maximum absolute trace
 error. The [benchmark results](docs/performance.md#measured-results) report
-runtime and maximum absolute trace error for each workload.
+runtime and maximum absolute trace error for the reference suite.
 
 ## Benchmarks
 
@@ -96,16 +96,23 @@ Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K
 | Circuit | Technology | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
 |---|---|---:|---:|---:|---:|
 | 1,060-junction MUX testbench | PCL | 7.017 s | 0.442 s | 15.86× | byte-identical |
+| 8-bit Kogge–Stone adder | PCL | 195.201 s | 12.975 s | 15.04× | 1 × 10⁻¹⁰ V |
 | [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.602 s | 0.278 s | 9.35× | 1 × 10⁻¹² V |
 | [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.705 s | 0.429 s | 10.96× | 1 × 10⁻¹⁶ V |
 | [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | RSFQ-style | 5.681 s | 0.606 s | 9.38× | 1 × 10⁻¹² V |
 | 5,672-junction MAC MCM | RSFQ | 57.623 s | 5.254 s | 10.97× | 1 × 10⁻¹³ V |
 | 32-bit AQFP KSA, 500 ps | AQFP | 100.315 s | 10.925 s | 9.18× | 1 × 10⁻¹² V, 1 × 10⁻¹³ A |
 
-The six speed rows above are medians of repeated paired end-to-end runs on
-logical CPU 0 of an Intel Core i9-12900K, with one Turbo worker and the same
-requested timestep and output grid for both binaries. The measured Turbo binary
-was built with GCC 16.2.1 in Release mode, linked with jemalloc, and optimized
+The 8-bit PCL adder result is from one pair of runs on logical CPU 0 using a
+Release build of Turbo commit `0eff8d5` with jemalloc, `-march=native`, and
+`-ffp-contract=off`. Both simulators ran the full 13.162 ns transient with a
+0.02 ps effective timestep and a 0.1 ps output grid. Across the 16 saved node
+voltage traces, 128 of 2,105,920 values differed.
+
+The other six circuits use paired end-to-end runs on logical CPU 0, with one
+Turbo worker and the same requested timestep and output grid for both binaries.
+Where runs were repeated, the table reports the medians. The measured Turbo
+binary was built with GCC 16.2.1 in Release mode, linked with jemalloc, and optimized
 with `-march=native`, profile-guided optimization, and `-ffp-contract=off`. The
 contraction setting keeps the scalar reference path's floating-point operations
 stock-matching; the algorithmic changes do not require profile data. See the
