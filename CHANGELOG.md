@@ -14,9 +14,25 @@
 - Added compact AVX2 transform packets with unrolled projection/reconstruction,
   padded sparse sweep groups, vectorized capacitor and voltage-source stamping,
   cold-history trimming, and deterministic parallel-capacitor merging.
+- Eliminated runtime reconstruction of lossless transmission-line port currents
+  and voltage-source phase histories by advancing those histories locally from
+  solved node phases. On reduced blocks junction voltages are derived from
+  phase history; blocks that solve the full system retain the solved
+  junction-voltage state so long compact trajectories stay stock-matching.
+  Requested traces and full-state residual checks still recover the complete
+  state.
+- Added component-aware separator ordering for large coupled systems, flat
+  sorted sparse reduction and affine-expression storage, output-certified direct
+  reconstruction, pruned affine compilation with numeric full-state replay and
+  an overflow guard for unobserved variables, fast paths for bare numeric
+  parameter literals and `CUS(...)` paths, in-place component construction, and
+  exact capacity reservations.
 - Added regex-free whitespace parsing and optional jemalloc linking for lower
   setup allocation overhead. Updated benchmark documentation with the latest
   six-circuit results and the full AQFP stock/reference comparison.
+- The final six-circuit medians are 9.18×–15.86× stock with maximum trace error
+  at or below 1 × 10⁻¹² V (1 × 10⁻¹³ A for AQFP current). The stock-matching
+  full AQFP reference path is 1.27× and byte-identical.
 - The shared library on this branch uses ABI version 10. Rebuild C++ consumers
   against the matching headers and library.
 

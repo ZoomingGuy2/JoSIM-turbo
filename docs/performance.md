@@ -57,7 +57,15 @@ when the coupled-inductor reduction is active (automatic for short runs and
 forceable with `-c`), grounded zero-ohm resistor constraints, and lossless
 transmission-line port currents. It also
 eliminates low-degree node phases and reconstructs live
-phases after the solve. Deterministic parallel capacitors with identical
+phases after the solve. At runtime, lossless-line waves and voltage-source
+phase histories advance locally from solved node phases. On
+reduced blocks junction voltages are derived from phase history; blocks that
+solve the full system keep the solved junction-voltage state for
+stock-matching accuracy. Those auxiliary variables are therefore not
+reconstructed on ordinary reduced steps.
+Normal runs compile affine maps only for requested variables; full-state
+residual checks replay the recorded eliminations numerically. Deterministic
+parallel capacitors with identical
 terminals are merged before component construction when their labels are not
 requested. On each worker, lines with the same delay store outgoing
 waves together for each timestep in a bounded buffer. When traces are specified,
@@ -73,33 +81,48 @@ systems. For long, narrow nodal graphs, it finds small separators from the
 matrix connectivity and eliminates the independent interiors before their shared
 boundaries. The solver keeps the usual AMD order within each section and retries
 with the ordinary ordering if the separator plan fails or cannot pack enough
-rows. Both scalar and SIMD solves combine RHS projection and diagonal scaling
+rows. The separator search uses the largest connected component and leaves
+small independent components behind it. Both scalar and SIMD solves combine RHS
+projection and diagonal scaling
 in solver order. Padded groups pack uneven independent rows, and compact
 transform packets drive unrolled AVX2 projection and reconstruction. The
 phase-mode runtime also batches junction, shunt, capacitor and voltage-source
 updates; steady-state packets omit histories used only for final diagnostics
 and flush them during the final steps. It reuses settled bias stamps and shares
-phase histories with eligible shunts. CSV and DAT output use
+phase histories with eligible shunts. Reconstructed outputs are certified by
+checking the values that were produced rather than rescanning the complete RHS.
+CSV and DAT output use
 buffered scientific notation where the C++ library supports it.
 
 When the system has `libjemalloc`, CMake links it into the CLI and worker by
 default (`-DJOSIM_USE_JEMALLOC=OFF` disables this). It changes allocation
 behavior only; numerical results are unchanged. Input parsing normalizes
-whitespace without per-line regular-expression passes.
+whitespace without per-line regular-expression passes, scans `CUS(...)` paths
+directly, parses bare numeric literals without the general parameter lookup or
+RPN path, constructs components in place, and reserves exact capacity for the
+expanded device lists, node/label maps, and compressed matrix storage. Nodal
+and affine-expression plans use flat sorted sparse storage.
 
 ## Measured results
 
 The baseline is the official Linux x86-64 binary from the
 [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0).
 The [runtime table](../README.md#benchmarks) and the six-circuit table below use
-clean paired end-to-end runs pinned to logical CPU 2 of an Intel Core i9-12900K,
-with one Turbo worker. Stock and Turbo ran back-to-back on the same deck,
-requested timestep and output grid. Timings include startup, parsing, transient
-simulation and CSV writing. These are single paired runs per binary, not
-multi-run medians; the full-AQFP baseline and reference timings are separate
-runs, listed separately below.
-The benchmarked Turbo binary was built from commit `ba5f095` with GCC 16.2.1 in
-Release mode and linked with jemalloc.
+medians of repeated paired end-to-end runs pinned to logical CPU 0 of an Intel
+Core i9-12900K, with one Turbo worker. Stock and Turbo ran the same deck,
+requested timestep and output grid, and their run order alternated between
+repetitions to reduce drift. Repeat counts were five for KSA and JTL, three for
+MUX and gen_pp_ipht, two for MAC MCM, and one for the 500 ps AQFP case. Timings
+include startup, parsing, transient simulation and CSV writing. The full-AQFP
+baseline and reference timings are separate single runs, listed separately
+below.
+The benchmarked Turbo binary was built from this checkout with GCC 16.2.1 in
+Release mode, linked with jemalloc, and optimized with `-march=native`,
+profile-guided optimization (`-fprofile-generate` training on the six workloads
+and a 500 ps AQFP reference run, then `-fprofile-use`), and
+`-ffp-contract=off`. The contraction setting keeps the scalar reference path's
+floating-point operations stock-matching; the algorithmic changes do not
+require profile data.
 
 Maximum absolute error is the largest difference across saved trace samples
 matched by timestamp and trace name; voltage and current are compared where both
@@ -107,23 +130,30 @@ appear. `byte-identical` means the complete CSV file has the same SHA-256 digest
 
 | Circuit | Technology | Effective timestep | CSV rows | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 | 6.804 s | 0.539 s | 12.62× | byte-identical |
-| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 | 2.538 s | 0.383 s | 6.63× | 1 × 10⁻¹² V |
-| JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.563 s | 0.575 s | 7.93× | 1 × 10⁻¹⁶ V |
-| gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.606 s | 0.785 s | 7.15× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 56.612 s | 6.266 s | 9.04× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 500 ps | AQFP | 0.03125 ps | 501 | 98.736 s | 13.327 s | 7.41× | 1 × 10⁻¹² V, 1 × 10⁻¹³ A |
+| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 | 7.017 s | 0.442 s | 15.86× | byte-identical |
+| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 | 2.602 s | 0.278 s | 9.35× | 1 × 10⁻¹² V |
+| JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.705 s | 0.429 s | 10.96× | 1 × 10⁻¹⁶ V |
+| gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.681 s | 0.606 s | 9.38× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 57.623 s | 5.254 s | 10.97× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 500 ps | AQFP | 0.03125 ps | 501 | 100.315 s | 10.925 s | 9.18× | 1 × 10⁻¹² V, 1 × 10⁻¹³ A |
 
 The MUX timing deck prints power traces; its complete output is byte-identical.
+The separate MUX voltage-source validation deck has a maximum error of
+1 × 10⁻¹⁶ V.
 The 500 ps AQFP deck uses the fast reduced path. The full 3.587 ns AQFP run uses
 the stock-matching scalar reference path; its 114,796 internal samples are
-printed on a 1 ps grid to produce 3,588 CSV rows. Its stock baseline and current
-reference timings are from separate runs, not part of the paired six-circuit
-table:
+printed on a 1 ps grid to produce 3,588 CSV rows. Its stock baseline and
+reference timings are from separate single runs, not part of the paired
+six-circuit table:
 
 | Full AQFP regression | Stock baseline | Reference path | Speedup | Output |
 |---|---:|---:|---:|---|
-| 32-bit AQFP KSA, 3.587 ns | 723.883 s | 553.824 s | ≈1.31× | byte-identical |
+| 32-bit AQFP KSA, 3.587 ns | 631.309 s | 495.981 s | ≈1.27× | byte-identical |
+
+Forcing the reduced fast path on this deck with `-c` took 75.988 s (about 8.31×
+stock) but its maximum current error was 3.70 × 10⁻⁶ A. The reduced path
+therefore fails the 1e-9 tolerance on the full deck as well as the 9× target, so
+the long-run default remains the reference path.
 
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
@@ -149,9 +179,9 @@ output) are repeated here for convenience.
 
 | Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max absolute error |
 |---|---:|---:|---:|---:|
-| [ex_gen_pp_ipht.cir](../test/ex_gen_pp_ipht.cir) | 5,606.0 | 784.5 | 7.15× | 1 × 10⁻¹² V |
-| [ex_jtl_string.cir](../test/ex_jtl_string.cir) | 4,562.7 | 575.3 | 7.93× | 1 × 10⁻¹⁶ V |
-| [ex_ksa4bit.cir](../test/ex_ksa4bit.cir) | 2,538.4 | 383.0 | 6.63× | 1 × 10⁻¹² V |
+| [ex_gen_pp_ipht.cir](../test/ex_gen_pp_ipht.cir) | 5,680.6 | 605.6 | 9.38× | 1 × 10⁻¹² V |
+| [ex_jtl_string.cir](../test/ex_jtl_string.cir) | 4,705.0 | 429.5 | 10.96× | 1 × 10⁻¹⁶ V |
+| [ex_ksa4bit.cir](../test/ex_ksa4bit.cir) | 2,602.4 | 278.4 | 9.35× | 1 × 10⁻¹² V |
 
 [`ex_jtl_basic.cir`](../test/ex_jtl_basic.cir) includes a 480-point model I–V
 sweep before its two-junction transient. To time only the transient, remove the
@@ -165,8 +195,8 @@ print settings, and pin each run to the same core. For example, the public
 absolute paths to the binaries:
 
 ```sh
-taskset -c 2 "$ORIGINAL_JOSIM" -m -V 1 -o original.csv test/ex_ksa4bit.cir
-taskset -c 2 "$JOSIM_TURBO" -m -V 1 --threads 1 -o turbo.csv test/ex_ksa4bit.cir
+taskset -c 0 "$ORIGINAL_JOSIM" -m -V 1 -o original.csv test/ex_ksa4bit.cir
+taskset -c 0 "$JOSIM_TURBO" -m -V 1 --threads 1 -o turbo.csv test/ex_ksa4bit.cir
 ```
 
 Compare matching trace columns at matching timestamps; the fast paths target an
