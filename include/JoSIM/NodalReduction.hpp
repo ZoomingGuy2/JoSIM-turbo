@@ -49,7 +49,7 @@ class NodalReduction {
     std::vector<Formula> scalarReconstruction_;
     void make_layout_packets();
     void project_packets(const double* input,const double* scale,double* output) const;
-    void reconstruct_packets(const double* input,const double* reduced,double* output) const;
+    bool reconstruct_packets(const double* input,const double* reduced,double* output) const;
     static constexpr size_t shortRowMax_=8;
     std::array<std::vector<size_t>,shortRowMax_+2> rowsByWidth_;
     template<size_t width> void project_short(const double* input);

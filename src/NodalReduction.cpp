@@ -13,6 +13,35 @@
 #define JOSIM_AVX2_AFFINE 1
 #endif
 using namespace JoSIM::detail;
+
+namespace {
+using SparseRow = std::vector<std::pair<size_t,double>>;
+inline size_t nodal_row_lower(const SparseRow& row,size_t key) {
+    if(row.size()<=16) {
+        size_t i=0;
+        while(i<row.size() && row[i].first<key) { ++i; }
+        return i;
+    }
+    return static_cast<size_t>(std::lower_bound(row.begin(),row.end(),key,
+        [](const auto& item,size_t value) { return item.first<value; })-row.begin());
+}
+inline size_t nodal_incoming_lower(const std::vector<size_t>& rows,size_t row) {
+    if(rows.size()<=16) {
+        size_t i=0;
+        while(i<rows.size() && rows[i]<row) { ++i; }
+        return i;
+    }
+    return static_cast<size_t>(std::lower_bound(rows.begin(),rows.end(),row)-rows.begin());
+}
+inline void nodal_incoming_insert(std::vector<size_t>& list,size_t row) {
+    const size_t at=nodal_incoming_lower(list,row);
+    if(at==list.size() || list[at]!=row) { list.insert(list.begin()+at,row); }
+}
+inline void nodal_incoming_erase(std::vector<size_t>& list,size_t row) {
+    const size_t at=nodal_incoming_lower(list,row);
+    if(at<list.size() && list[at]==row) { list.erase(list.begin()+at); }
+}
+} // namespace
 #if defined(JOSIM_AVX2_AFFINE)
 __attribute__((always_inline,target("avx2")))
 static inline __m256d load_indexed(const double* x,const std::array<int32_t,4>& i) {
@@ -34,34 +63,54 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     // components are always positive zero. The sums start at positive zero.
     const bool omitZero=rhsWritten.size()==n && std::fegetround()==FE_TONEAREST;
     const auto read_rhs=[&](size_t slot) { return !omitZero || rhsWritten[slot]; };
-    std::vector<std::map<size_t,double>> rows(n);
-    std::vector<std::set<size_t>> incoming(n);
+    using Row=std::vector<std::pair<size_t,double>>;
+    std::vector<Row> rows(n);
+    std::vector<std::vector<size_t>> incoming(n);
     bool coupledInductors=false;
+    std::vector<size_t> columnCounts(n,0);
     for(size_t i=0;i<n;++i) {
-        for(auto k=offsets[i];k<offsets[i+1];++k) { rows[i][columns[k]]+=values[k]; }
-        for(auto it=rows[i].begin();it!=rows[i].end();) {
-            if(it->second==0) { it=rows[i].erase(it); }
-            else {
-                incoming[it->first].insert(i);
-                coupledInductors |= kinds[i]==4 && kinds[it->first]==4 && it->first!=i;
-                ++it;
-            }
+        rows[i].reserve(static_cast<size_t>(offsets[i+1]-offsets[i]));
+        for(auto k=offsets[i];k<offsets[i+1];++k) {
+            const auto column=columns[k];
+            rows[i].emplace_back(column,values[k]);
+            if(column<n) { ++columnCounts[column]; }
+        }
+        auto& row=rows[i];
+        std::sort(row.begin(),row.end(),[](const auto& a,const auto& b) { return a.first<b.first; });
+        size_t write=0;
+        for(const auto& term:row) {
+            if(write && row[write-1].first==term.first) { row[write-1].second+=term.second; }
+            else { row[write++]=term; }
+        }
+        row.resize(write);
+        size_t kept=0;
+        for(size_t j=0;j<row.size();++j) {
+            if(row[j].second!=0) { if(kept!=j) { row[kept]=row[j]; } ++kept; }
+        }
+        row.resize(kept);
+    }
+    for(size_t column=0;column<n;++column) { incoming[column].reserve(columnCounts[column]); }
+    size_t entries=0,work=0;
+    for(size_t i=0;i<n;++i) {
+        for(const auto& term:rows[i]) {
+            incoming[term.first].push_back(i);
+            coupledInductors |= kinds[i]==4 && kinds[term.first]==4 && term.first!=i;
+            ++entries;
         }
     }
     // Coupled remaining inductors need a block elimination and retain KLU.
     // Keep the historical fallback unless the caller explicitly opts in.
     if(coupledInductors && !reduceCoupledInductors) { return false; }
-    size_t entries=0,work=0;
-    for(const auto& row:rows) { entries+=row.size(); }
     const size_t entryLimit=std::max<size_t>(values.size()*8,n*16);
     const size_t workLimit=std::max<size_t>(values.size()*128,1000000);
     std::vector<bool> eliminated(n,false);
     const auto eliminate=[&](size_t pivot,bool symmetricPivot=false) {
-        const auto found=rows[pivot].find(pivot);
-        if(found==rows[pivot].end() || !std::isfinite(found->second)) { return false; }
+        const size_t diagonalAt=nodal_row_lower(rows[pivot],pivot);
+        if(diagonalAt==rows[pivot].size() || rows[pivot][diagonalAt].first!=pivot
+            || !std::isfinite(rows[pivot][diagonalAt].second)) { return false; }
         double scale=0;
         for(const auto& term:rows[pivot]) { scale=std::max(scale,std::abs(term.second)); }
-        const double diagonal=found->second,inverse=1.0/diagonal;
+        const double diagonal=rows[pivot][diagonalAt].second,inverse=1.0/diagonal;
         if(!std::isfinite(inverse) || std::abs(diagonal)<1e-14*scale || diagonal==0) { return false; }
         Operation op{pivot,0,incoming_.size(),0,outgoing_.size(),0,inverse,false};
         for(const auto& term:rows[pivot]) {
@@ -71,53 +120,69 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         const auto dependents=incoming[pivot];
         for(auto row:dependents) {
             if(row==pivot) { continue; }
-            const double coefficient=rows[row].at(pivot);
+            const size_t pivotAt=nodal_row_lower(rows[row],pivot);
+            if(pivotAt==rows[row].size() || rows[row][pivotAt].first!=pivot) { return false; }
+            const double coefficient=rows[row][pivotAt].second;
             incoming_.push_back({row,coefficient});
-            rows[row].erase(pivot);--entries;
-            for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
+            rows[row].erase(rows[row].begin()+pivotAt);--entries;
+            size_t outIndex=op.outgoingBegin;
+            for(const auto& pivotTerm:rows[pivot]) {
+                if(pivotTerm.first==pivot) { continue; }
                 if(++work>workLimit) { return false; }
-                const auto& term=outgoing_[j];
-                const auto before=rows[row].find(term.index);
-                const double old=before==rows[row].end()?0.0:before->second;
+                const auto& term=outgoing_[outIndex++];
+                const size_t beforeAt=nodal_row_lower(rows[row],term.index);
+                const bool before=beforeAt<rows[row].size() && rows[row][beforeAt].first==term.index;
+                const double old=before?rows[row][beforeAt].second:0.0;
                 // For a symmetric node pivot, form both off-diagonal updates
                 // in the same floating-point order.
                 const double contribution=symmetricPivot && row>term.index
-                    ? rows[pivot].at(term.index)*(coefficient*inverse) : coefficient*term.value;
+                    ? pivotTerm.second*(coefficient*inverse) : coefficient*term.value;
                 const double next=old-contribution;
                 if(!std::isfinite(next)) { return false; }
                 if(next==0) {
-                    if(before!=rows[row].end()) { rows[row].erase(before);incoming[term.index].erase(row);--entries; }
+                    if(before) {
+                        rows[row].erase(rows[row].begin()+beforeAt);
+                        nodal_incoming_erase(incoming[term.index],row);
+                        --entries;
+                    }
                 } else {
-                    rows[row][term.index]=next;
-                    if(before==rows[row].end()) { incoming[term.index].insert(row);++entries; }
+                    if(before) { rows[row][beforeAt].second=next; }
+                    else {
+                        rows[row].insert(rows[row].begin()+beforeAt,{term.index,next});
+                        nodal_incoming_insert(incoming[term.index],row);
+                        ++entries;
+                    }
                 }
                 if(entries>entryLimit) { return false; }
             }
         }
         op.incomingEnd=incoming_.size();operations_.push_back(op);
-        for(const auto& term:rows[pivot]) { incoming[term.first].erase(pivot); }
+        for(const auto& term:rows[pivot]) { nodal_incoming_erase(incoming[term.first],pivot); }
         entries-=rows[pivot].size();rows[pivot].clear();incoming[pivot].clear();eliminated[pivot]=true;
         return true;
     };
     for(uint8_t kind:{1,2,3,4,6,7}) {
         for(size_t i=0;i<n;++i) {
-            if(kinds[i]!=kind || (kind==1 && rows[i].find(i)==rows[i].end())) { continue; }
+            if(kinds[i]!=kind) { continue; }
+            if(kind==1) {
+                const size_t at=nodal_row_lower(rows[i],i);
+                if(at==rows[i].size() || rows[i][at].first!=i) { continue; }
+            }
             if(kind==4 && (rows[i].size()>32 || incoming[i].size()>32)) { return false; }
             if(!eliminate(i,kind==4)) { return false; }
         }
     }
     for(size_t current=0;current<n;++current) {
         if(kinds[current]!=5 && !(kinds[current]==1 && !eliminated[current])) { continue; }
-        // A grounded ideal source or short prescribes exactly one node phase.
-        // Exchange its constraint and KCL equations, then eliminate the two pivots.
         if(rows[current].size()!=1) { return false; }
-        const size_t node=rows[current].begin()->first;
-        if(kinds[node]!=0 || eliminated[node] || incoming[current]!=std::set<size_t>{node}) { return false; }
-        for(const auto& term:rows[node]) { incoming[term.first].erase(node); }
-        for(const auto& term:rows[current]) { incoming[term.first].erase(current); }
+        const size_t node=rows[current][0].first;
+        if(kinds[node]!=0 || eliminated[node] || incoming[current].size()!=1
+            || incoming[current][0]!=node) { return false; }
+        for(const auto& term:rows[node]) { nodal_incoming_erase(incoming[term.first],node); }
+        for(const auto& term:rows[current]) { nodal_incoming_erase(incoming[term.first],current); }
         rows[node].swap(rows[current]);
-        for(const auto& term:rows[node]) { incoming[term.first].insert(node); }
-        for(const auto& term:rows[current]) { incoming[term.first].insert(current); }
+        for(const auto& term:rows[node]) { nodal_incoming_insert(incoming[term.first],node); }
+        for(const auto& term:rows[current]) { nodal_incoming_insert(incoming[term.first],current); }
         operations_.push_back({node,current,0,0,0,0,0,true});
         if(!eliminate(node) || !eliminate(current)) { return false; }
     }
@@ -127,11 +192,14 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         const auto eligible_node=[&](size_t node,size_t width) {
             if (eliminated[node] || kinds[node]!=0 || rows[node].size()>width
                 || incoming[node].size()!=rows[node].size()) { return false; }
-            const auto diagonal=rows[node].find(node);
-            if (diagonal==rows[node].end() || diagonal->second<=0 || !std::isfinite(diagonal->second)) { return false; }
+            const size_t at=nodal_row_lower(rows[node],node);
+            if (at==rows[node].size() || rows[node][at].first!=node
+                || rows[node][at].second<=0 || !std::isfinite(rows[node][at].second)) { return false; }
             for (const auto& [neighbor,value]:rows[node]) {
-                const auto reverse=rows[neighbor].find(node);
-                if (reverse==rows[neighbor].end() || reverse->second!=value) { return false; }
+                const auto& reverseRow=rows[neighbor];
+                const size_t rp=nodal_row_lower(reverseRow,node);
+                if (rp==reverseRow.size() || reverseRow[rp].first!=node
+                    || reverseRow[rp].second!=value) { return false; }
             }
             return true;
         };
@@ -183,17 +251,52 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     }
     // Compile the elimination sequence into sparse affine maps. Runtime
     // projection and reconstruction then have no pivot-dependency traversal.
-    using Expression=std::map<size_t,double>;
+    using Expression=SparseRow;
     std::vector<Expression> transformed(n),solvedB(n),solvedX(n);
-    for(size_t i=0;i<n;++i) { transformed[i][i]=1; }
+    for(size_t i=0;i<n;++i) { transformed[i].emplace_back(i,1.0); }
+    Expression scratch;
     size_t compileWork=0;
     const auto accumulate=[&](Expression& destination,const Expression& source,double multiplier) {
-        for(const auto& term:source) {
-            if(++compileWork>workLimit*4) { return false; }
-            const double next=destination[term.first]+multiplier*term.second;
-            if(!std::isfinite(next)) { return false; }
-            if(next==0) { destination.erase(term.first); } else { destination[term.first]=next; }
+        if(source.empty()) { return true; }
+        if(source.size()<=8) {
+            for(const auto& term:source) {
+                if(++compileWork>workLimit*4) { return false; }
+                const size_t at=nodal_row_lower(destination,term.first);
+                if(at<destination.size() && destination[at].first==term.first) {
+                    const double next=destination[at].second+multiplier*term.second;
+                    if(!std::isfinite(next)) { return false; }
+                    if(next==0) { destination.erase(destination.begin()+at); }
+                    else { destination[at].second=next; }
+                } else {
+                    const double next=multiplier*term.second;
+                    if(!std::isfinite(next)) { return false; }
+                    if(next!=0) { destination.insert(destination.begin()+at,{term.first,next}); }
+                }
+                if(destination.size()>entryLimit) { return false; }
+            }
+            return true;
         }
+        scratch.clear();
+        scratch.reserve(destination.size()+source.size());
+        size_t i=0,j=0;
+        while(i<destination.size() || j<source.size()) {
+            if(j==source.size() || (i<destination.size() && destination[i].first<source[j].first)) {
+                scratch.push_back(destination[i++]);
+            } else if(i==destination.size() || source[j].first<destination[i].first) {
+                if(++compileWork>workLimit*4) { return false; }
+                const double value=multiplier*source[j].second;
+                if(!std::isfinite(value)) { return false; }
+                if(value!=0) { scratch.push_back({source[j].first,value}); }
+                ++j;
+            } else {
+                if(++compileWork>workLimit*4) { return false; }
+                const double next=destination[i].second+multiplier*source[j].second;
+                if(!std::isfinite(next)) { return false; }
+                if(next!=0) { scratch.push_back({destination[i].first,next}); }
+                ++i;++j;
+            }
+        }
+        destination.swap(scratch);
         return destination.size()<=entryLimit;
     };
     const auto emit_rhs=[&](const Expression& expression,std::vector<Term>& destination) {
@@ -207,7 +310,12 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         }
         Expression combined;
         for (const auto& term:expression) {
-            if (read_rhs(term.first)) { combined[rhsAliases[term.first]]+=term.second; }
+            if(read_rhs(term.first)) {
+                const size_t key=rhsAliases[term.first];
+                const size_t at=nodal_row_lower(combined,key);
+                if(at<combined.size() && combined[at].first==key) { combined[at].second+=term.second; }
+                else { combined.insert(combined.begin()+at,{key,term.second}); }
+            }
         }
         for (const auto& [row,value]:combined) {
             if (!std::isfinite(value)) { return false; }
@@ -227,7 +335,7 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     }
     forwardOffsets_.push_back(0);
     for(size_t i=0;i<retained_.size();++i) {
-        const auto original=retained_[i];solvedX[original][i]=1;
+        const auto original=retained_[i];solvedX[original].emplace_back(i,1.0);
         if (!emit_rhs(transformed[original],forward_)) { return false; }
         forwardOffsets_.push_back(forward_.size());
     }
@@ -237,7 +345,7 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     }
     for(size_t k=operations_.size();k-->0;) {
         const auto& op=operations_[k];if(op.swap) { continue; }
-        solvedB[op.pivot]=transformed[op.pivot];
+        solvedB[op.pivot].swap(transformed[op.pivot]);
         for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
             const auto& term=outgoing_[j];
             if(!accumulate(solvedB[op.pivot],solvedB[term.index],-term.value)
@@ -422,7 +530,9 @@ void NodalReduction::project_packets(const double* input,const double* scale,dou
 }
 
 __attribute__((target("avx2")))
-void NodalReduction::reconstruct_packets(const double* input,const double* reduced,double* output) const {
+bool NodalReduction::reconstruct_packets(const double* input,const double* reduced,double* output) const {
+    const auto sign=_mm256_set1_pd(-0.0),maxValue=_mm256_set1_pd(std::numeric_limits<double>::max());
+    auto invalid=_mm256_setzero_pd();
     for (const auto& packet:reconstructionPackets_) {
         const auto accumulate=[&](size_t begin,size_t end,const double* values) __attribute__((target("avx2"))) {
             const auto one=[&](size_t j) __attribute__((target("avx2"))) {
@@ -444,6 +554,7 @@ void NodalReduction::reconstruct_packets(const double* input,const double* reduc
         };
         const auto value=_mm256_add_pd(accumulate(packet.begin,packet.mid,input),
                                        accumulate(packet.mid,packet.end,reduced));
+        invalid=_mm256_or_pd(invalid,_mm256_cmp_pd(_mm256_andnot_pd(sign,value),maxValue,_CMP_NLE_UQ));
         if (packet.contiguous) {
             _mm256_storeu_pd(output+packet.variables[0],value);
         } else {
@@ -452,6 +563,7 @@ void NodalReduction::reconstruct_packets(const double* input,const double* reduc
             for (size_t lane=0;lane<4;++lane) { output[packet.variables[lane]]=results[lane]; }
         }
     }
+    return _mm256_movemask_pd(invalid)==0;
 }
 #endif
 
@@ -482,21 +594,20 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
     const auto& reduced=layoutRhs?*layoutRhs:rhs;
     const auto& retained=layoutRhs?layoutRetained_:retained_;
     const auto& termsX=layoutRhs?layoutReconstructX_:reconstructX_;
-    // Direct affine formulas preserve every requested unknown. A conservative
-    // bound forces hidden-current reconstruction whenever overflow is possible.
+    // Direct affine formulas preserve every requested unknown. The reduced
+    // vector is bounded before reconstruction; the reconstructed outputs are
+    // checked for non-finite values below. Large inputs only matter through
+    // those outputs, so scanning the whole input vector is unnecessary.
     bool certified=false;
     if(!reconstructAll) {
         const double limit=std::numeric_limits<double>::max()/reconstructionGain_/4;
         reconstructAll=!std::isfinite(reconstructionGain_)
-            || !bounded_values(input.data(),input.size(),limit)
             || !bounded_values(reduced.data(),reduced.size(),limit);
-        // The factor-of-four headroom covers rounding in the magnitude
-        // sum and reconstruction operations. Keep the explicit output
-        // scan for infinite thresholds and potential overflow paths.
         constexpr uint64_t roundingHeadroomTerms=uint64_t{1}<<48;
         certified=!reconstructAll && std::isfinite(limit)
             && reconstructB_.size()<roundingHeadroomTerms && reconstructX_.size()<roundingHeadroomTerms;
     }
+    bool observedFinite=true;
     const auto& selected=layoutRhs?layoutObservedRetained_:observedRetained_;
     if (reconstructAll || selected.size()*4>=retained.size()*3) {
         for(size_t i=0;i<retained.size();++i) { output[retained[i]]=reduced[i]; }
@@ -506,7 +617,7 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
     const auto* formulas=reconstructAll?&formulas_:&observed_;
 #ifdef JOSIM_AVX2_AFFINE
     if (!reconstructAll && layoutRhs && !reconstructionPackets_.empty()) {
-        reconstruct_packets(input.data(),reduced.data(),output.data());
+        observedFinite=reconstruct_packets(input.data(),reduced.data(),output.data());
         formulas=&scalarReconstruction_;
     }
 #endif
@@ -519,6 +630,8 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
             const auto& term=termsX[j];value+=term.value*reduced[term.index];
         }
         output[formula.variable]=value;
+        if (!reconstructAll && !std::isfinite(value)) { observedFinite=false; }
     }
+    if (!reconstructAll) { certified=certified && observedFinite; }
     return certified;
 }
