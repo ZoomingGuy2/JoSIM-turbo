@@ -343,8 +343,17 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         const auto width=forwardOffsets_[row+1]-forwardOffsets_[row];
         rowsByWidth_[std::min(width,shortRowMax_+1)].push_back(row);
     }
+    std::vector<bool> reconstructNeeded=needed_;
     for(size_t k=operations_.size();k-->0;) {
-        const auto& op=operations_[k];if(op.swap) { continue; }
+        const auto& op=operations_[k];
+        if(op.swap || !reconstructNeeded[op.pivot]) { continue; }
+        for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
+            reconstructNeeded[outgoing_[j].index]=true;
+        }
+    }
+    for(size_t k=operations_.size();k-->0;) {
+        const auto& op=operations_[k];
+        if(op.swap || !reconstructNeeded[op.pivot]) { continue; }
         solvedB[op.pivot].swap(transformed[op.pivot]);
         for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
             const auto& term=outgoing_[j];
@@ -353,7 +362,7 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         }
     }
     for(size_t i=0;i<n;++i) {
-        if(!eliminated[i]) { continue; }
+        if(!eliminated[i] || !needed_[i]) { continue; }
         Formula formula{i,reconstructB_.size(),0,reconstructX_.size(),0};
         double gain=0;
         if (!emit_rhs(solvedB[i],reconstructB_)) { return false; }
@@ -363,8 +372,6 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         reconstructionGain_=std::max(reconstructionGain_,gain);formulas_.push_back(formula);
         if(needed[i]) { observed_.push_back(formula); }
     }
-    // The compile-time pivot representation is no longer needed in the loop.
-    std::vector<Operation>().swap(operations_);std::vector<Term>().swap(incoming_);std::vector<Term>().swap(outgoing_);
     rhs.resize(retained_.size());active_=true;return true;
 }
 
@@ -607,6 +614,33 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
         certified=!reconstructAll && std::isfinite(limit)
             && reconstructB_.size()<roundingHeadroomTerms && reconstructX_.size()<roundingHeadroomTerms;
     }
+    if(reconstructAll) {
+        // Replay the recorded eliminations numerically for full-state checks.
+        // This avoids compiling affine formulas for variables that normal runs
+        // never request while still validating every original equation.
+        std::vector<double> values(input);
+        for(const auto& op:operations_) {
+            if(op.swap) { std::swap(values[op.pivot],values[op.other]); continue; }
+            values[op.pivot]*=op.inverse;
+            const double pivot=values[op.pivot];
+            for(size_t j=op.incomingBegin;j<op.incomingEnd;++j) {
+                const auto& term=incoming_[j];
+                values[term.index]-=term.value*pivot;
+            }
+        }
+        for(size_t i=0;i<retained.size();++i) { output[retained[i]]=reduced[i]; }
+        for(size_t k=operations_.size();k-->0;) {
+            const auto& op=operations_[k];
+            if(op.swap) { continue; }
+            double value=values[op.pivot];
+            for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
+                const auto& term=outgoing_[j];
+                value-=term.value*output[term.index];
+            }
+            output[op.pivot]=value;
+        }
+        return false;
+    }
     bool observedFinite=true;
     const auto& selected=layoutRhs?layoutObservedRetained_:observedRetained_;
     if (reconstructAll || selected.size()*4>=retained.size()*3) {
@@ -614,9 +648,9 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
     } else {
         for(const auto& copy:selected) { output[copy.variable]=reduced[copy.slot]; }
     }
-    const auto* formulas=reconstructAll?&formulas_:&observed_;
+    const auto* formulas=&observed_;
 #ifdef JOSIM_AVX2_AFFINE
-    if (!reconstructAll && layoutRhs && !reconstructionPackets_.empty()) {
+    if (layoutRhs && !reconstructionPackets_.empty()) {
         observedFinite=reconstruct_packets(input.data(),reduced.data(),output.data());
         formulas=&scalarReconstruction_;
     }
@@ -630,8 +664,8 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
             const auto& term=termsX[j];value+=term.value*reduced[term.index];
         }
         output[formula.variable]=value;
-        if (!reconstructAll && !std::isfinite(value)) { observedFinite=false; }
+        if (!std::isfinite(value)) { observedFinite=false; }
     }
-    if (!reconstructAll) { certified=certified && observedFinite; }
+    certified=certified && observedFinite;
     return certified;
 }
