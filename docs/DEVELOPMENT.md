@@ -16,6 +16,11 @@ ctest --test-dir build/dev -C Release --output-on-failure --timeout 90
 The executable is `build/dev/josim-cli`. With a multi-configuration generator on
 Windows, use `build/dev/Release/josim-cli.exe`.
 
+When `libjemalloc` is installed, CMake links it into `josim-cli` and
+`josim-worker` by default to reduce allocation overhead. Configure with
+`-DJOSIM_USE_JEMALLOC=OFF` to use only the system allocator; numerical results
+are unchanged.
+
 CMake downloads the solver sources and checks their SHA-256 hashes. For an
 offline build, download them beforehand:
 

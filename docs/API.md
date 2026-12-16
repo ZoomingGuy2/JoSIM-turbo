@@ -117,9 +117,10 @@ options.referenceMode = false;          // force the full scalar reference path
 Simulation simulation(input, matrix, options);
 ```
 
-The first five aggregate fields remain `reduceDrivenInductors`, `compactDevices`,
-`directLayout`, `parallelBlocks`, `maxWorkers`. The four new booleans follow and
-default to true. `minNodalUnknowns` defaults to 16; smaller blocks retain KLU.
+The leading fields are `reduceDrivenInductors`, `compactDevices`, `directLayout`,
+`parallelBlocks`, `maxWorkers`, followed by the solver and kernel booleans.
+`tuneKlu`, `condenseNodes`, `symmetricSolve`, and `vectorJunctions` default to
+true, and `minNodalUnknowns` defaults to 16; smaller blocks retain KLU.
 `reduceCoupledInductors` defaults to false. Its Schur elimination of small
 mutually coupled inductor groups changes the floating-point solve order; on long
 nonlinear transients such as the 32-bit AQFP KSA the difference can grow past

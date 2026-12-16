@@ -8,6 +8,15 @@
 - Added a persistent local trial worker for compatible callers and buffered
   CSV/DAT formatting on toolchains with floating-point `std::to_chars`.
 - Preserved seeded thermal-noise draw order in the optimized single-block path.
+- Added short-run coupled-inductor Schur reduction with a 0.75 ns automatic
+  horizon and `-r`/`--reference` for the full stock-matching scalar path. Long
+  coupled-inductor runs take that reference path automatically.
+- Added compact AVX2 transform packets with unrolled projection/reconstruction,
+  padded sparse sweep groups, vectorized capacitor and voltage-source stamping,
+  cold-history trimming, and deterministic parallel-capacitor merging.
+- Added regex-free whitespace parsing and optional jemalloc linking for lower
+  setup allocation overhead. Updated benchmark documentation with the latest
+  six-circuit results and the full AQFP stock/reference comparison.
 - The shared library on this branch uses ABI version 10. Rebuild C++ consumers
   against the matching headers and library.
 

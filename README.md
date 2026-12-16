@@ -15,24 +15,32 @@ and retains the upstream history and [MIT license](LICENSE).
   grounded ideal voltage and phase source constraints, and selected low-degree
   node phases.
   Reconstruct variables when device histories, traces, or residual checks need them.
+  Short runs also eliminate small mutually coupled inductor groups; long coupled
+  runs use the scalar reference path so nonlinear trajectories stay stock-matched.
 - **Faster sparse solves.** Use scaled sparse LDLᵀ with residual checks and
   KLU fallback. Reuse KLU symbolic analysis for matching sparsity patterns and
   reuse the pivot order when refactorization passes numerical checks.
   Fill-reducing ordering and graph separators expose independent rows in
   narrow circuits. Both scalar and SIMD solves combine right-hand-side projection
-  and diagonal scaling in solver order.
+  and diagonal scaling in solver order. Padded SIMD sweep groups keep uneven
+  independent rows packed, and compact transform packets feed unrolled AVX2
+  projection and reconstruction.
 - **Single-core timestep kernels.** Compact device records stamp into
   solver-local buffers. Runtime-dispatched AVX2 batches junction updates and
   sine evaluation, resistor and shunt updates, sparse triangular sweeps,
-  projection, reconstruction, and finite-value checks. Precompute timestep
+  projection, reconstruction, capacitor and voltage-source stamping, and
+  finite-value checks. Precompute timestep
   coefficients, share compatible junction and shunt histories, and defer
   diagnostic history updates until the final steps.
 - **Less setup and source work.** Index scoped junction models, patch sparse
   matrix coefficients at known offsets, and reuse nonlinear-solve buffers.
   Precompute current-source injection locations, share source evaluations within
   each step, track piecewise waveform intervals with cursors, and retain settled
-  bias stamps. Compute each outgoing transmission-line wave once and store it
-  in a bounded delay buffer.
+  bias stamps. Merge deterministic parallel capacitors with identical terminals
+  when their labels are not requested, and normalize whitespace without per-line
+  regular expressions. Compute each outgoing transmission-line wave once and
+  store it in a bounded delay buffer. When libjemalloc is available, CMake links
+  it into the CLI by default to reduce setup allocation overhead.
 - **Faster thermal-noise runs.** Reuse noise interpolation calculations and
   run eligible single-block junction and resistor thermal noise through the
   compact device path. Preserve seeded draw order and the junction’s
@@ -46,36 +54,51 @@ and retains the upstream history and [MIT license](LICENSE).
   The persistent `josim-worker` reuses parsed, expanded netlist templates for
   compatible numeric sweeps and returns phase events directly, saving process
   launches, repeated netlist expansion, and CSV round trips.
+- **Stock reference mode.** Long coupled-inductor transients automatically use
+  the full scalar reference path; `-r`/`--reference` forces it. The timed short
+  AQFP path uses the reduced solver only inside the coupled-reduction horizon.
 
 See [runtime and memory](docs/performance.md) for eligibility and measured results.
 
 ## Performance goal
 
-JoSIM Turbo aims to run the same transient simulation faster while preserving its
-CSV output byte for byte. The acceptance criterion covers the entire file,
-including trace labels and order, sample timestamps, and numerical formatting.
-That makes a faster build usable in workflows that compare waveforms directly
-or rely on stable reference outputs.
+JoSIM Turbo aims to run the same transient simulation faster while keeping every
+saved trace sample within `1e-9` absolute of stock JoSIM. The current fast paths
+typically differ by `1e-12` V or less, and some outputs are byte-identical. The
+full 32-bit AQFP regression uses the scalar reference path so its nonlinear
+trajectory stays stock-matched rather than relying on reduced arithmetic.
 
 Public speed comparisons use an original, unmodified JoSIM release on the same
 machine, with the same netlist, requested timestep, output grid, worker count,
 and random seed where applicable. We measure end-to-end time, including parsing
-and CSV writing, and check the effective timestep and file equality. The
-[benchmark results](docs/performance.md#measured-results) report runtime and
-maximum absolute voltage error for each workload.
+and CSV writing, and check the effective timestep and maximum absolute trace
+error. The [benchmark results](docs/performance.md#measured-results) report
+runtime and maximum absolute trace error for each workload.
 
 ## Benchmarks
 
 Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K.
 
-| Circuit | Technology | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max voltage error |
+| Circuit | Technology | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
 |---|---|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 7.03 s | 0.741 s | 9.49× | 1 × 10⁻¹⁶ V |
-| 5,672-junction MAC MCM | RSFQ | 58.02 s | 9.06 s | 6.41× | 1 × 10⁻¹³ V |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.60 s | 0.486 s | 5.35× | 1 × 10⁻¹² V |
-| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.70 s | 0.712 s | 6.60× | 1 × 10⁻¹⁶ V |
+| 1,060-junction MUX testbench | PCL | 6.804 s | 0.539 s | 12.62× | byte-identical |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.538 s | 0.383 s | 6.63× | 1 × 10⁻¹² V |
+| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.563 s | 0.575 s | 7.93× | 1 × 10⁻¹⁶ V |
+| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | RSFQ-style | 5.606 s | 0.785 s | 7.15× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | RSFQ | 56.612 s | 6.266 s | 9.04× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 500 ps | AQFP | 98.736 s | 13.327 s | 7.41× | 1 × 10⁻¹² V, 1 × 10⁻¹³ A |
 
-See the [standalone example benchmarks](docs/performance.md#standalone-example-benchmarks) for circuit transients taking at least 100 ms on original JoSIM and the [benchmark methodology](docs/performance.md#measured-results).
+The six speed rows above are clean paired end-to-end runs on logical CPU 2 of an Intel Core
+i9-12900K, with one Turbo worker and the same requested timestep and output grid
+for both binaries. See the [benchmark methodology](docs/performance.md#measured-results)
+for solver sizes, row counts and the full-AQFP regression baseline.
+
+The full 3.587 ns AQFP KSA deck (3,588 output rows from 114,796 internal samples)
+is the long-run regression case. The stock baseline took 723.883 s; the current
+stock-matching scalar reference path took 553.824 s with a byte-identical CSV
+(about 1.31×). These two timings are from separate runs, outside the paired
+six-circuit table. The 500 ps AQFP entry above is the timed reduced-path case
+and uses the fast path only inside the 0.75 ns coupled-reduction horizon.
 
 ---
 
@@ -116,6 +139,10 @@ Windows uses `build/dev/Release/josim-cli.exe` with a multi-configuration
 generator. See the [build instructions](docs/DEVELOPMENT.md) for dependencies
 and installed-library consumers, and [compatibility guidance](docs/compatibility.md)
 for changes affecting existing circuits and C++ applications.
+
+If libjemalloc is installed, CMake links it into the CLI and worker by default
+to reduce allocation overhead. Configure with `-DJOSIM_USE_JEMALLOC=OFF` to
+build against the system allocator only; numerical results are unchanged.
 
 The CLI defaults to one simulator worker. Use `-V 1` to display the effective
 timestep, solver size, and the fast paths selected for a given netlist.
