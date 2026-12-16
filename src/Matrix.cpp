@@ -177,7 +177,6 @@ void Matrix::merge_parallel_capacitors(Input& iObj) {
 
 void Matrix::create_components(Input& iObj) {
     components.devices.reserve(iObj.netlist.expNetlist.size());
-    components.currentsources.reserve(iObj.netlist.expNetlist.size()/8+1);
     int64_t     cc = 0;
     ProgressBar bar;
     if (!iObj.argMin) {
@@ -189,6 +188,40 @@ void Matrix::create_components(Input& iObj) {
         bar.create_thread();
     }
     const detail::ModelIndex modelIndex(iObj.netlist.models_new);
+    size_t inductors=0,junctions=0,resistors=0,currentSources=0,capacitors=0;
+    size_t phaseSources=0,voltageSources=0,mutual=0,lines=0,vccs=0,cccs=0,vcvs=0,ccvs=0;
+    for(const auto& entry:iObj.netlist.expNetlist) {
+        switch(entry.first.front().front()) {
+            case 'L': ++inductors; break;
+            case 'B': ++junctions; break;
+            case 'R': ++resistors; break;
+            case 'I': ++currentSources; break;
+            case 'C': ++capacitors; break;
+            case 'P': ++phaseSources; break;
+            case 'V': ++voltageSources; break;
+            case 'K': ++mutual; break;
+            case 'T': ++lines; break;
+            case 'G': ++vccs; break;
+            case 'F': ++cccs; break;
+            case 'E': ++vcvs; break;
+            case 'H': ++ccvs; break;
+            default: break;
+        }
+    }
+    components.inductorIndices.reserve(inductors);
+    components.junctionIndices.reserve(junctions);
+    components.resistorIndices.reserve(resistors);
+    components.currentsources.reserve(currentSources);
+    components.capacitorIndices.reserve(capacitors);
+    components.psIndices.reserve(phaseSources);
+    components.vsIndices.reserve(voltageSources);
+    components.mutualinductances.reserve(mutual);
+    components.txIndices.reserve(lines);
+    components.vccsIndices.reserve(vccs);
+    components.cccsIndices.reserve(cccs);
+    components.vcvsIndices.reserve(vcvs);
+    components.ccvsIndices.reserve(ccvs);
+    sourcegen.reserve(currentSources+phaseSources+voltageSources);
     // Loop through all the components in the netlist
     for (auto it = iObj.netlist.expNetlist.begin(); it != iObj.netlist.expNetlist.end(); it++) {
         const auto& i = *it;
@@ -202,28 +235,28 @@ void Matrix::create_components(Input& iObj) {
                 // Inductors (most common so do them first)
             case 'L':
                 // Create an inductor and add it to the component list
-                components.devices.emplace_back(Inductor(i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex));
+                components.devices.emplace_back(std::in_place_type<Inductor>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex);
                 // Store this inductor's component list index for reference
                 components.inductorIndices.emplace_back(components.devices.size() - 1);
                 break;
                 // Josephson junction (JJ)
             case 'B':
                 // Create a JJ and add it to the component list
-                components.devices.emplace_back(JJ(i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex, &modelIndex));
+                components.devices.emplace_back(std::in_place_type<JJ>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex, &modelIndex);
                 // Store this JJ's component list index for reference
                 components.junctionIndices.emplace_back(components.devices.size() - 1);
                 break;
                 // Resistors
             case 'R':
                 // Create a resistor and add it to the component list
-                components.devices.emplace_back(Resistor(i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex));
+                components.devices.emplace_back(std::in_place_type<Resistor>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex);
                 // Store this resistor's component list index for reference
                 components.resistorIndices.emplace_back(components.devices.size() - 1);
                 break;
                 // Current Source
             case 'I':
                 // Create a current source and add it to the current sources list
-                components.currentsources.emplace_back(CurrentSource(i, nodeConfig.at(cc), nm, lm, sourcegen.size()));
+                components.currentsources.emplace_back(i, nodeConfig.at(cc), nm, lm, sourcegen.size());
                 // Add it to the global sources list
                 sourcegen.emplace_back();
                 sourcegen.back().parse_function(Misc::vector_to_string(i.first), iObj, i.second);
@@ -231,7 +264,7 @@ void Matrix::create_components(Input& iObj) {
                 // Capacitors
             case 'C':
                 // Create a capacitor and add it to the component list
-                components.devices.emplace_back(Capacitor(i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex));
+                components.devices.emplace_back(std::in_place_type<Capacitor>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex);
                 // Store this capacitor's component list index for reference
                 components.capacitorIndices.emplace_back(components.devices.size() - 1);
                 break;
@@ -239,8 +272,7 @@ void Matrix::create_components(Input& iObj) {
             case 'P':
                 // if(iObj.argAnal == AnalysisType::Phase) {
                 //  Create a phase source and add it to the component list
-                components.devices.emplace_back(
-                        PhaseSource(i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size()));
+                components.devices.emplace_back(std::in_place_type<PhaseSource>, i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size());
                 // Add it to the global sources list
                 sourcegen.emplace_back();
                 sourcegen.back().parse_function(Misc::vector_to_string(i.first), iObj, i.second);
@@ -250,8 +282,7 @@ void Matrix::create_components(Input& iObj) {
                 //} else if(iObj.argAnal == AnalysisType::Voltage) {
             case 'V':
                 // Create a voltage source and add it to the component list
-                components.devices.emplace_back(
-                        VoltageSource(i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size()));
+                components.devices.emplace_back(std::in_place_type<VoltageSource>, i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size());
                 // Add it to the global sources list
                 sourcegen.emplace_back();
                 sourcegen.back().parse_function(Misc::vector_to_string(i.first), iObj, i.second);
@@ -267,16 +298,7 @@ void Matrix::create_components(Input& iObj) {
                 // Transmission lines (4 node device)
             case 'T':
                 // Create a transmission line and add it to the component list
-                components.devices.emplace_back(TransmissionLine(i,
-                                                                 nodeConfig.at(cc),
-                                                                 nodeConfig2.at(cc),
-                                                                 nm,
-                                                                 lm,
-                                                                 nc,
-                                                                 iObj.parameters,
-                                                                 iObj.argAnal,
-                                                                 iObj.transSim.tstep(),
-                                                                 branchIndex));
+                components.devices.emplace_back(std::in_place_type<TransmissionLine>, i, nodeConfig.at(cc), nodeConfig2.at(cc), nm, lm, nc, iObj.parameters, iObj.argAnal, iObj.transSim.tstep(), branchIndex);
                 if (std::get<TransmissionLine>(components.devices.back()).timestepDelay_ < 1) {
                     needsTR_ = true;
                     return;
@@ -430,6 +452,18 @@ void Matrix::reduce_step(Input& iObj) {
 }
 
 void Matrix::create_csr() {
+    size_t nzCount=0,ciCount=0,rpCount=1;
+    for(const auto& connections:nc) {
+        nzCount+=connections.size();ciCount+=connections.size();++rpCount;
+    }
+    for(auto& device:components.devices) {
+        std::visit([&](const auto& entry) {
+            nzCount+=entry.matrixInfo.nonZeros_.size();
+            ciCount+=entry.matrixInfo.columnIndex_.size();
+            rpCount+=entry.matrixInfo.rowPointer_.size();
+        },device);
+    }
+    nz.reserve(nzCount);ci.reserve(ciCount);rp.reserve(rpCount);
     // Create the non zero vector
     create_nz();
     // Create the column index vector
