@@ -16,6 +16,14 @@
 #define JOSIM_AVX2_SWEEP 1
 #endif
 using namespace JoSIM::detail;
+#if defined(JOSIM_AVX2_SWEEP)
+__attribute__((always_inline,target("avx2")))
+static inline __m256d load_indexed(const double* x,const std::array<int32_t,4>& i) {
+    const auto low=_mm_set_pd(x[i[1]],x[i[0]]);
+    const auto high=_mm_set_pd(x[i[3]],x[i[2]]);
+    return _mm256_insertf128_pd(_mm256_castpd128_pd256(low),high,1);
+}
+#endif
 
 bool SymmetricSolve::factor(const std::vector<int64_t>& rp,const std::vector<int64_t>& ci,
                             const std::vector<double>& nz) {
@@ -169,17 +177,22 @@ void SymmetricSolve::make_sweeps() {
         for(auto& rows:levels) {
             std::stable_sort(rows.begin(),rows.end(),[&](int32_t a,int32_t b) { return width(a)<width(b); });
             for(size_t i=0;i<rows.size();) {
-                const auto count=width(rows[i]);
-                const bool pack=rows.size()-i>=4 && width(rows[i+3])==count;
+                const bool pack=rows.size()-i>=4;
+                const size_t count=pack?width(rows[i+3]):0;
                 SweepJob job{{rows[i],0,0,0},plan.terms.size(),0,pack};
                 if(pack) {
                     for(size_t lane=1;lane<4;++lane) { job.rows[lane]=rows[i+lane]; }
                     for(size_t j=0;j<count;++j) {
                         LaneTerm packedTerm;
                         for(size_t lane=0;lane<4;++lane) {
-                            const auto [column,coefficient]=term(job.rows[lane],j);
-                            packedTerm.indices[lane]=column;
-                            packedTerm.coefficients[lane]=coefficient;
+                            if(j<width(rows[i+lane])) {
+                                const auto [column,coefficient]=term(job.rows[lane],j);
+                                packedTerm.indices[lane]=column;
+                                packedTerm.coefficients[lane]=coefficient;
+                            } else {
+                                packedTerm.indices[lane]=0;
+                                packedTerm.coefficients[lane]=0.0;
+                            }
                         }
                         plan.terms.push_back(packedTerm);
                     }
@@ -243,7 +256,7 @@ void SymmetricSolve::make_sweeps() {
                     term.indices[lane]=placed_[original.indices[lanes[lane]]];
                     term.coefficients[lane]=original.coefficients[lanes[lane]];
                 }
-                term.contiguous=contiguous(term.indices);
+                if(contiguous(term.indices)) { term.indices[0]=-1-term.indices[0]; }
             }
         }
     }
@@ -255,13 +268,12 @@ void SymmetricSolve::run_sweep(const SweepPlan& plan) {
     for(const auto& job:plan.jobs) {
         const auto row=job.rows[0];
         if(job.packed) {
-            const auto index=_mm_loadu_si128(reinterpret_cast<const __m128i*>(job.rows.data()));
-            auto value=(forward || job.contiguous)?_mm256_loadu_pd(work_.data()+row):_mm256_i32gather_pd(work_.data(),index,8);
+            auto value=(forward || job.contiguous)?_mm256_loadu_pd(work_.data()+row):load_indexed(work_.data(),job.rows);
             for(size_t j=job.begin;j<job.end;++j) {
                 const auto& term=plan.terms[j];
-                const auto neighbors=_mm_loadu_si128(reinterpret_cast<const __m128i*>(term.indices.data()));
-                const auto previous=term.contiguous?_mm256_loadu_pd(work_.data()+term.indices[0])
-                                                    :_mm256_i32gather_pd(work_.data(),neighbors,8);
+                const auto previous=term.indices[0]<0
+                    ?_mm256_loadu_pd(work_.data()+(-1-term.indices[0]))
+                    :load_indexed(work_.data(),term.indices);
                 value=_mm256_sub_pd(value,_mm256_mul_pd(_mm256_loadu_pd(term.coefficients.data()),previous));
             }
             if(forward || job.contiguous) { _mm256_storeu_pd(work_.data()+row,value); }
@@ -325,12 +337,26 @@ void SymmetricSolve::solve_scalar() {
     const size_t n=permutation_.size();
     for(size_t k=0;k<n;++k) {
         const double value=work_[k];
-        for(auto p=offsets_[k];p<offsets_[k+1];++p) { work_[indices_[p]]-=lower_[p]*value; }
+        size_t p=offsets_[k], end=offsets_[k+1];
+        for(;p+4<=end;p+=4) {
+            work_[indices_[p]]-=lower_[p]*value;
+            work_[indices_[p+1]]-=lower_[p+1]*value;
+            work_[indices_[p+2]]-=lower_[p+2]*value;
+            work_[indices_[p+3]]-=lower_[p+3]*value;
+        }
+        for(;p<end;++p) { work_[indices_[p]]-=lower_[p]*value; }
     }
     for(size_t k=0;k<n;++k) { work_[k]/=diagonal_[k]; }
     for(size_t k=n;k-->0;) {
         double value=work_[k];
-        for(auto p=offsets_[k];p<offsets_[k+1];++p) { value-=lower_[p]*work_[indices_[p]]; }
+        size_t p=offsets_[k], end=offsets_[k+1];
+        for(;p+4<=end;p+=4) {
+            value-=lower_[p]*work_[indices_[p]];
+            value-=lower_[p+1]*work_[indices_[p+1]];
+            value-=lower_[p+2]*work_[indices_[p+2]];
+            value-=lower_[p+3]*work_[indices_[p+3]];
+        }
+        for(;p<end;++p) { value-=lower_[p]*work_[indices_[p]]; }
         work_[k]=value;
     }
 }

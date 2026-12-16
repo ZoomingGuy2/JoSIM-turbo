@@ -48,6 +48,14 @@ struct SimulationOptions {
     size_t minNodalUnknowns = 16;
     // Reduced lines keep their own delay buffers. CLI output can omit unrequested histories.
     bool retainLineHistories = true;
+    // Coupled-inductor Schur reduction can change long nonlinear trajectories.
+    // Short runs opt in automatically up to the horizon; longer runs keep the
+    // reference path so elapsed-time results stay reproducible.
+    bool reduceCoupledInductors = false;
+    bool autoCoupledReduction = true;
+    double coupledReductionHorizon = 0.75e-9;
+    // Use the full scalar reference path (matches stock arithmetic).
+    bool referenceMode = false;
 };
 
 struct SimulationStatistics {
@@ -85,6 +93,7 @@ class Simulation {
     bool                needsTR_ = true;
     bool                startup_;
     bool                capacitorIC_ = false;
+    bool                longRunReference_ = false;
     std::vector<int64_t> nonlinearInductors_;
     int                 nonlinearRetries_ = 0;
     std::string         nonlinearFailure_;

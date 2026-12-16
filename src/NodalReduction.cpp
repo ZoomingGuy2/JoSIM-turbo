@@ -13,11 +13,19 @@
 #define JOSIM_AVX2_AFFINE 1
 #endif
 using namespace JoSIM::detail;
+#if defined(JOSIM_AVX2_AFFINE)
+__attribute__((always_inline,target("avx2")))
+static inline __m256d load_indexed(const double* x,const std::array<int32_t,4>& i) {
+    const auto low=_mm_set_pd(x[i[1]],x[i[0]]);
+    const auto high=_mm_set_pd(x[i[3]],x[i[2]]);
+    return _mm256_insertf128_pd(_mm256_castpd128_pd256(low),high,1);
+}
+#endif
 
 bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector<int64_t>& columns,
                            const std::vector<double>& values,const std::vector<uint8_t>& kinds,std::vector<bool> needed,
                            const std::vector<bool>& rhsWritten,bool removeAlgebraicNodes,
-                           const std::vector<size_t>& rhsAliases) {
+                           const std::vector<size_t>& rhsAliases,bool reduceCoupledInductors) {
     *this=NodalReduction{};
     const size_t n=kinds.size();
     if (!n || offsets.size()!=n+1 || (!rhsAliases.empty() && rhsAliases.size()!=n)
@@ -28,20 +36,21 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     const auto read_rhs=[&](size_t slot) { return !omitZero || rhsWritten[slot]; };
     std::vector<std::map<size_t,double>> rows(n);
     std::vector<std::set<size_t>> incoming(n);
+    bool coupledInductors=false;
     for(size_t i=0;i<n;++i) {
         for(auto k=offsets[i];k<offsets[i+1];++k) { rows[i][columns[k]]+=values[k]; }
         for(auto it=rows[i].begin();it!=rows[i].end();) {
             if(it->second==0) { it=rows[i].erase(it); }
-            else { incoming[it->first].insert(i);++it; }
+            else {
+                incoming[it->first].insert(i);
+                coupledInductors |= kinds[i]==4 && kinds[it->first]==4 && it->first!=i;
+                ++it;
+            }
         }
     }
     // Coupled remaining inductors need a block elimination and retain KLU.
-    for(size_t i=0;i<n;++i) {
-        if(kinds[i]!=4) { continue; }
-        for(const auto& term:rows[i]) {
-            if(term.first!=i && kinds[term.first]==4) { return false; }
-        }
-    }
+    // Keep the historical fallback unless the caller explicitly opts in.
+    if(coupledInductors && !reduceCoupledInductors) { return false; }
     size_t entries=0,work=0;
     for(const auto& row:rows) { entries+=row.size(); }
     const size_t entryLimit=std::max<size_t>(values.size()*8,n*16);
@@ -91,12 +100,16 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         return true;
     };
     for(uint8_t kind:{1,2,3,4,6,7}) {
-        for(size_t i=0;i<n;++i) { if(kinds[i]==kind && !eliminate(i)) { return false; } }
+        for(size_t i=0;i<n;++i) {
+            if(kinds[i]!=kind || (kind==1 && rows[i].find(i)==rows[i].end())) { continue; }
+            if(kind==4 && (rows[i].size()>32 || incoming[i].size()>32)) { return false; }
+            if(!eliminate(i,kind==4)) { return false; }
+        }
     }
     for(size_t current=0;current<n;++current) {
-        if(kinds[current]!=5) { continue; }
-        // A grounded ideal source prescribes exactly one node phase. Exchange
-        // its constraint and KCL equations, then eliminate the two scalar pivots.
+        if(kinds[current]!=5 && !(kinds[current]==1 && !eliminated[current])) { continue; }
+        // A grounded ideal source or short prescribes exactly one node phase.
+        // Exchange its constraint and KCL equations, then eliminate the two pivots.
         if(rows[current].size()!=1) { return false; }
         const size_t node=rows[current].begin()->first;
         if(kinds[node]!=0 || eliminated[node] || incoming[current]!=std::set<size_t>{node}) { return false; }
@@ -108,7 +121,9 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         operations_.push_back({node,current,0,0,0,0,0,true});
         if(!eliminate(node) || !eliminate(current)) { return false; }
     }
-    if (removeAlgebraicNodes && needed.size()==n) {
+    // Coupled-inductor groups already create a denser reduced graph. Node
+    // elimination there adds more transform traffic than solve work saved.
+    if (removeAlgebraicNodes && !coupledInductors && needed.size()==n) {
         const auto eligible_node=[&](size_t node,size_t width) {
             if (eliminated[node] || kinds[node]!=0 || rows[node].size()>width
                 || incoming[node].size()!=rows[node].size()) { return false; }
@@ -126,14 +141,21 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
             if (!eliminate(node,true)) { return false; }
             ++algebraicNodes_;
         }
-        // Degree-one and degree-two pivots are cheap to reconstruct. Use
-        // independent pivots so their formulas need only existing neighbors.
+        // Keep extra three-neighbor pivots for the denser coupled-inductor
+        // Schur complements. On ordinary nodal graphs they can preempt the
+        // smaller pivots that would have removed more rows altogether.
+        const size_t maxWidth=coupledInductors?4:3;
         std::vector<bool> adjacent(n,false);
-        for (size_t node=0;node<n;++node) {
-            if (adjacent[node] || !eligible_node(node,3)) { continue; }
-            for (const auto& term:rows[node]) { adjacent[term.first]=true; }
-            if (!eliminate(node,true)) { return false; }
-            ++algebraicNodes_;
+        // A second, narrower pass removes nodes unlocked by the first
+        // independent set without the transform blow-up of wider cascades.
+        for (unsigned pass=0;pass<2;++pass) {
+            std::fill(adjacent.begin(),adjacent.end(),false);
+            for (size_t node=0;node<n;++node) {
+                if (adjacent[node] || !eligible_node(node,pass==0?maxWidth:2)) { continue; }
+                for (const auto& term:rows[node]) { adjacent[term.first]=true; }
+                if (!eliminate(node,true)) { return false; }
+                ++algebraicNodes_;
+            }
         }
     }
     if(operations_.empty()) { return false; }
@@ -298,25 +320,42 @@ void NodalReduction::bind_projection_layout(const std::vector<int64_t>& permutat
 void NodalReduction::make_layout_packets() {
     projectionPackets_.clear(); projectionTerms_.clear(); scalarProjection_.clear();
     reconstructionPackets_.clear(); reconstructionTerms_.clear(); scalarReconstruction_.clear();
-    for (size_t row=0;row<layoutRetained_.size();) {
-        const auto width=layoutOffsets_[row+1]-layoutOffsets_[row];
-        bool packet=row+4<=layoutRetained_.size();
-        for (size_t lane=1;packet && lane<4;++lane) {
-            packet=layoutOffsets_[row+lane+1]-layoutOffsets_[row+lane]==width;
-        }
-        if (!packet) { scalarProjection_.push_back(row++); continue; }
+    const auto contiguous=[](const auto& slots) {
+        return slots[1]==slots[0]+1 && slots[2]==slots[0]+2 && slots[3]==slots[0]+3;
+    };
+    const auto width_at=[&](size_t row) { return layoutOffsets_[row+1]-layoutOffsets_[row]; };
+    const auto pack_projection=[&](const std::array<int32_t,4>& rows,size_t width) {
         const auto begin=projectionTerms_.size();
         for (size_t term=0;term<width;++term) {
             PacketTerm packed;
             for (size_t lane=0;lane<4;++lane) {
-                const auto& source=layoutForward_[layoutOffsets_[row+lane]+term];
+                const auto& source=layoutForward_[layoutOffsets_[rows[lane]]+term];
                 packed.columns[lane]=static_cast<int32_t>(source.index);
                 packed.weights[lane]=source.value;
             }
+            if(contiguous(packed.columns)) { packed.columns[0]=-1-packed.columns[0]; }
             projectionTerms_.push_back(packed);
         }
-        projectionPackets_.push_back({row,begin,projectionTerms_.size()});
-        row+=4;
+        projectionPackets_.push_back({rows,begin,projectionTerms_.size(),contiguous(rows)});
+    };
+    std::map<size_t,std::vector<int32_t>> scattered;
+    for (int32_t row=0;row<static_cast<int32_t>(layoutRetained_.size());) {
+        const auto width=width_at(row);
+        const bool adjacent=layoutRetained_.size()-row>=4 &&
+            width_at(row+1)==width && width_at(row+2)==width && width_at(row+3)==width;
+        if (adjacent) {
+            pack_projection({row,row+1,row+2,row+3},width);
+            row+=4;
+        } else {
+            scattered[width].push_back(row++);
+        }
+    }
+    // Projection rows are independent, so fill groups left over from the
+    // contiguous pass without changing any row's accumulation order.
+    for (const auto& [width,rows]:scattered) {
+        size_t i=0;
+        for (;i+4<=rows.size();i+=4) { pack_projection({rows[i],rows[i+1],rows[i+2],rows[i+3]},width); }
+        scalarProjection_.insert(scalarProjection_.end(),rows.begin()+i,rows.end());
     }
     std::map<std::pair<size_t,size_t>,std::vector<const Formula*>> widths;
     for (const auto& formula:observed_) {
@@ -327,6 +366,7 @@ void NodalReduction::make_layout_packets() {
         for (;i+4<=formulas.size();i+=4) {
             ReconstructionPacket packet;
             for (size_t lane=0;lane<4;++lane) { packet.variables[lane]=formulas[i+lane]->variable; }
+            packet.contiguous=contiguous(packet.variables);
             packet.begin=reconstructionTerms_.size();
             const auto append=[&](size_t terms,const std::vector<Term>& from,size_t Formula::* offset) {
                 for (size_t j=0;j<terms;++j) {
@@ -336,6 +376,7 @@ void NodalReduction::make_layout_packets() {
                         packed.columns[lane]=static_cast<int32_t>(term.index);
                         packed.weights[lane]=term.value;
                     }
+                    if(contiguous(packed.columns)) { packed.columns[0]=-1-packed.columns[0]; }
                     reconstructionTerms_.push_back(packed);
                 }
             };
@@ -352,34 +393,64 @@ void NodalReduction::make_layout_packets() {
 __attribute__((target("avx2")))
 void NodalReduction::project_packets(const double* input,const double* scale,double* output) const {
     for (const auto& packet:projectionPackets_) {
-        auto value=_mm256_setzero_pd();
-        for (size_t j=packet.begin;j<packet.end;++j) {
+        const auto one=[&](size_t j) __attribute__((target("avx2"))) {
             const auto& term=projectionTerms_[j];
-            const auto columns=_mm_loadu_si128(reinterpret_cast<const __m128i*>(term.columns.data()));
-            const auto samples=_mm256_i32gather_pd(input,columns,8);
-            value=_mm256_add_pd(value,_mm256_mul_pd(samples,_mm256_loadu_pd(term.weights.data())));
+            const auto samples=term.columns[0]<0
+                ?_mm256_loadu_pd(input+(-1-term.columns[0])):load_indexed(input,term.columns);
+            return _mm256_mul_pd(samples,_mm256_loadu_pd(term.weights.data()));
+        };
+        __m256d v0=_mm256_setzero_pd(),v1=_mm256_setzero_pd(),v2=_mm256_setzero_pd(),v3=_mm256_setzero_pd();
+        size_t j=packet.begin;
+        for (;j+4<=packet.end;j+=4) {
+            v0=_mm256_add_pd(v0,one(j));
+            v1=_mm256_add_pd(v1,one(j+1));
+            v2=_mm256_add_pd(v2,one(j+2));
+            v3=_mm256_add_pd(v3,one(j+3));
         }
-        _mm256_storeu_pd(output+packet.row,_mm256_mul_pd(value,_mm256_loadu_pd(scale+packet.row)));
+        for (;j<packet.end;++j) { v0=_mm256_add_pd(v0,one(j)); }
+        const auto value=_mm256_add_pd(_mm256_add_pd(v0,v1),_mm256_add_pd(v2,v3));
+        if (packet.contiguous) {
+            const auto start=packet.rows[0];
+            _mm256_storeu_pd(output+start,_mm256_mul_pd(value,_mm256_loadu_pd(scale+start)));
+        } else {
+            const auto rows=_mm_loadu_si128(reinterpret_cast<const __m128i*>(packet.rows.data()));
+            alignas(32) double results[4];
+            _mm256_store_pd(results,_mm256_mul_pd(value,load_indexed(scale,packet.rows)));
+            for (size_t lane=0;lane<4;++lane) { output[packet.rows[lane]]=results[lane]; }
+        }
     }
 }
 
 __attribute__((target("avx2")))
 void NodalReduction::reconstruct_packets(const double* input,const double* reduced,double* output) const {
     for (const auto& packet:reconstructionPackets_) {
-        auto value=_mm256_setzero_pd();
         const auto accumulate=[&](size_t begin,size_t end,const double* values) __attribute__((target("avx2"))) {
-            for (size_t j=begin;j<end;++j) {
+            const auto one=[&](size_t j) __attribute__((target("avx2"))) {
                 const auto& term=reconstructionTerms_[j];
-                const auto columns=_mm_loadu_si128(reinterpret_cast<const __m128i*>(term.columns.data()));
-                const auto samples=_mm256_i32gather_pd(values,columns,8);
-                value=_mm256_add_pd(value,_mm256_mul_pd(samples,_mm256_loadu_pd(term.weights.data())));
+                const auto samples=term.columns[0]<0
+                    ?_mm256_loadu_pd(values+(-1-term.columns[0])):load_indexed(values,term.columns);
+                return _mm256_mul_pd(samples,_mm256_loadu_pd(term.weights.data()));
+            };
+            __m256d v0=_mm256_setzero_pd(),v1=_mm256_setzero_pd(),v2=_mm256_setzero_pd(),v3=_mm256_setzero_pd();
+            size_t j=begin;
+            for (;j+4<=end;j+=4) {
+                v0=_mm256_add_pd(v0,one(j));
+                v1=_mm256_add_pd(v1,one(j+1));
+                v2=_mm256_add_pd(v2,one(j+2));
+                v3=_mm256_add_pd(v3,one(j+3));
             }
+            for (;j<end;++j) { v0=_mm256_add_pd(v0,one(j)); }
+            return _mm256_add_pd(_mm256_add_pd(v0,v1),_mm256_add_pd(v2,v3));
         };
-        accumulate(packet.begin,packet.mid,input);
-        accumulate(packet.mid,packet.end,reduced);
-        alignas(32) double results[4];
-        _mm256_store_pd(results,value);
-        for (size_t lane=0;lane<4;++lane) { output[packet.variables[lane]]=results[lane]; }
+        const auto value=_mm256_add_pd(accumulate(packet.begin,packet.mid,input),
+                                       accumulate(packet.mid,packet.end,reduced));
+        if (packet.contiguous) {
+            _mm256_storeu_pd(output+packet.variables[0],value);
+        } else {
+            alignas(32) double results[4];
+            _mm256_store_pd(results,value);
+            for (size_t lane=0;lane<4;++lane) { output[packet.variables[lane]]=results[lane]; }
+        }
     }
 }
 #endif

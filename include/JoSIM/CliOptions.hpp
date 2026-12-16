@@ -30,6 +30,8 @@ struct CliOptions {
     bool                            minimal       = false;
     bool                            parallel      = false;
     bool                            sanityCheck   = false;
+    bool                            coupledReduction = false;
+    bool                            reference = false;
     std::unordered_set<std::string> sanityCheckSubckts;
 
     // helper functions

@@ -23,6 +23,27 @@ struct Junction {
     double cap1=0,cap2=0;
 };
 #ifdef JOSIM_AVX2_DEVICES
+enum class FourLaneRead : uint8_t { gather, broadcast, contiguous };
+
+inline FourLaneRead read_layout(const std::array<int32_t,4>& indices) {
+    if (indices[0]==indices[1] && indices[0]==indices[2] && indices[0]==indices[3]) {
+        return FourLaneRead::broadcast;
+    }
+    if (indices[1]-indices[0]==1 && indices[2]-indices[0]==2 && indices[3]-indices[0]==3) {
+        return FourLaneRead::contiguous;
+    }
+    return FourLaneRead::gather;
+}
+
+__attribute__((target("avx2"),always_inline))
+inline __m256d read_four(const double* values,const std::array<int32_t,4>& indices,FourLaneRead layout) {
+    if (layout==FourLaneRead::broadcast) { return _mm256_broadcast_sd(values+indices[0]); }
+    if (layout==FourLaneRead::contiguous) { return _mm256_loadu_pd(values+indices[0]); }
+    const auto low=_mm_set_pd(values[indices[1]],values[indices[0]]);
+    const auto high=_mm_set_pd(values[indices[3]],values[indices[2]]);
+    return _mm256_insertf128_pd(_mm256_castpd128_pd256(low),high,1);
+}
+
 // Each lane owns one junction and the histories used by the scalar kernel.
 // Keep each lane's arithmetic order so packing does not change its updates.
 struct alignas(32) JunctionPacket {
@@ -34,6 +55,8 @@ struct alignas(32) JunctionPacket {
     Values pn1,pn2,pn3,pn4,phi0,vn1,vn2,vn3,vn4,vn5,vn6,predicted;
     unsigned variableLanes=0;
     bool allSubgap=false;
+    bool currentContiguous=false,variableContiguous=false;
+    FourLaneRead positiveRead,negativeRead,variableRead;
 
     explicit JunctionPacket(const Junction* junctions) {
         for(size_t lane=0;lane<4;++lane) {
@@ -73,6 +96,11 @@ struct alignas(32) JunctionPacket {
             vn6[lane]=d.vn6;
         }
         allSubgap=variableLanes==15 && stamp==subgap;
+        positiveRead=read_layout(positive);
+        negativeRead=read_layout(negative);
+        variableRead=read_layout(variable);
+        currentContiguous=current[1]==current[0]+1 && current[2]==current[0]+2 && current[3]==current[0]+3;
+        variableContiguous=variable[1]==variable[0]+1 && variable[2]==variable[0]+2 && variable[3]==variable[0]+3;
     }
 
     void unpack(Junction* junctions) const {
@@ -98,11 +126,9 @@ struct alignas(32) JunctionPacket {
     __attribute__((target("avx2")))
     bool prepare(const double* previous,double* rhs,double* nz,__m256d& angles,
                  double advance,bool checkAdvance,bool keepColdHistory,bool& changed) {
-        const auto gather=[&](const std::array<int32_t,4>& indices) __attribute__((target("avx2"))) {
-            return _mm256_i32gather_pd(previous,_mm_loadu_si128(reinterpret_cast<const __m128i*>(indices.data())),8);
-        };
-        const auto newPn1=_mm256_sub_pd(gather(positive),gather(negative));
-        const auto newVn1=gather(variable);
+        const auto newPn1=_mm256_sub_pd(read_four(previous,positive,positiveRead),
+                                       read_four(previous,negative,negativeRead));
+        const auto newVn1=read_four(previous,variable,variableRead);
         const auto lastVn2=_mm256_loadu_pd(vn2.data());
         const auto negativeSign=_mm256_set1_pd(-0.0);
         const auto v0=_mm256_add_pd(
@@ -129,9 +155,13 @@ struct alignas(32) JunctionPacket {
         _mm256_storeu_pd(vn1.data(),newVn1);
         _mm256_storeu_pd(vn3.data(),lastVn2);
         angles=_mm256_sub_pd(phi,_mm256_loadu_pd(offset.data()));
-        alignas(32) double rhsValues[4];
-        _mm256_store_pd(rhsValues,phaseHistory);
-        for(size_t lane=0;lane<4;++lane) { rhs[variable[lane]]=rhsValues[lane]; }
+        if (variableContiguous) {
+            _mm256_storeu_pd(rhs+variable[0],phaseHistory);
+        } else {
+            alignas(32) double rhsValues[4];
+            _mm256_store_pd(rhsValues,phaseHistory);
+            for(size_t lane=0;lane<4;++lane) { rhs[variable[lane]]=rhsValues[lane]; }
+        }
 
         if(variableLanes) {
             const auto zero=_mm256_setzero_pd();
@@ -177,9 +207,13 @@ struct alignas(32) JunctionPacket {
             _mm256_mul_pd(_mm256_loadu_pd(cap2.data()),_mm256_loadu_pd(vn2.data())));
         const auto contribution=_mm256_mul_pd(_mm256_loadu_pd(stamp.data()),
             _mm256_add_pd(balance,_mm256_loadu_pd(it.data())));
-        alignas(32) double local[4];
-        _mm256_store_pd(local,contribution);
-        for(size_t lane=0;lane<4;++lane) { rhs[current[lane]]=local[lane]; }
+        if (currentContiguous) {
+            _mm256_storeu_pd(rhs+current[0],contribution);
+        } else {
+            alignas(32) double local[4];
+            _mm256_store_pd(local,contribution);
+            for(size_t lane=0;lane<4;++lane) { rhs[current[lane]]=local[lane]; }
+        }
         _mm256_storeu_pd(vn2.data(),v1);
     }
 };

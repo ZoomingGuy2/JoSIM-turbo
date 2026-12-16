@@ -15,6 +15,9 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <string_view>
+#include <map>
+#include <unordered_map>
 
 using namespace JoSIM;
 
@@ -104,6 +107,69 @@ void Matrix::setup(Input& iObj) {
     nc.resize(nm.size());
     // Set the index to the first branch current to the size of the node map
     branchIndex = nm.size();
+    merge_parallel_capacitors(iObj);
+}
+
+void Matrix::merge_parallel_capacitors(Input& iObj) {
+    if (!spread.deterministic_capacitance()) { return; }
+    auto referenced=[&](const std::string& label) {
+        for (const auto& line : iObj.controls) {
+            for (const auto& token : line) {
+                if (token.find(label)!=std::string::npos) { return true; }
+            }
+        }
+        return false;
+    };
+    struct Group {
+        size_t first;
+        double sum;
+        std::vector<size_t> indices;
+        std::vector<std::string> labels;
+    };
+    std::map<std::pair<std::string,std::string>,Group> groups;
+    auto& net=iObj.netlist.expNetlist;
+    std::vector<bool> remove(net.size(),false);
+    for (size_t index=0;index<net.size();++index) {
+        auto& entry=net[index];
+        const auto& tokens=entry.first;
+        if (tokens.empty() || tokens.front().empty() || tokens.front().front()!='C' || tokens.size()!=4) { continue; }
+        const double value=parse_param(tokens.at(3),iObj.parameters,entry.second);
+        if (!std::isfinite(value) || value<=0.0) { continue; }
+        auto first=tokens.at(1), second=tokens.at(2);
+        if (first=="GND" || first=="0") { first="0"; }
+        if (second=="GND" || second=="0") { second="0"; }
+        const auto key=first<second?std::make_pair(first,second):std::make_pair(second,first);
+        auto [it,inserted]=groups.try_emplace(key,Group{index,0.0,{}, {}});
+        auto& group=it->second;
+        group.indices.push_back(index);
+        group.labels.push_back(tokens.at(0));
+        group.sum+=value;
+    }
+    for (auto& [key,group] : groups) {
+        if (group.indices.size()<2 || !std::isfinite(group.sum) || group.sum<=0.0) { continue; }
+        bool allowed=true;
+        for (const auto& label : group.labels) {
+            if (referenced(label)) { allowed=false; break; }
+        }
+        if (!allowed) { continue; }
+        net[group.first].first.at(3)=Misc::precise_to_string(group.sum);
+        for (size_t k=1;k<group.indices.size();++k) { remove[group.indices[k]]=true; }
+    }
+    if (std::none_of(remove.begin(),remove.end(),[](bool value) { return value; })) { return; }
+    std::vector<std::pair<tokens_t,string_o>> netlist;
+    std::vector<NodeConfig> config, config2;
+    netlist.reserve(net.size());
+    config.reserve(net.size());
+    config2.reserve(net.size());
+    for (size_t index=0;index<net.size();++index) {
+        if (remove[index]) { continue; }
+        netlist.push_back(std::move(net[index]));
+        config.push_back(nodeConfig[index]);
+        config2.push_back(nodeConfig2[index]);
+    }
+    net=std::move(netlist);
+    nodeConfig=std::move(config);
+    nodeConfig2=std::move(config2);
 }
 
 void Matrix::create_components(Input& iObj) {
@@ -274,6 +340,13 @@ void Matrix::create_components(Input& iObj) {
 }
 
 void Matrix::handle_mutual_inductance(Input& iObj) {
+    if (components.mutualinductances.empty()) { return; }
+    std::unordered_map<std::string_view, int64_t> inductors;
+    inductors.reserve(components.inductorIndices.size());
+    for (auto index : components.inductorIndices) {
+        const auto& inductor = std::get<Inductor>(components.devices.at(index));
+        inductors.emplace(inductor.netlistInfo.label_, index);
+    }
     const bool nonlinear = std::any_of(components.inductorIndices.begin(), components.inductorIndices.end(),
         [&](int64_t index) { return std::get<Inductor>(components.devices[index]).alpha_ > 0; });
     int64_t     cc = 0;
@@ -298,26 +371,15 @@ void Matrix::handle_mutual_inductance(Input& iObj) {
             // Complain
             Errors::invalid_component_errors(ComponentErrors::MUT_ERROR, Misc::vector_to_string(s.first));
         }
-        // Variables to store the indices of the relevant inductors
-        int_o ind1Index, ind2Index;
-        // Loop through all the components in the simulation
-        for (auto i = 0; i < components.devices.size(); ++i) {
-            // Find the component label
-            const auto& label = std::visit(
-                    [](const auto& device) noexcept -> const std::string& { return device.netlistInfo.label_; },
-                    components.devices.at(i));
-            // See if it matches the first inductor label of the mutual inductance
-            if (label == s.first.at(1)) { ind1Index = i; }
-            // See if it matches the second inductor label of the mutual inductance
-            if (label == s.first.at(2)) { ind2Index = i; }
-            if (ind2Index && ind1Index) { break; }
-        }
-        // Complain if any of these inductors do not exist
-        if (!ind1Index) { Errors::invalid_component_errors(ComponentErrors::MISSING_INDUCTOR, s.first.at(1)); }
-        if (!ind2Index) { Errors::invalid_component_errors(ComponentErrors::MISSING_INDUCTOR, s.first.at(2)); }
+        const auto first = inductors.find(s.first[1]);
+        const auto second = inductors.find(s.first[2]);
+        if (first == inductors.end()) { Errors::invalid_component_errors(ComponentErrors::MISSING_INDUCTOR, s.first[1]); }
+        if (second == inductors.end()) { Errors::invalid_component_errors(ComponentErrors::MISSING_INDUCTOR, s.first[2]); }
+        const auto ind1Index = first->second;
+        const auto ind2Index = second->second;
         // Fetch the relevant inductors in the component list given the indices
-        auto&  ind1   = std::get<Inductor>(components.devices.at(ind1Index.value()));
-        auto&  ind2   = std::get<Inductor>(components.devices.at(ind2Index.value()));
+        auto&  ind1   = std::get<Inductor>(components.devices.at(ind1Index));
+        auto&  ind2   = std::get<Inductor>(components.devices.at(ind2Index));
         // Calculate the coupling factor
         double cf     = parse_param(s.first.at(3), iObj.parameters, s.second);
         // Calculate the mutual inductance for this pair
@@ -330,8 +392,8 @@ void Matrix::handle_mutual_inductance(Input& iObj) {
             ind2.add_mutualInductance(
                     mutual, iObj.argAnal, iObj.transSim.tstep(), ind1.indexInfo.currentIndex_.value());
             // Add this mutual inductance to each inductor's matrix stamp
-            ind1.set_mutualInductance(std::make_pair(ind2Index.value(), mutual));
-            ind2.set_mutualInductance(std::make_pair(ind1Index.value(), mutual));
+            ind1.set_mutualInductance(std::make_pair(ind2Index, mutual));
+            ind2.set_mutualInductance(std::make_pair(ind1Index, mutual));
         }
         ++cc;
     }

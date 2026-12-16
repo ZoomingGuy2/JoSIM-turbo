@@ -869,9 +869,31 @@ double Function::return_exp(double& x) {
 std::optional<double> Function::constant_after() const {
     if (fType_ == FunctionType::DC) { return -std::numeric_limits<double>::infinity(); }
     if (fType_ == FunctionType::PWL && !timeValues_.empty() && std::isfinite(timeValues_.back())) {
-        return timeValues_.back();
+        const double last=ampValues_.back();
+        size_t first=timeValues_.size()-1;
+        // A flat final segment reaches the endpoint value at its start.
+        // Keep the endpoint sample for signed zero, whose interpolated sign
+        // can differ from the endpoint.
+        if (last!=0.0) {
+            while (first && ampValues_[first-1]==last &&
+                   std::signbit(ampValues_[first-1])==std::signbit(last)) { --first; }
+        }
+        return timeValues_[first];
     }
     return std::nullopt;
+}
+
+bool Function::zero_before_start() const {
+    const auto zero=[](double value) { return value==0.0 && !std::signbit(value); };
+    switch (fType_) {
+        case FunctionType::DC: return zero(ampValues_.back());
+        case FunctionType::PWL: return !timeValues_.empty() && timeValues_.front()>=0.0;
+        case FunctionType::PWS:
+            return !timeValues_.empty() && timeValues_.front()>=0.0 && zero(ampValues_.front());
+        case FunctionType::PULSE: return timeValues_[0]>=0.0 && zero(ampValues_[0]);
+        case FunctionType::SINUSOID: return timeValues_[1]>=0.0 && zero(ampValues_[0]);
+        default: return false;
+    }
 }
 
 double Function::value(double x) {

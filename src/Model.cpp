@@ -116,7 +116,22 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
     } else {
         Errors::model_errors(ModelErrors::PARAM_PARENTHESIS, spec);
     }
-    inside           = std::regex_replace(inside, std::regex("\\s*=\\s*"), "=");
+    {
+        std::string compact;
+        compact.reserve(inside.size());
+        for (size_t i=0;i<inside.size();++i) {
+            if (inside[i]=='=') {
+                while (!compact.empty() && std::isspace(static_cast<unsigned char>(compact.back()))) {
+                    compact.pop_back();
+                }
+                compact.push_back('=');
+                while (i+1<inside.size() && std::isspace(static_cast<unsigned char>(inside[i+1]))) { ++i; }
+            } else {
+                compact.push_back(inside[i]);
+            }
+        }
+        inside.swap(compact);
+    }
 
     // Split into KEY=VALUE items at top-level only
     const auto items = split_top_level_kv_items(inside);

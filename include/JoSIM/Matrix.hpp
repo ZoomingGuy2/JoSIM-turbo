@@ -21,6 +21,7 @@ class Matrix {
     bool                    needsTR_ = true;
     std::vector<size_t>      deviceOffsets_;
     void validate_inductor_coupling() const;
+    void merge_parallel_capacitors(Input& iObj);
 
   public:
     AnalysisType                             analysisType = AnalysisType::Phase;

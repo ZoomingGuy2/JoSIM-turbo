@@ -37,6 +37,17 @@ int main() {
             ++failures;
         }
     };
+    check("PWL startup and final plateau", [&] {
+        Function source;
+        source.parse_function("PWL(0 0 1 2 5 2)", input, std::nullopt);
+        if (!source.zero_before_start()) { throw std::runtime_error("nonzero startup classification"); }
+        near(source.constant_after().value(), 1.0, "beginning of final plateau");
+        near(source.value(1.0), source.value(5.0), "same value at both ends of plateau");
+        source.parse_function("PWL(0 1 1 0 5 0)", input, std::nullopt);
+        near(source.constant_after().value(), 5.0, "zero plateau endpoint");
+        source.parse_function("DC 1", input, std::nullopt);
+        if (source.zero_before_start()) { throw std::runtime_error("nonzero bias lost during startup"); }
+    });
     check("relative file without input parent", [&] {
         Input bare = input;
         bare.fileParentPath.reset();

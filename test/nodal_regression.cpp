@@ -82,9 +82,24 @@ void algebra() {
     require(plan.build(extreme.rp,extreme.ci,extreme.nz,{0,1},{true,false}),"Extreme plan rejected unexpectedly");
     std::vector<double> hidden{0,0};plan.project(hidden);plan.rhs[0]=1e300;plan.expand(hidden,false);
     require(!std::isfinite(hidden[1]),"Selective reconstruction hid an overflowing current");
-    Matrix coupled({{{0,-3},{1,.2}},{{0,.2},{1,-4}}});
-    require(!plan.build(coupled.rp,coupled.ci,coupled.nz,{4,4}),"Coupled-L fallback was bypassed");
-    Matrix floating({{{1,1}},{{0,1}}});require(!plan.build(floating.rp,floating.ci,floating.nz,{0,1}),"Missing pivot accepted");
+    Matrix coupled({{{2,1}},{{3,1}},{{0,1},{2,-3},{3,.2}},{{1,1},{2,.2},{3,-4}}});
+    require(plan.build(coupled.rp,coupled.ci,coupled.nz,{0,0,4,4}),"Coupled inductor reduction rejected");
+    require(plan.size()==2,"Coupled inductor currents were retained");
+    SymmetricSolve coupledFactor;
+    require(coupledFactor.factor(plan.rp,plan.ci,plan.nz),"Coupled pivots did not preserve symmetry");
+    const std::vector<double> coupledRhs{.6,.4,.8,.1};
+    actual=coupledRhs;plan.project(actual);coupledFactor.solve(plan.rhs);plan.expand(actual);
+    residual(coupled,coupledRhs,actual);
+    Matrix groundedShort({{{1,1}},{{0,1}}});
+    require(plan.build(groundedShort.rp,groundedShort.ci,groundedShort.nz,{0,1}),"Grounded short rejected");
+    const std::vector<double> shortRhs{.6,.4};
+    actual=shortRhs;plan.project(actual);plan.expand(actual);residual(groundedShort,shortRhs,actual);
+    Matrix floatingShort({{{0,2},{2,1}},{{1,2},{2,-1}},{{0,1},{1,-1}}});
+    require(!plan.build(floatingShort.rp,floatingShort.ci,floatingShort.nz,{0,0,1}),"Floating short accepted");
+    NodalReduction blocked;
+    require(!blocked.build(coupled.rp,coupled.ci,coupled.nz,{0,0,4,4},
+        std::vector<bool>{},std::vector<bool>{},false,std::vector<size_t>{},false),
+        "Coupled reduction opt-in was bypassed");
     // Unobserved nodes may be eliminated outright. Live low-degree nodes
     // removed from the solve still have to be reconstructed at each step.
     Matrix path({{{0,4},{1,-2}},{{0,-2},{1,5},{2,-1}},{{1,-1},{2,2},{3,-.25}},{{2,-.25},{3,1.5}}});

@@ -42,6 +42,9 @@ namespace Misc {
 
     void        rtrim(std::string& s);
 
+    // Remove leading/trailing spaces and collapse repeated spaces.
+    void        normalize_spaces(std::string& s);
+
     double      modifier(const std::string& value);
 
     void        unique_push(std::vector<std::string>& vector, const std::string& string);

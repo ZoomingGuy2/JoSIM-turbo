@@ -11,10 +11,12 @@
 #include "JoSIM/VectorMath.hpp"
 #include <algorithm>
 #include <atomic>
+#include <cfenv>
 #include <cmath>
 #include <cstring>
 #include <map>
 #include <exception>
+#include <initializer_list>
 #include <numeric>
 #include <thread>
 #include <limits>
@@ -64,26 +66,70 @@ struct ResistorState { size_t original; CompactResistor d; };
 struct ResistorPacket {
     std::array<int32_t,4> positive,negative,current;
     std::array<double,4> pn1,pn2,pn3,pn4;
+    detail::FourLaneRead positiveRead,negativeRead;
+    bool currentContiguous=false;
 
     __attribute__((target("avx2")))
     void stamp(const double* x,double* rhs,bool keepCold) {
-        const auto p=_mm_loadu_si128(reinterpret_cast<const __m128i*>(positive.data()));
-        const auto n=_mm_loadu_si128(reinterpret_cast<const __m128i*>(negative.data()));
-        const auto phase=_mm256_sub_pd(_mm256_i32gather_pd(x,p,8),_mm256_i32gather_pd(x,n,8));
+        const auto phase=_mm256_sub_pd(detail::read_four(x,positive,positiveRead),
+                                       detail::read_four(x,negative,negativeRead));
         const auto previous=_mm256_loadu_pd(pn2.data());
         const auto values=_mm256_sub_pd(_mm256_mul_pd(_mm256_set1_pd(4.0/3.0),phase),
                                        _mm256_mul_pd(_mm256_set1_pd(1.0/3.0),previous));
         if (keepCold) { pn4=pn3; pn3=pn2; _mm256_storeu_pd(pn1.data(),phase); }
         _mm256_storeu_pd(pn2.data(),phase);
-        alignas(32) double lanes[4];
-        _mm256_store_pd(lanes,values);
-        for (size_t lane=0;lane<4;++lane) { rhs[current[lane]]=lanes[lane]; }
+        if (currentContiguous) {
+            _mm256_storeu_pd(rhs+current[0],values);
+        } else {
+            alignas(32) double lanes[4];
+            _mm256_store_pd(lanes,values);
+            for (size_t lane=0;lane<4;++lane) { rhs[current[lane]]=lanes[lane]; }
+        }
     }
 };
 #endif
 struct CapacitorState {
     size_t device, positive, negative, current;
     double pn1_, pn2_, pn3_, pn4_, pn5_, pn6_, pn7_;
+};
+struct CapacitorPacket {
+    std::array<int32_t,4> positive,negative,current;
+    std::array<double,4> pn1,pn2,pn3,pn4,pn5,pn6,pn7;
+    detail::FourLaneRead positiveRead,negativeRead;
+    bool currentContiguous=false;
+    __attribute__((target("avx2")))
+    void stamp(const double* x,double* rhs,bool keepCold) {
+        const auto phase=_mm256_sub_pd(detail::read_four(x,positive,positiveRead),
+                                       detail::read_four(x,negative,negativeRead));
+        const auto old2=_mm256_loadu_pd(pn2.data());
+        const auto old3=_mm256_loadu_pd(pn3.data());
+        const auto old4=_mm256_loadu_pd(pn4.data());
+        const auto alpha=_mm256_set1_pd(8.0/3.0);
+        const auto beta=_mm256_set1_pd(22.0/9.0);
+        const auto gamma=_mm256_set1_pd(8.0/9.0);
+        const auto delta=_mm256_set1_pd(1.0/9.0);
+        auto value=_mm256_sub_pd(_mm256_mul_pd(alpha,phase),_mm256_mul_pd(beta,old2));
+        value=_mm256_add_pd(value,_mm256_mul_pd(gamma,old3));
+        value=_mm256_sub_pd(value,_mm256_mul_pd(delta,old4));
+        if (keepCold) {
+            const auto old5=_mm256_loadu_pd(pn5.data());
+            const auto old6=_mm256_loadu_pd(pn6.data());
+            _mm256_storeu_pd(pn7.data(),old6);
+            _mm256_storeu_pd(pn6.data(),old5);
+            _mm256_storeu_pd(pn5.data(),old4);
+            _mm256_storeu_pd(pn1.data(),phase);
+        }
+        _mm256_storeu_pd(pn4.data(),old3);
+        _mm256_storeu_pd(pn3.data(),old2);
+        _mm256_storeu_pd(pn2.data(),phase);
+        if (currentContiguous) {
+            _mm256_storeu_pd(rhs+current[0],value);
+        } else {
+            alignas(32) double results[4];
+            _mm256_store_pd(results,value);
+            for (size_t lane=0;lane<4;++lane) { rhs[current[lane]]=results[lane]; }
+        }
+    }
 };
 struct LinePort {
     size_t row,positiveNode,negativeNode;
@@ -96,29 +142,27 @@ struct LinePort {
     }
 };
 struct LineState {
+    using Wave = std::array<double,2>;
     size_t device;
     std::array<LinePort, 2> ports;
     int64_t delay;
     double currentScale;
     double n1_1_, n1_2_, n2_1_, n2_2_;
     double nk_1_, nk_2_, nk1_1_, nk1_2_, nk2_1_, nk2_2_;
-    std::vector<std::array<double,2>> outgoing;
-    size_t next=0;
-    int64_t lastLaunchStep=0;
-
-    void stamp(int64_t sample,const double* x,double* rhs,size_t ground) {
+    void stamp(int64_t sample,const double* x,double* rhs,size_t ground,
+               Wave* outgoing,const Wave* incoming,bool lastLaunch) {
         if (sample > 0) {
             const auto previous=static_cast<size_t>(sample-1);
             const double phase1=ports[0].phase(x,ground),phase2=ports[1].phase(x,ground);
-            if (sample==lastLaunchStep) {
+            if (lastLaunch) {
                 nk_1_=phase1; nk_2_=phase2;
                 if (previous>=1) { nk1_1_=n1_1_; nk1_2_=n1_2_; }
                 if (previous>=2) { nk2_1_=n2_1_; nk2_2_=n2_2_; }
             }
-            if (!outgoing.empty()) {
+            if (outgoing) {
                 // Store the entire outgoing wave once, at launch. A one-step
                 // line reads this same slot immediately at its opposite port.
-                auto& wave=outgoing[next];
+                auto& wave=*outgoing;
                 wave[0]=currentScale*x[ports[0].row]+phase1;
                 wave[1]=currentScale*x[ports[1].row]+phase2;
                 if (previous>=1) {
@@ -129,25 +173,73 @@ struct LineState {
                     wave[0]+=(1.0/3.0)*n2_1_;
                     wave[1]+=(1.0/3.0)*n2_2_;
                 }
-                if (++next==outgoing.size()) { next=0; }
             }
             n2_1_=n1_1_; n2_2_=n1_2_;
             n1_1_=phase1; n1_2_=phase2;
         }
         double first=(4.0/3.0)*n1_1_-(1.0/3.0)*n2_1_;
         double second=(4.0/3.0)*n1_2_-(1.0/3.0)*n2_2_;
-        if (sample>=delay) {
-            first+=outgoing[next][1];
-            second+=outgoing[next][0];
+        if (incoming) {
+            first+=(*incoming)[1];
+            second+=(*incoming)[0];
         }
         rhs[ports[0].row]=first;
         rhs[ports[1].row]=second;
     }
 
 };
+struct LineGroup {
+    size_t begin,end,next=0;
+    int64_t delay;
+    std::vector<LineState::Wave> waves;
+
+    void stamp(int64_t sample,int64_t samples,LineState* lines,const double* x,double* rhs,size_t ground) {
+        // Lines with equal delay advance together. Adjacent entries in the
+        // ring hold different lines at the same time, so each step streams them.
+        const auto count=end-begin;
+        auto* outgoing=sample>0 && !waves.empty() ? waves.data()+next*count : nullptr;
+        if (outgoing && ++next==static_cast<size_t>(delay)) { next=0; }
+        const auto* incoming=sample>=delay ? waves.data()+next*count : nullptr;
+        const bool lastLaunch=sample==samples-delay;
+        for(size_t k=0;k<count;++k) {
+            lines[begin+k].stamp(sample,x,rhs,ground,
+                outgoing?outgoing+k:nullptr,incoming?incoming+k:nullptr,lastLaunch);
+        }
+    }
+};
 struct Voltage {
     size_t device, positive, negative, current, source;
     double pn1, pn2, pn3, pn4;
+};
+struct VoltagePacket {
+    std::array<int32_t,4> positive,negative,current,sourceIndex;
+    std::array<double,4> pn1,pn2,pn3,pn4;
+    detail::FourLaneRead positiveRead,negativeRead,sourceRead;
+    bool currentContiguous=false;
+    __attribute__((target("avx2")))
+    void stamp(const double* x,const double* sourceValues,double* rhs,double scale,bool keepCold) {
+        const auto phase=_mm256_sub_pd(detail::read_four(x,positive,positiveRead),
+                                       detail::read_four(x,negative,negativeRead));
+        const auto source=detail::read_four(sourceValues,sourceIndex,sourceRead);
+        const auto prev2=_mm256_loadu_pd(pn2.data());
+        auto value=_mm256_add_pd(_mm256_mul_pd(_mm256_set1_pd(scale),source),
+                                 _mm256_mul_pd(_mm256_set1_pd(4.0/3.0),phase));
+        value=_mm256_sub_pd(value,_mm256_mul_pd(_mm256_set1_pd(1.0/3.0),prev2));
+        if (keepCold) {
+            const auto prev3=_mm256_loadu_pd(pn3.data());
+            _mm256_storeu_pd(pn4.data(),prev3);
+            _mm256_storeu_pd(pn3.data(),prev2);
+            _mm256_storeu_pd(pn1.data(),phase);
+        }
+        _mm256_storeu_pd(pn2.data(),phase);
+        if (currentContiguous) {
+            _mm256_storeu_pd(rhs+current[0],value);
+        } else {
+            alignas(32) double lanes[4];
+            _mm256_store_pd(lanes,value);
+            for (size_t lane=0;lane<4;++lane) { rhs[current[lane]]=lanes[lane]; }
+        }
+    }
 };
 struct Phase { size_t device, current, source; double pn1, pn2; };
 struct Injection { size_t row, source; double coefficient; };
@@ -175,6 +267,33 @@ struct Block {
     bool condensed=false,symmetricUsed=false;
     size_t solveDimension=0,symmetricFallbacks=0,vectorized=0,nodalFallbacks=0;
     std::exception_ptr error;
+
+    bool quiescent_startup() const {
+        const auto zero=[](std::initializer_list<double> values) {
+            return std::all_of(values.begin(),values.end(),[](double value) { return value==0.0; });
+        };
+        return std::fegetround()==FE_TONEAREST
+            && std::all_of(sources.begin(),sources.end(),[](const Function& source) { return source.zero_before_start(); })
+            && std::all_of(junctions.begin(),junctions.end(),[&](const detail::Junction& junction) {
+                const auto& d=junction.d;
+                return !d.thermal && (!d.variableResistance || (d.lower>0 && d.stamp==d.subgap))
+                    && zero({d.offset,d.pn1,d.pn2,d.pn3,d.pn4,d.phi0,d.vn1,d.vn2,d.vn3,d.vn4,d.vn5,d.vn6,d.it,d.predicted});
+            })
+            && std::all_of(resistors.begin(),resistors.end(),[&](const ResistorState& resistor) {
+                const auto& d=resistor.d;
+                return !d.thermal && zero({d.pn1,d.pn2,d.pn3,d.pn4});
+            })
+            && std::all_of(capacitors.begin(),capacitors.end(),[&](const CapacitorState& d) {
+                return zero({d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.pn5_,d.pn6_,d.pn7_});
+            })
+            && std::all_of(lines.begin(),lines.end(),[&](const LineState& d) {
+                return zero({d.n1_1_,d.n1_2_,d.n2_1_,d.n2_2_,d.nk_1_,d.nk_2_,d.nk1_1_,d.nk1_2_,d.nk2_1_,d.nk2_2_});
+            })
+            && std::all_of(voltages.begin(),voltages.end(),[&](const Voltage& d) {
+                return zero({d.pn1,d.pn2,d.pn3,d.pn4});
+            })
+            && std::all_of(phases.begin(),phases.end(),[&](const Phase& d) { return zero({d.pn1,d.pn2}); });
+    }
 
     void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options) {
         Solver solver(options.tuneKlu && original.size()>=16),nodalKlu(options.tuneKlu && original.size()>=16);
@@ -262,9 +381,9 @@ struct Block {
             solves=0;
             const bool eligible=!rejectReduction && options.condenseNodes && original.size()>=options.minNodalUnknowns;
             const bool tryAlgebraic=options.symmetricSolve && original.size()>=512;
-            condensed=eligible && reduction.build(rp,ci,nz,kinds,needed,rhsWritten,tryAlgebraic,rhsAliases);
+            condensed=eligible && reduction.build(rp,ci,nz,kinds,needed,rhsWritten,tryAlgebraic,rhsAliases,options.reduceCoupledInductors);
             if (eligible && tryAlgebraic && !condensed) {
-                condensed=reduction.build(rp,ci,nz,kinds,needed,rhsWritten,false,rhsAliases);
+                condensed=reduction.build(rp,ci,nz,kinds,needed,rhsWritten,false,rhsAliases,options.reduceCoupledInductors);
             }
             solveDimension=condensed?reduction.size():original.size();
             symmetricUsed=false;
@@ -272,7 +391,7 @@ struct Block {
             if(condensed && options.symmetricSolve) {
                 symmetricUsed=symmetric.factor(reduction.rp,reduction.ci,reduction.nz);
                 if (!symmetricUsed && reduction.algebraicNodes()) {
-                    condensed=reduction.build(rp,ci,nz,kinds,needed,rhsWritten,false,rhsAliases);
+                    condensed=reduction.build(rp,ci,nz,kinds,needed,rhsWritten,false,rhsAliases,options.reduceCoupledInductors);
                     solveDimension=condensed?reduction.size():original.size();
                     if (condensed && !solveDimension) { return; }
                     symmetricUsed=condensed && symmetric.factor(reduction.rp,reduction.ci,reduction.nz);
@@ -300,6 +419,8 @@ struct Block {
 #ifdef JOSIM_AVX2_DEVICES
         std::vector<detail::JunctionPacket> packedJunctions;
         std::vector<ResistorPacket> packedResistors;
+        std::vector<CapacitorPacket> packedCapacitors;
+        std::vector<VoltagePacket> packedVoltages;
         if(vectors && original.size()<static_cast<size_t>(std::numeric_limits<int32_t>::max())
             && std::none_of(junctions.begin(),junctions.end(),[](const detail::Junction& j) { return j.d.thermal; })) {
             packedJunctions.reserve(junctions.size()/4);
@@ -315,19 +436,81 @@ struct Block {
                     packet.positive[lane]=d.positive; packet.negative[lane]=d.negative; packet.current[lane]=d.current;
                     packet.pn1[lane]=d.pn1; packet.pn2[lane]=d.pn2; packet.pn3[lane]=d.pn3; packet.pn4[lane]=d.pn4;
                 }
+                packet.positiveRead=detail::read_layout(packet.positive);
+                packet.negativeRead=detail::read_layout(packet.negative);
+                packet.currentContiguous=packet.current[1]==packet.current[0]+1
+                    && packet.current[2]==packet.current[0]+2 && packet.current[3]==packet.current[0]+3;
                 packedResistors.push_back(packet);
+            }
+        }
+        if (vectors && original.size()<static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+            packedCapacitors.reserve(capacitors.size()/4);
+            for (size_t k=0;k+4<=capacitors.size();k+=4) {
+                CapacitorPacket packet;
+                for (size_t lane=0;lane<4;++lane) {
+                    const auto& c=capacitors[k+lane];
+                    packet.positive[lane]=static_cast<int32_t>(c.positive);
+                    packet.negative[lane]=static_cast<int32_t>(c.negative);
+                    packet.current[lane]=static_cast<int32_t>(c.current);
+                    packet.pn1[lane]=c.pn1_; packet.pn2[lane]=c.pn2_; packet.pn3[lane]=c.pn3_;
+                    packet.pn4[lane]=c.pn4_; packet.pn5[lane]=c.pn5_; packet.pn6[lane]=c.pn6_;
+                    packet.pn7[lane]=c.pn7_;
+                }
+                packet.positiveRead=detail::read_layout(packet.positive);
+                packet.negativeRead=detail::read_layout(packet.negative);
+                packet.currentContiguous=packet.current[1]==packet.current[0]+1
+                    && packet.current[2]==packet.current[0]+2 && packet.current[3]==packet.current[0]+3;
+                packedCapacitors.push_back(packet);
+            }
+        }
+        if (vectors && original.size()<static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+            packedVoltages.reserve(voltages.size()/4);
+            for (size_t k=0;k+4<=voltages.size();k+=4) {
+                VoltagePacket packet;
+                for (size_t lane=0;lane<4;++lane) {
+                    const auto& v=voltages[k+lane];
+                    packet.positive[lane]=static_cast<int32_t>(v.positive);
+                    packet.negative[lane]=static_cast<int32_t>(v.negative);
+                    packet.current[lane]=static_cast<int32_t>(v.current);
+                    packet.sourceIndex[lane]=static_cast<int32_t>(v.source);
+                    packet.pn1[lane]=v.pn1; packet.pn2[lane]=v.pn2;
+                    packet.pn3[lane]=v.pn3; packet.pn4[lane]=v.pn4;
+                }
+                packet.positiveRead=detail::read_layout(packet.positive);
+                packet.negativeRead=detail::read_layout(packet.negative);
+                packet.sourceRead=detail::read_layout(packet.sourceIndex);
+                packet.currentContiguous=packet.current[1]==packet.current[0]+1
+                    && packet.current[2]==packet.current[0]+2 && packet.current[3]==packet.current[0]+3;
+                packedVoltages.push_back(packet);
             }
         }
         const size_t packedCount=packedJunctions.size()*4;
         const size_t packedResistorCount=packedResistors.size()*4;
+        const size_t packedCapacitorCount=packedCapacitors.size()*4;
+        const size_t packedVoltageCount=packedVoltages.size()*4;
 #else
         const size_t packedCount=0;
         const size_t packedResistorCount=0;
+        const size_t packedCapacitorCount=0;
+        const size_t packedVoltageCount=0;
 #endif
         const double advance = (1.0 / Constants::SIGMA) * ((2.0 * h) / 3.0);
-        for (auto& line:lines) {
-            if (line.delay<samples) { line.outgoing.resize(static_cast<size_t>(line.delay)); }
-            line.lastLaunchStep=samples-line.delay;
+        const double voltageScale = (2.0 * h) / (3.0 * Constants::SIGMA);
+        std::stable_sort(lines.begin(),lines.end(),[](const LineState& a,const LineState& b) { return a.delay<b.delay; });
+        std::vector<LineGroup> lineGroups;
+        for(size_t begin=0;begin<lines.size();) {
+            const auto delay=lines[begin].delay;
+            size_t end=begin+1;
+            while(end<lines.size() && lines[end].delay==delay) { ++end; }
+            auto& group=lineGroups.emplace_back(LineGroup{begin,end,0,delay,{}});
+            if(delay<samples) {
+                const auto count=end-begin;
+                if(static_cast<size_t>(delay)>group.waves.max_size()/count) {
+                    throw std::length_error("Transmission-line delay storage");
+                }
+                group.waves.resize(static_cast<size_t>(delay)*count);
+            }
+            begin=end;
         }
         std::vector<size_t> varyingSources;
         std::vector<double> sourceEnd(sources.size());
@@ -344,7 +527,11 @@ struct Block {
             return sourceEnd[a.source]>sourceEnd[b.source];
         });
         size_t varyingInjections=directInjections.size();
-        for (int64_t i = -startup; i < samples; ++i) {
+        // With zero histories and forcing the homogeneous system stays at zero.
+        // Count the skipped steps when scheduling periodic solver checks.
+        const bool skipStartup=startup>0 && quiescent_startup();
+        if (skipStartup) { solves=static_cast<size_t>(startup); }
+        for (int64_t i=skipStartup?0:-startup; i<samples; ++i) {
             // In the condensed path the stamps stay in this vector.
             // Assignment rows overwrite their entries and untouched rows stay zero.
             if(condensed) {
@@ -459,7 +646,11 @@ struct Block {
                 d.pn2=d.pn1;
             }
             const auto ground=original.size();
-            for(auto& capacitor:capacitors) {
+#ifdef JOSIM_AVX2_DEVICES
+            for (auto& packet:packedCapacitors) { packet.stamp(x.data(),rhs.data(),keepColdHistory); }
+#endif
+            for(size_t capacitorIndex=packedCapacitorCount;capacitorIndex<capacitors.size();++capacitorIndex) {
+                auto& capacitor=capacitors[capacitorIndex];
                 const auto positive=capacitor.positive;
                 const auto negative=capacitor.negative;
                 double phase=0.0;
@@ -470,9 +661,15 @@ struct Block {
                 }
                 rhs[capacitor.current]=detail::stamp_phase_capacitor(capacitor,phase);
             }
-            for (auto& d : voltages) {
+#ifdef JOSIM_AVX2_DEVICES
+            for (auto& packet:packedVoltages) {
+                packet.stamp(x.data(),sourceValues.data(),rhs.data(),voltageScale,keepColdHistory);
+            }
+#endif
+            for (size_t voltageIndex=packedVoltageCount;voltageIndex<voltages.size();++voltageIndex) {
+                auto& d=voltages[voltageIndex];
                 d.pn1 = x[d.positive] - x[d.negative];
-                rhs[d.current] = ((2 * h) / (3 * Constants::SIGMA)) * sourceValues[d.source]
+                rhs[d.current] = voltageScale * sourceValues[d.source]
                                   + (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
                 d.pn4 = d.pn3; d.pn3 = d.pn2; d.pn2 = d.pn1;
             }
@@ -480,7 +677,7 @@ struct Block {
                 const double phase = sourceValues[d.source];
                 rhs[d.current] = phase; d.pn2 = d.pn1; d.pn1 = phase;
             }
-            for (auto& line:lines) { line.stamp(i,x.data(),rhs.data(),ground); }
+            for (auto& group:lineGroups) { group.stamp(i,samples,lines.data(),x.data(),rhs.data(),ground); }
             const bool checkOriginal=condensed && (solves<4 || solves%256==0 || i==samples-1);
             if (!condensed || checkOriginal) {
                 for(const auto& share:sharedHistories) { rhs[share.to]=rhs[share.from]; }
@@ -577,6 +774,23 @@ struct Block {
         for(size_t packet=0;packet<packedJunctions.size();++packet) {
             packedJunctions[packet].unpack(junctions.data()+packet*4);
         }
+        for(size_t packet=0;packet<packedCapacitors.size();++packet) {
+            const auto& state=packedCapacitors[packet];
+            for(size_t lane=0;lane<4;++lane) {
+                auto& c=capacitors[packet*4+lane];
+                c.pn1_=state.pn1[lane]; c.pn2_=state.pn2[lane]; c.pn3_=state.pn3[lane];
+                c.pn4_=state.pn4[lane]; c.pn5_=state.pn5[lane]; c.pn6_=state.pn6[lane];
+                c.pn7_=state.pn7[lane];
+            }
+        }
+        for(size_t packet=0;packet<packedVoltages.size();++packet) {
+            const auto& state=packedVoltages[packet];
+            for(size_t lane=0;lane<4;++lane) {
+                auto& v=voltages[packet*4+lane];
+                v.pn1=state.pn1[lane]; v.pn2=state.pn2[lane];
+                v.pn3=state.pn3[lane]; v.pn4=state.pn4[lane];
+            }
+        }
 #endif
         for(const auto& share:sharedHistories) {
             const auto& j=junctions[share.junction].d;
@@ -601,6 +815,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
     // Conservative specialization: arbitrary models, stochastic sources,
     // capacitor initial conditions and voltage-mode dynamics use the general
     // path. Its full equation/trace semantics remain available without remapping.
+    if (options_.referenceMode) { return false; }
     if (!options_.directLayout || !options_.compactDevices || atyp_ != AnalysisType::Phase
         || !nonlinearInductors_.empty()) { return false; }
     const auto& c = matrix.components;
@@ -744,7 +959,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
         const LinePort second{index(d.currentIndex2_,owner),terminal(d.posIndex2_),terminal(d.negIndex2_)};
         const double scale = (d.netlistInfo.value_ / Constants::SIGMA) * ((2.0 * stepSize_) / 3.0);
         block.lines.push_back({static_cast<size_t>(k), {first, second}, d.timestepDelay_, scale,
-            d.n1_1_, d.n1_2_, d.n2_1_, d.n2_2_, d.nk_1_, d.nk_2_, d.nk1_1_, d.nk1_2_, d.nk2_1_, d.nk2_2_, {}});
+            d.n1_1_, d.n1_2_, d.n2_1_, d.n2_2_, d.nk_1_, d.nk_2_, d.nk1_1_, d.nk1_2_, d.nk2_1_, d.nk2_2_});
         block.kinds[first.row] = 7;
         block.kinds[second.row] = 7;
     }
@@ -789,6 +1004,17 @@ bool Simulation::run_blocks(Matrix& matrix) {
             if (positive==negative) { continue; }
             if (positive) { addInjection(reduced[*positive],source.sourceIndex_,-1.0); }
             if (negative) { addInjection(reduced[*negative],source.sourceIndex_,1.0); }
+        }
+    }
+    if (longRunReference_) {
+        for (const auto& block : blocks) {
+            for (size_t row=0;row<block.kinds.size();++row) {
+                if (block.kinds[row]!=4) { continue; }
+                for (auto k=block.rp[row];k<block.rp[row+1];++k) {
+                    const auto column=static_cast<size_t>(block.ci[k]);
+                    if (column!=row && block.kinds[column]==4 && block.nz[k]!=0.0) { return false; }
+                }
+            }
         }
     }
     std::vector<bool> requested;

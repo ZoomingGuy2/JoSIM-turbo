@@ -76,7 +76,7 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
         line.erase(line.begin(), std::find_if(line.begin(), line.end(),
                                              [](unsigned char c) { return !std::isspace(c); }));
         // Remove all the leading, trailing and extra white spaces
-        line = std::regex_replace(line, std::regex("^ +| +$|( ) +"), "$1");
+        Misc::normalize_spaces(line);
         if (!line.empty() && line.at(0) != '*' && line.at(0) != '#') {
             // Tokenize the line
             tokens = Misc::tokenize(line);

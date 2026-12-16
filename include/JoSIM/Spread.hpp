@@ -15,6 +15,7 @@ class Spread {
     Spread() {}
 
     void   get_spreads(Input& iObj);
+    bool   deterministic_capacitance() const { return cspread_ == 1.0 && gspread_ == 1.0; }
     double spread_value(double value, int64_t type = GLB, double spread = 1.0) const;
 
     enum { GLB, RES, IND, CAP, JJ };

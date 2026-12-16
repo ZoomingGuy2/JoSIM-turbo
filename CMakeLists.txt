@@ -202,6 +202,17 @@ make_target_static(josim-cli)
 target_add_warnings(josim-cli)
 josim_instrument_target(josim-cli)
 
+# Optional allocator: jemalloc reduces setup/allocation overhead for large
+# netlists while leaving arithmetic unchanged.
+option(JOSIM_USE_JEMALLOC "Link jemalloc when available" ON)
+if(JOSIM_USE_JEMALLOC)
+  find_library(JEMALLOC_LIBRARY NAMES jemalloc)
+  if(JEMALLOC_LIBRARY)
+    target_link_libraries(josim-cli PRIVATE ${JEMALLOC_LIBRARY})
+    target_link_libraries(josim-worker PRIVATE ${JEMALLOC_LIBRARY})
+  endif()
+endif()
+
 # Testing
 # -------
 

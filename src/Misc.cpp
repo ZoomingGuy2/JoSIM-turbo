@@ -99,7 +99,7 @@ tokens_t Misc::tokenize(const std::string& c, std::string d, bool trimEmpty, boo
         if (trimSpaces) {
             if (!tokens.empty()) {
                 // Remove trailing, leading and duplicate spaces between tokens
-                tokens.back() = std::regex_replace(tokens.back(), std::regex("^ +| +$|( ) +"), "$1");
+                Misc::normalize_spaces(tokens.back());
             }
         }
         lastPos = pos + 1;
@@ -120,7 +120,7 @@ tokens_t Misc::tokenize(const std::string& c, std::string d, bool trimEmpty, boo
     // If trim spaces is enabled
     if (trimSpaces) {
         // Remove trailing, leading and duplicate spaces between tokens
-        tokens.back() = std::regex_replace(tokens.back(), std::regex("^ +| +$|( ) +"), "$1");
+        Misc::normalize_spaces(tokens.back());
     }
     // Return the tokens
     return tokens;
@@ -128,6 +128,23 @@ tokens_t Misc::tokenize(const std::string& c, std::string d, bool trimEmpty, boo
 
 void Misc::ltrim(std::string& s) {
     s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](int ch) { return !std::isspace(ch); }));
+}
+
+void Misc::normalize_spaces(std::string& s) {
+    size_t write=0;
+    bool space=false;
+    for(char c:s) {
+        if(c==' ') {
+            if(write==0 || space) { space=true; continue; }
+            s[write++]=' ';
+            space=true;
+        } else {
+            s[write++]=c;
+            space=false;
+        }
+    }
+    while(write>0 && s[write-1]==' ') { --write; }
+    s.resize(write);
 }
 
 void Misc::rtrim(std::string& s) {

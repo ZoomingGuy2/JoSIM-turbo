@@ -94,6 +94,7 @@ class Function {
     double                     value(double x);
     // These functions hold a constant value at and after the returned time.
     std::optional<double>      constant_after() const;
+    bool                       zero_before_start() const;
     double                     thermal_value(NoiseInterpolation& scratch);
     bool stochastic() const {
         return fType_ == FunctionType::NOISE || fType_ == FunctionType::PNOISE

@@ -110,12 +110,26 @@ options.tuneKlu = true;
 options.condenseNodes = true;
 options.symmetricSolve = true;
 options.vectorJunctions = true;
+options.reduceCoupledInductors = false; // forced opt-in for long runs
+options.autoCoupledReduction = true;    // automatic for short runs
+options.coupledReductionHorizon = 0.75e-9;
+options.referenceMode = false;          // force the full scalar reference path
 Simulation simulation(input, matrix, options);
 ```
 
 The first five aggregate fields remain `reduceDrivenInductors`, `compactDevices`,
 `directLayout`, `parallelBlocks`, `maxWorkers`. The four new booleans follow and
 default to true. `minNodalUnknowns` defaults to 16; smaller blocks retain KLU.
+`reduceCoupledInductors` defaults to false. Its Schur elimination of small
+mutually coupled inductor groups changes the floating-point solve order; on long
+nonlinear transients such as the 32-bit AQFP KSA the difference can grow past
+1 µA. With `autoCoupledReduction` enabled, runs up to `coupledReductionHorizon`
+(0.75 ns) use the faster path, while longer runs keep the reference path so
+elapsed-time results stay reproducible. `-c`/`--coupled-reduction` forces the
+fast path for any run. `referenceMode` (CLI `-r`/`--reference`) forces the full
+scalar path and disables driven-inductor reduction so results follow stock
+arithmetic. Long runs whose coupled-inductor groups prevent nodal condensation
+take that reference path automatically.
 Library worker defaults remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
 respecting Linux CPU affinity. The CLI defaults to **one worker**; `-j N` or
 `--threads N` requests up to N independent-block workers. Worker count never
@@ -143,11 +157,12 @@ Critical-current noise, gate controls and arbitrary CPR/temperature-dependent
 models keep their existing eligibility rules. The thermal model is unchanged.
 
 Within eligible blocks, nodal reduction eliminates resistor/JJ auxiliary
-variables, linear-capacitor and uncoupled linear-inductor currents,
-transmission-line port currents, and grounded ideal-source constraints. It
-preserves original equation RHS/history terms and
-reconstructs all requested unknowns. Remaining mutually coupled inductors,
-ungrounded ideal sources, unsuitable pivots and excessive fill retain the block KLU system.
+variables, linear-capacitor and linear-inductor currents, transmission-line
+port currents, and grounded ideal-source and zero-ohm resistor constraints.
+Small groups of mutually coupled inductors use the same bounded Schur
+elimination. The reduction preserves original equation RHS/history terms and
+reconstructs all requested unknowns. Ungrounded constraints, unsuitable pivots,
+and excessive fill retain the block KLU system.
 Small blocks keep their previous KLU decomposition and scalar junction loop.
 
 The symmetric path requires an exactly symmetric matrix and finite positive

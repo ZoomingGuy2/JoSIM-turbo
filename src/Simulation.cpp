@@ -64,6 +64,17 @@ void validate_matrix(const Matrix& matrix) {
 } // namespace
 
 Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : options_(options) {
+    if (options_.autoCoupledReduction && iObj.transSim.tstop() > 0.0
+        && iObj.transSim.tstop() <= options_.coupledReductionHorizon) {
+        options_.reduceCoupledInductors = true;
+    } else if (options_.autoCoupledReduction && iObj.transSim.tstop() > options_.coupledReductionHorizon
+               && !options_.reduceCoupledInductors) {
+        longRunReference_ = true;
+    }
+    if (options_.referenceMode) {
+        options_.reduceCoupledInductors = false;
+        options_.reduceDrivenInductors = false;
+    }
     while (needsTR_) {
         validate_matrix(mObj);
         // Do generic simulation setup for given step size

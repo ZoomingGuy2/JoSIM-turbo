@@ -51,6 +51,8 @@ int main(int argc, const char** argv) {
         runtime.maxWorkers=cli_options.threads;
         runtime.parallelBlocks=cli_options.threads>1;
         runtime.retainLineHistories=false;
+        runtime.reduceCoupledInductors=cli_options.coupledReduction;
+        runtime.referenceMode=cli_options.reference;
         Simulation sObj(iObj, mObj, runtime);
         if (iObj.argVerb) {
             const auto& stats = sObj.statistics();

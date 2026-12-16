@@ -37,6 +37,8 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
     vector_pair_t<char_o, string_o> ap;
     const std::unordered_map<std::string, char> switches = {
         {"-a", 'a'}, {"--analysis", 'a'}, {"-h", 'h'}, {"--help", 'h'},
+        {"-c", 'c'}, {"--coupled-reduction", 'c'},
+        {"-r", 'r'}, {"--reference", 'r'},
         {"-i", 'i'}, {"--input", 'i'}, {"-m", 'm'}, {"--minimal", 'm'},
         {"-o", 'o'}, {"--output", 'o'}, {"-p", 'p'}, {"--parallel", 'p'},
         {"-s", 's'}, {"--sanity", 's'}, {"-V", 'V'}, {"--verbose", 'V'},
@@ -59,7 +61,7 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
         if (found == switches.end()) { Errors::cli_errors(CLIErrors::UNKNOWN_SWITCH, name); }
         const char option = found->second;
         string_o value;
-        const bool flag = option == 'h' || option == 'i' || option == 'v' || option == 'p';
+        const bool flag = option == 'h' || option == 'i' || option == 'v' || option == 'p' || option == 'c' || option == 'r';
         if (equal != std::string::npos) {
             if (flag) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT, name + " takes no value"); }
             value = token.substr(equal + 1);
@@ -147,6 +149,12 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                 }
                 case 'p':
                     Errors::cli_errors(CLIErrors::UNSUPPORTED_PARALLEL);
+                    break;
+                case 'c':
+                    out.coupledReduction = true;
+                    break;
+                case 'r':
+                    out.reference = true;
                     break;
                 case 'x':
                     Errors::cli_errors(CLIErrors::INVALID_SOLVER);
@@ -252,6 +260,8 @@ void CliOptions::display_help() {
               << " " << std::endl;
     std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
     std::cout << std::setw(16) << std::left << "-j, --threads=" << "   Maximum independent-block workers (default 1).\n";
+    std::cout << std::setw(16) << std::left << "-c, --coupled-reduction" << "   Force coupled-inductor Schur reduction; it is automatic for short runs.\n";
+    std::cout << std::setw(16) << std::left << "-r, --reference" << "   Force the full scalar reference path (stock-matching arithmetic).\n";
     // Output
     // ---------------------------------------------------------------------------
     std::cout << std::setw(16) << std::left << "-o" << std::setw(3) << std::left << "|"

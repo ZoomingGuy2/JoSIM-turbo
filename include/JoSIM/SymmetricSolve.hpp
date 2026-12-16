@@ -18,7 +18,6 @@ class SymmetricSolve {
     struct LaneTerm {
         std::array<int32_t,4> indices;
         std::array<double,4> coefficients;
-        bool contiguous=false;
     };
     struct SweepJob {
         std::array<int32_t,4> rows;

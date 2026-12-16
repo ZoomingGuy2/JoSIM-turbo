@@ -31,10 +31,15 @@ class NodalReduction {
         std::array<int32_t,4> columns;
         std::array<double,4> weights;
     };
-    struct ProjectionPacket { size_t row,begin,end; };
+    struct ProjectionPacket {
+        std::array<int32_t,4> rows;
+        size_t begin,end;
+        bool contiguous;
+    };
     struct ReconstructionPacket {
         std::array<size_t,4> variables;
         size_t begin,mid,end;
+        bool contiguous;
     };
     std::vector<ProjectionPacket> projectionPackets_;
     std::vector<PacketTerm> projectionTerms_;
@@ -66,7 +71,8 @@ class NodalReduction {
     bool build(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
                const std::vector<double>& values,const std::vector<uint8_t>& kinds,
                std::vector<bool> needed = {},const std::vector<bool>& rhsWritten = {},
-               bool removeAlgebraicNodes = false,const std::vector<size_t>& rhsAliases = {});
+               bool removeAlgebraicNodes = false,const std::vector<size_t>& rhsAliases = {},
+               bool reduceCoupledInductors = true);
     void project(std::vector<double>& full);
     void expand(std::vector<double>& full,bool reconstructAll=true) const;
     void project_from(const std::vector<double>& input);

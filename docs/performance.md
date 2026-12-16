@@ -52,11 +52,15 @@ applicable to the direct runtime.
 
 
 The nodal runtime removes eligible auxiliary equations, including linear
-capacitor branch currents and lossless transmission-line port currents. It also
-eliminates low-degree node phases and reconstructs live phases after the solve.
-Transmission-line ports share a worker and store outgoing waves in bounded
-delay buffers. When traces are specified, the CLI stores the requested
-histories. Library callers retain the line-port histories by default and can
+capacitor branch currents, currents in small mutually coupled inductor groups
+when the coupled-inductor reduction is active (automatic for short runs and
+forceable with `-c`), grounded zero-ohm resistor constraints, and lossless
+transmission-line port currents. It also
+eliminates low-degree node phases and reconstructs live
+phases after the solve. On each worker, lines with the same delay store outgoing
+waves together for each timestep in a bounded buffer. When traces are specified,
+the CLI stores the requested histories. Library callers retain the line-port
+histories by default and can
 set `SimulationOptions::retainLineHistories` to false. Grounded input phases are
 prescribed directly. A scaled sparse LDLᵀ
 solver handles eligible symmetric systems. KLU remains available for unsupported
@@ -72,6 +76,10 @@ in solver order. The phase-mode runtime also batches junction updates, shunt
 updates and sparse RHS projection and reconstruction. It reuses settled bias
 stamps and shares phase histories with eligible shunts. CSV and DAT output use
 buffered scientific notation where the C++ library supports it.
+
+When the system has `libjemalloc`, CMake links it into the CLI and worker by
+default (`-DJOSIM_USE_JEMALLOC=OFF` disables this). It changes allocation
+behavior only; numerical results are unchanged.
 
 ## Measured results
 
