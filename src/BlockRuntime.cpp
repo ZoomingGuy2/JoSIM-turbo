@@ -308,6 +308,62 @@ struct Block {
             && std::all_of(phases.begin(),phases.end(),[&](const Phase& d) { return zero({d.pn1,d.pn2}); });
     }
 
+    __attribute__((noinline))
+    static bool prepare_junction_scalar(detail::Junction& junction,
+                                        const double* x,double* rhs,double* nz,
+                                        double advance,bool checkAdvance,bool keepColdHistory,
+                                        bool condensed,size_t originalSize,
+                                        Function::NoiseInterpolation& interpolation,
+                                        bool& changed,bool& retry) {
+        auto& d = junction.d;
+        d.pn1 = x[d.positive] - x[d.negative];
+        // Reduced blocks do not retain the junction-voltage variable; form it
+        // from the phase recurrence. Uncondensed blocks solve it directly,
+        // keeping compact trajectories stock-matching on small circuits.
+        if(condensed) {
+            d.vn1 = (d.pn1 - ((4.0 / 3.0) * d.pn2 - (1.0 / 3.0) * d.pn3)) / advance;
+        } else {
+            d.vn1 = x[d.variable];
+        }
+        const double v0 = (5.0 / 2.0) * d.vn1 - 2.0 * d.vn2 + (1.0 / 2.0) * d.vn3;
+        d.predicted = v0;
+        d.phi0 = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2 + advance * v0;
+        if (checkAdvance && std::abs(d.phi0 - d.pn1) > 0.20 * Constants::TWO_PI) {
+            retry = true; return false;
+        }
+        rhs[d.variable] = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
+        if(keepColdHistory) {
+            if(condensed) { d.pn4=d.pn3; }
+            else { d.pn4=d.pn3; d.pn3=d.pn2; }
+            d.vn6=d.vn5;d.vn5=d.vn4;d.vn4=d.vn3;
+        }
+        if(condensed) { d.pn3=d.pn2; }
+        d.pn2=d.pn1;d.vn3=d.vn2;
+        int noiseRegion=0;
+        if (d.variableResistance) {
+            double stamp;
+            if (std::abs(v0) < d.lower) { stamp = d.subgap; d.it = 0.0; }
+            else if (std::abs(v0) < d.upper) {
+                stamp = d.transition;
+                noiseRegion=1;
+                d.it = v0 < 0 ? -d.transitionCurrent : d.transitionCurrent;
+            } else { stamp = d.normal; d.it = 0.0;noiseRegion=2; }
+            if (stamp != d.stamp) { d.stamp = stamp; nz[junction.coefficient] = stamp; changed = true; }
+        }
+        if (d.thermal) {
+            // Match the general kernel: select this step's active
+            // conductance before taking exactly one thermal sample.
+            // Keep the original Function cursor and global draw order.
+            auto& source=*d.thermal;
+            *source.amplitude=noiseRegion==0 ? source.subgap :
+                (noiseRegion==1 ? source.transition : source.normal);
+            const double noise=source.function->thermal_value(interpolation);
+            if (d.positive<originalSize) { rhs[d.positive]-=noise; }
+            if (d.negative<originalSize) { rhs[d.negative]+=noise; }
+        }
+        return true;
+    }
+
     void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options) {
         Solver solver(options.tuneKlu && original.size()>=16),nodalKlu(options.tuneKlu && original.size()>=16);
         detail::NodalReduction reduction;
@@ -560,45 +616,9 @@ struct Block {
             // final updates recover them exactly, including very short runs.
             const bool keepColdHistory=!lean || i>=samples-5;
             const auto prepare=[&](detail::Junction& junction) {
-                auto& d = junction.d;
-                d.pn1 = x[d.positive] - x[d.negative];
-                d.vn1 = (d.pn1 - ((4.0 / 3.0) * d.pn2 - (1.0 / 3.0) * d.pn3)) / advance;
-                const double v0 = (5.0 / 2.0) * d.vn1 - 2.0 * d.vn2 + (1.0 / 2.0) * d.vn3;
-                d.predicted = v0;
-                d.phi0 = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2 + advance * v0;
-                if (checkAdvance && std::abs(d.phi0 - d.pn1) > 0.20 * Constants::TWO_PI) {
-                    retry = true; return false;
-                }
-                rhs[d.variable] = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
-                if(keepColdHistory) {
-                    d.pn4=d.pn3;
-                    d.vn6=d.vn5;d.vn5=d.vn4;d.vn4=d.vn3;
-                }
-                d.pn3=d.pn2;
-                d.pn2=d.pn1;d.vn3=d.vn2;
-                int noiseRegion=0;
-                if (d.variableResistance) {
-                    double stamp;
-                    if (std::abs(v0) < d.lower) { stamp = d.subgap; d.it = 0.0; }
-                    else if (std::abs(v0) < d.upper) {
-                        stamp = d.transition;
-                        noiseRegion=1;
-                        d.it = v0 < 0 ? -d.transitionCurrent : d.transitionCurrent;
-                    } else { stamp = d.normal; d.it = 0.0;noiseRegion=2; }
-                    if (stamp != d.stamp) { d.stamp = stamp; nz[junction.coefficient] = stamp; changed = true; }
-                }
-                if (d.thermal) {
-                    // Match the general kernel: select this step's active
-                    // conductance before taking exactly one thermal sample.
-                    // Keep the original Function cursor and global draw order.
-                    auto& source=*d.thermal;
-                    *source.amplitude=noiseRegion==0 ? source.subgap :
-                        (noiseRegion==1 ? source.transition : source.normal);
-                    const double noise=source.function->thermal_value(interpolation);
-                    if (d.positive<original.size()) { rhs[d.positive]-=noise; }
-                    if (d.negative<original.size()) { rhs[d.negative]+=noise; }
-                }
-                return true;
+                return prepare_junction_scalar(junction,x.data(),rhs.data(),nz.data(),
+                    advance,checkAdvance,keepColdHistory,condensed,original.size(),
+                    interpolation,changed,retry);
             };
             const auto finish=[&](detail::Junction& junction,double sine) {
                 auto& d=junction.d;
@@ -611,7 +631,7 @@ struct Block {
             if(lean) {
 #if defined(JOSIM_AVX2_DEVICES) && defined(JOSIM_HAVE_VECTOR_SINE)
                 if (packedCount && !detail::advance_junction_packets(packedJunctions.data(),packedJunctions.size(),
-                        x.data(),rhs.data(),nz.data(),advance,checkAdvance,keepColdHistory,changed)) {
+                        x.data(),rhs.data(),nz.data(),advance,checkAdvance,keepColdHistory,changed,condensed)) {
                     retry=true;return;
                 }
 #endif

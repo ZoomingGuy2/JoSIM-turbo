@@ -123,6 +123,9 @@ struct alignas(32) JunctionPacket {
         }
     }
 
+    // Reduced blocks eliminate the junction-voltage state and recover it from
+    // the phase recurrence. Uncondensed blocks keep the directly solved state.
+    template<bool DeriveVoltage>
     __attribute__((target("avx2")))
     bool prepare(const double* previous,double* rhs,double* nz,__m256d& angles,
                  double advance,bool checkAdvance,bool keepColdHistory,bool& changed) {
@@ -130,10 +133,16 @@ struct alignas(32) JunctionPacket {
                                        read_four(previous,negative,negativeRead));
         const auto oldPn2=_mm256_loadu_pd(pn2.data());
         const auto oldPn3=_mm256_loadu_pd(pn3.data());
-        const auto previousHistory=_mm256_sub_pd(_mm256_mul_pd(_mm256_set1_pd(4.0/3.0),oldPn2),
-                                                  _mm256_mul_pd(_mm256_set1_pd(1.0/3.0),oldPn3));
-        const auto newVn1=_mm256_mul_pd(_mm256_sub_pd(newPn1,previousHistory),
-                                        _mm256_set1_pd(1.0/advance));
+        __m256d newVn1;
+        if constexpr (DeriveVoltage) {
+            const auto previousHistory=_mm256_sub_pd(
+                _mm256_mul_pd(_mm256_set1_pd(4.0/3.0),oldPn2),
+                _mm256_mul_pd(_mm256_set1_pd(1.0/3.0),oldPn3));
+            newVn1=_mm256_mul_pd(_mm256_sub_pd(newPn1,previousHistory),
+                                 _mm256_set1_pd(1.0/advance));
+        } else {
+            newVn1=read_four(previous,variable,variableRead);
+        }
         const auto lastVn2=_mm256_loadu_pd(vn2.data());
         const auto negativeSign=_mm256_set1_pd(-0.0);
         const auto v0=_mm256_add_pd(
@@ -146,9 +155,19 @@ struct alignas(32) JunctionPacket {
         if(checkAdvance && _mm256_movemask_pd(_mm256_cmp_pd(
                _mm256_andnot_pd(negativeSign,_mm256_sub_pd(phi,newPn1)),
                _mm256_set1_pd(0.20*Constants::TWO_PI),_CMP_GT_OQ))) { return false; }
-        _mm256_storeu_pd(pn3.data(),oldPn2);
-        if(keepColdHistory) {
-            _mm256_storeu_pd(pn4.data(),oldPn3);
+        if constexpr (DeriveVoltage) {
+            _mm256_storeu_pd(pn3.data(),oldPn2);
+            if(keepColdHistory) {
+                _mm256_storeu_pd(pn4.data(),oldPn3);
+                vn6=vn5;
+                vn5=vn4;
+                vn4=vn3;
+                _mm256_storeu_pd(pn1.data(),newPn1);
+                _mm256_storeu_pd(predicted.data(),v0);
+                _mm256_storeu_pd(phi0.data(),phi);
+            }
+        } else if(keepColdHistory) {
+            pn4=pn3; pn3=pn2;
             vn6=vn5;
             vn5=vn4;
             vn4=vn3;
@@ -228,15 +247,17 @@ extern "C" __m256d _ZGVdN4v_sin(__m256d);
 
 // Keep the sine argument and result in registers and finish each packet
 // while its state is still hot. Independent packets write disjoint RHS rows.
-__attribute__((target("avx2")))
-inline bool advance_junction_packets(JunctionPacket* packets,size_t count,const double* previous,
-                                     double* rhs,double* nz,double advance,bool checkAdvance,
-                                     bool keepColdHistory,bool& changed) {
+// Keep the two voltage modes out of the caller's timestep loop.
+template<bool DeriveVoltage>
+__attribute__((target("avx2"),noinline))
+inline bool advance_junction_packets_impl(JunctionPacket* packets,size_t count,const double* previous,
+                                          double* rhs,double* nz,double advance,bool checkAdvance,
+                                          bool keepColdHistory,bool& changed) {
     const auto sign=_mm256_set1_pd(-0.0),limit=_mm256_set1_pd(1e6);
     for (size_t k=0;k<count;++k) {
         __m256d angles;
         auto& packet=packets[k];
-        if (!packet.prepare(previous,rhs,nz,angles,advance,checkAdvance,keepColdHistory,changed)) { return false; }
+        if (!packet.template prepare<DeriveVoltage>(previous,rhs,nz,angles,advance,checkAdvance,keepColdHistory,changed)) { return false; }
         const auto ordinary=_mm256_cmp_pd(_mm256_andnot_pd(sign,angles),limit,_CMP_LT_OQ);
         __m256d values;
         if (_mm256_movemask_pd(ordinary)==15) { values=_ZGVdN4v_sin(angles); }
@@ -249,6 +270,15 @@ inline bool advance_junction_packets(JunctionPacket* packets,size_t count,const 
         packet.finish(rhs,values);
     }
     return true;
+}
+__attribute__((target("avx2"),noinline))
+inline bool advance_junction_packets(JunctionPacket* packets,size_t count,const double* previous,
+                                     double* rhs,double* nz,double advance,bool checkAdvance,
+                                     bool keepColdHistory,bool& changed,bool deriveVoltage) {
+    if (deriveVoltage) {
+        return advance_junction_packets_impl<true>(packets,count,previous,rhs,nz,advance,checkAdvance,keepColdHistory,changed);
+    }
+    return advance_junction_packets_impl<false>(packets,count,previous,rhs,nz,advance,checkAdvance,keepColdHistory,changed);
 }
 #endif
 #endif

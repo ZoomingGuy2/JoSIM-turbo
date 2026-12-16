@@ -343,6 +343,40 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
         const auto width=forwardOffsets_[row+1]-forwardOffsets_[row];
         rowsByWidth_[std::min(width,shortRowMax_+1)].push_back(row);
     }
+    // Bound the affine formulas for unobserved variables without compiling
+    // them. Normal runs do not reconstruct these variables, but an extreme
+    // reduced value must still trigger full reconstruction rather than hiding
+    // an overflowing current.
+    std::vector<double> boundB(n,0.0),boundX(n,0.0);
+    for(size_t i=0;i<n;++i) {
+        if(!eliminated[i]) { boundX[i]=1.0;continue; }
+        double sum=0.0;
+        for(const auto& term:transformed[i]) {
+            sum+=std::abs(term.second);
+            if(!std::isfinite(sum)) { return false; }
+        }
+        boundB[i]=sum;
+    }
+    for(size_t k=operations_.size();k-->0;) {
+        const auto& op=operations_[k];
+        if(op.swap) { continue; }
+        double b=boundB[op.pivot],x=0.0;
+        for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
+            const auto& term=outgoing_[j];
+            b+=std::abs(term.value)*boundB[term.index];
+            x+=std::abs(term.value)*boundX[term.index];
+        }
+        if(!std::isfinite(b) || !std::isfinite(x)) { return false; }
+        boundB[op.pivot]=b;boundX[op.pivot]=x;
+    }
+    double hiddenGain=1.0;
+    for(size_t i=0;i<n;++i) {
+        if(eliminated[i] && !needed_[i]) {
+            hiddenGain=std::max(hiddenGain,boundB[i]+boundX[i]);
+        }
+    }
+    if(!std::isfinite(hiddenGain)) { return false; }
+    reconstructionGain_=std::max(reconstructionGain_,hiddenGain);
     std::vector<bool> reconstructNeeded=needed_;
     for(size_t k=operations_.size();k-->0;) {
         const auto& op=operations_[k];
