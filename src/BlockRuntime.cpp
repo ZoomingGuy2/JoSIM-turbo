@@ -160,19 +160,16 @@ struct LineState {
                 if (previous>=2) { nk2_1_=n2_1_; nk2_2_=n2_2_; }
             }
             if (outgoing) {
-                // Store the entire outgoing wave once, at launch. A one-step
-                // line reads this same slot immediately at its opposite port.
+                // Substitute the line equation for the solved port current:
+                // Z' I + phi - history = 2 phi - 2 history - incoming.  The
+                // old slot content is the incoming wave of the previous step.
                 auto& wave=*outgoing;
-                wave[0]=currentScale*x[ports[0].row]+phase1;
-                wave[1]=currentScale*x[ports[1].row]+phase2;
-                if (previous>=1) {
-                    wave[0]-=(4.0/3.0)*n1_1_;
-                    wave[1]-=(4.0/3.0)*n1_2_;
-                }
-                if (previous>=2) {
-                    wave[0]+=(1.0/3.0)*n2_1_;
-                    wave[1]+=(1.0/3.0)*n2_2_;
-                }
+                const double incoming0=wave[1];
+                const double incoming1=wave[0];
+                const double history0=(4.0/3.0)*n1_1_-(1.0/3.0)*n2_1_;
+                const double history1=(4.0/3.0)*n1_2_-(1.0/3.0)*n2_2_;
+                wave[0]=2.0*phase1-2.0*history0-incoming0;
+                wave[1]=2.0*phase2-2.0*history1-incoming1;
             }
             n2_1_=n1_1_; n2_2_=n1_2_;
             n1_1_=phase1; n1_2_=phase2;
@@ -209,17 +206,17 @@ struct LineGroup {
 };
 struct Voltage {
     size_t device, positive, negative, current, source;
-    double pn1, pn2, pn3, pn4;
+    double pn1, pn2, pn3, pn4, nextPhase=0.0;
 };
 struct VoltagePacket {
     std::array<int32_t,4> positive,negative,current,sourceIndex;
-    std::array<double,4> pn1,pn2,pn3,pn4;
-    detail::FourLaneRead positiveRead,negativeRead,sourceRead;
+    std::array<double,4> pn1,pn2,pn3,pn4,nextPhase;
+    detail::FourLaneRead sourceRead;
     bool currentContiguous=false;
     __attribute__((target("avx2")))
     void stamp(const double* x,const double* sourceValues,double* rhs,double scale,bool keepCold) {
-        const auto phase=_mm256_sub_pd(detail::read_four(x,positive,positiveRead),
-                                       detail::read_four(x,negative,negativeRead));
+        (void)x;
+        const auto phase=_mm256_loadu_pd(nextPhase.data());
         const auto source=detail::read_four(sourceValues,sourceIndex,sourceRead);
         const auto prev2=_mm256_loadu_pd(pn2.data());
         auto value=_mm256_add_pd(_mm256_mul_pd(_mm256_set1_pd(scale),source),
@@ -231,6 +228,7 @@ struct VoltagePacket {
             _mm256_storeu_pd(pn3.data(),prev2);
             _mm256_storeu_pd(pn1.data(),phase);
         }
+        _mm256_storeu_pd(nextPhase.data(),value);
         _mm256_storeu_pd(pn2.data(),phase);
         if (currentContiguous) {
             _mm256_storeu_pd(rhs+current[0],value);
@@ -241,6 +239,21 @@ struct VoltagePacket {
         }
     }
 };
+#ifdef JOSIM_AVX2_DEVICES
+__attribute__((target("avx2")))
+inline void advance_resistor_packets(ResistorPacket* packets,size_t count,const double* x,double* rhs,bool keepCold) {
+    for(size_t k=0;k<count;++k) { packets[k].stamp(x,rhs,keepCold); }
+}
+__attribute__((target("avx2")))
+inline void advance_capacitor_packets(CapacitorPacket* packets,size_t count,const double* x,double* rhs,bool keepCold) {
+    for(size_t k=0;k<count;++k) { packets[k].stamp(x,rhs,keepCold); }
+}
+__attribute__((target("avx2")))
+inline void advance_voltage_packets(VoltagePacket* packets,size_t count,const double* x,const double* sourceValues,
+                                    double* rhs,double scale,bool keepCold) {
+    for(size_t k=0;k<count;++k) { packets[k].stamp(x,sourceValues,rhs,scale,keepCold); }
+}
+#endif
 struct Phase { size_t device, current, source; double pn1, pn2; };
 struct Injection { size_t row, source; double coefficient; };
 struct Capture { size_t original, local; std::vector<double>* history; };
@@ -290,7 +303,7 @@ struct Block {
                 return zero({d.n1_1_,d.n1_2_,d.n2_1_,d.n2_2_,d.nk_1_,d.nk_2_,d.nk1_1_,d.nk1_2_,d.nk2_1_,d.nk2_2_});
             })
             && std::all_of(voltages.begin(),voltages.end(),[&](const Voltage& d) {
-                return zero({d.pn1,d.pn2,d.pn3,d.pn4});
+                return zero({d.pn1,d.pn2,d.pn3,d.pn4,d.nextPhase});
             })
             && std::all_of(phases.begin(),phases.end(),[&](const Phase& d) { return zero({d.pn1,d.pn2}); });
     }
@@ -301,13 +314,12 @@ struct Block {
         detail::SymmetricSolve symmetric;
         std::vector<bool> needed(original.size(),false);
         const auto require=[&](size_t index) { if(index<needed.size()) { needed[index]=true; } };
-        for(const auto& j:junctions) { require(j.d.positive);require(j.d.negative);require(j.d.variable); }
+        for(const auto& j:junctions) { require(j.d.positive);require(j.d.negative); }
         for(const auto& r:resistors) { require(r.d.positive);require(r.d.negative); }
         for(const auto& capacitor:capacitors) { require(capacitor.positive);require(capacitor.negative); }
         for (const auto& line:lines) {
-            for (const auto& port:line.ports) { require(port.row);require(port.positiveNode);require(port.negativeNode); }
+            for (const auto& port:line.ports) { require(port.positiveNode);require(port.negativeNode); }
         }
-        for(const auto& v:voltages) { require(v.positive);require(v.negative); }
         for(const auto& capture:captures) { require(capture.local); }
         for(const auto& capture:before) { require(capture.local); }
         std::vector<bool> rhsWritten(original.size(),false),accumulated(original.size(),false);
@@ -475,9 +487,8 @@ struct Block {
                     packet.sourceIndex[lane]=static_cast<int32_t>(v.source);
                     packet.pn1[lane]=v.pn1; packet.pn2[lane]=v.pn2;
                     packet.pn3[lane]=v.pn3; packet.pn4[lane]=v.pn4;
+                    packet.nextPhase[lane]=v.nextPhase;
                 }
-                packet.positiveRead=detail::read_layout(packet.positive);
-                packet.negativeRead=detail::read_layout(packet.negative);
                 packet.sourceRead=detail::read_layout(packet.sourceIndex);
                 packet.currentContiguous=packet.current[1]==packet.current[0]+1
                     && packet.current[2]==packet.current[0]+2 && packet.current[3]==packet.current[0]+3;
@@ -551,7 +562,7 @@ struct Block {
             const auto prepare=[&](detail::Junction& junction) {
                 auto& d = junction.d;
                 d.pn1 = x[d.positive] - x[d.negative];
-                d.vn1 = x[d.variable];
+                d.vn1 = (d.pn1 - ((4.0 / 3.0) * d.pn2 - (1.0 / 3.0) * d.pn3)) / advance;
                 const double v0 = (5.0 / 2.0) * d.vn1 - 2.0 * d.vn2 + (1.0 / 2.0) * d.vn3;
                 d.predicted = v0;
                 d.phi0 = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2 + advance * v0;
@@ -560,9 +571,10 @@ struct Block {
                 }
                 rhs[d.variable] = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
                 if(keepColdHistory) {
-                    d.pn4=d.pn3;d.pn3=d.pn2;
+                    d.pn4=d.pn3;
                     d.vn6=d.vn5;d.vn5=d.vn4;d.vn4=d.vn3;
                 }
+                d.pn3=d.pn2;
                 d.pn2=d.pn1;d.vn3=d.vn2;
                 int noiseRegion=0;
                 if (d.variableResistance) {
@@ -631,7 +643,7 @@ struct Block {
                 --varyingInjections;
             }
 #ifdef JOSIM_AVX2_DEVICES
-            for (auto& packet:packedResistors) { packet.stamp(x.data(),rhs.data(),keepColdHistory); }
+            advance_resistor_packets(packedResistors.data(),packedResistors.size(),x.data(),rhs.data(),keepColdHistory);
 #endif
             for(size_t k=packedResistorCount;k<ownResistors.size();++k) {
                 auto& d=resistors[ownResistors[k]].d;
@@ -647,7 +659,7 @@ struct Block {
             }
             const auto ground=original.size();
 #ifdef JOSIM_AVX2_DEVICES
-            for (auto& packet:packedCapacitors) { packet.stamp(x.data(),rhs.data(),keepColdHistory); }
+            advance_capacitor_packets(packedCapacitors.data(),packedCapacitors.size(),x.data(),rhs.data(),keepColdHistory);
 #endif
             for(size_t capacitorIndex=packedCapacitorCount;capacitorIndex<capacitors.size();++capacitorIndex) {
                 auto& capacitor=capacitors[capacitorIndex];
@@ -662,15 +674,16 @@ struct Block {
                 rhs[capacitor.current]=detail::stamp_phase_capacitor(capacitor,phase);
             }
 #ifdef JOSIM_AVX2_DEVICES
-            for (auto& packet:packedVoltages) {
-                packet.stamp(x.data(),sourceValues.data(),rhs.data(),voltageScale,keepColdHistory);
-            }
+            advance_voltage_packets(packedVoltages.data(),packedVoltages.size(),x.data(),sourceValues.data(),rhs.data(),voltageScale,keepColdHistory);
 #endif
             for (size_t voltageIndex=packedVoltageCount;voltageIndex<voltages.size();++voltageIndex) {
                 auto& d=voltages[voltageIndex];
-                d.pn1 = x[d.positive] - x[d.negative];
-                rhs[d.current] = voltageScale * sourceValues[d.source]
-                                  + (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
+                const double phase = d.nextPhase;
+                const double value = voltageScale * sourceValues[d.source]
+                                  + (4.0 / 3.0) * phase - (1.0 / 3.0) * d.pn2;
+                d.pn1 = phase;
+                rhs[d.current] = value;
+                d.nextPhase = value;
                 d.pn4 = d.pn3; d.pn3 = d.pn2; d.pn2 = d.pn1;
             }
             for (auto& d : phases) {
@@ -789,6 +802,7 @@ struct Block {
                 auto& v=voltages[packet*4+lane];
                 v.pn1=state.pn1[lane]; v.pn2=state.pn2[lane];
                 v.pn3=state.pn3[lane]; v.pn4=state.pn4[lane];
+                v.nextPhase=state.nextPhase[lane];
             }
         }
 #endif
@@ -970,7 +984,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
         blocks[owner].voltages.push_back({static_cast<size_t>(k),
             index(d.indexInfo.posIndex_.value_or(matrix.branchIndex),owner),
             index(d.indexInfo.negIndex_.value_or(matrix.branchIndex),owner),index(current,owner),
-            static_cast<size_t>(d.sourceIndex_),d.pn1_,d.pn2_,d.pn3_,d.pn4_});
+            static_cast<size_t>(d.sourceIndex_),d.pn1_,d.pn2_,d.pn3_,d.pn4_,0.0});
     }
     for (auto k : c.psIndices) {
         const auto& d=std::get<PhaseSource>(c.devices[k]); const auto current=*d.indexInfo.currentIndex_;

@@ -47,6 +47,9 @@ void Matrix::setup(Input& iObj) {
     Noise::determine_noise_effective_bandwidth(iObj);
     // Create a node counter variable
     int64_t nodeCounter = 0;
+    // Reserve lookup containers for the expanded component set.
+    nm.reserve(iObj.netlist.expNetlist.size()*2);
+    lm.reserve(iObj.netlist.expNetlist.size());
     // Variables to store node configs since they are already identified here
     nodeConfig.resize(iObj.netlist.expNetlist.size(), NodeConfig::GND);
     // Only available when 4 node components are detected
@@ -173,6 +176,8 @@ void Matrix::merge_parallel_capacitors(Input& iObj) {
 }
 
 void Matrix::create_components(Input& iObj) {
+    components.devices.reserve(iObj.netlist.expNetlist.size());
+    components.currentsources.reserve(iObj.netlist.expNetlist.size()/8+1);
     int64_t     cc = 0;
     ProgressBar bar;
     if (!iObj.argMin) {

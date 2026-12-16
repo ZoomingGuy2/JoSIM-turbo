@@ -128,7 +128,12 @@ struct alignas(32) JunctionPacket {
                  double advance,bool checkAdvance,bool keepColdHistory,bool& changed) {
         const auto newPn1=_mm256_sub_pd(read_four(previous,positive,positiveRead),
                                        read_four(previous,negative,negativeRead));
-        const auto newVn1=read_four(previous,variable,variableRead);
+        const auto oldPn2=_mm256_loadu_pd(pn2.data());
+        const auto oldPn3=_mm256_loadu_pd(pn3.data());
+        const auto previousHistory=_mm256_sub_pd(_mm256_mul_pd(_mm256_set1_pd(4.0/3.0),oldPn2),
+                                                  _mm256_mul_pd(_mm256_set1_pd(1.0/3.0),oldPn3));
+        const auto newVn1=_mm256_mul_pd(_mm256_sub_pd(newPn1,previousHistory),
+                                        _mm256_set1_pd(1.0/advance));
         const auto lastVn2=_mm256_loadu_pd(vn2.data());
         const auto negativeSign=_mm256_set1_pd(-0.0);
         const auto v0=_mm256_add_pd(
@@ -136,14 +141,14 @@ struct alignas(32) JunctionPacket {
                           _mm256_mul_pd(_mm256_set1_pd(2.0),lastVn2)),
             _mm256_mul_pd(_mm256_set1_pd(1.0/2.0),_mm256_loadu_pd(vn3.data())));
         const auto phaseHistory=_mm256_sub_pd(_mm256_mul_pd(_mm256_set1_pd(4.0/3.0),newPn1),
-            _mm256_mul_pd(_mm256_set1_pd(1.0/3.0),_mm256_loadu_pd(pn2.data())));
+            _mm256_mul_pd(_mm256_set1_pd(1.0/3.0),oldPn2));
         const auto phi=_mm256_add_pd(phaseHistory,_mm256_mul_pd(_mm256_set1_pd(advance),v0));
         if(checkAdvance && _mm256_movemask_pd(_mm256_cmp_pd(
                _mm256_andnot_pd(negativeSign,_mm256_sub_pd(phi,newPn1)),
                _mm256_set1_pd(0.20*Constants::TWO_PI),_CMP_GT_OQ))) { return false; }
+        _mm256_storeu_pd(pn3.data(),oldPn2);
         if(keepColdHistory) {
-            pn4=pn3;
-            pn3=pn2;
+            _mm256_storeu_pd(pn4.data(),oldPn3);
             vn6=vn5;
             vn5=vn4;
             vn4=vn3;
