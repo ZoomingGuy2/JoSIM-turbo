@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
 
@@ -129,6 +130,51 @@ int64_t                        JoSIM::precedence_lvl(const std::string& op) {
 }
 
 double JoSIM::parse_param(const std::string& expr, const param_map& params, string_o subc, bool single) {
+    // Most component values are bare literals with an optional engineering
+    // suffix. Avoid the general parameter lookup and RPN machinery for those.
+    if (!expr.empty()) {
+        const auto first = static_cast<unsigned char>(expr.front());
+        if (std::isdigit(first) || first == '.' || first == '+' || first == '-') {
+            const bool space = std::any_of(expr.begin(), expr.end(),
+                [](unsigned char c) { return std::isspace(c) != 0; });
+            if (!space) {
+                char* end = nullptr;
+                const double number = std::strtod(expr.c_str(), &end);
+                if (end != expr.c_str()) {
+                    const char* suffix = end;
+                    bool alphabetic = true;
+                    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(suffix); *p; ++p) {
+                        if (!std::isalpha(*p)) { alphabetic = false; break; }
+                    }
+                    if (alphabetic && (*suffix == '\0'
+                        || std::toupper(static_cast<unsigned char>(*suffix)) != 'E')) {
+                        double value = number;
+                        if (*suffix != '\0') {
+                            switch (std::toupper(static_cast<unsigned char>(suffix[0]))) {
+                                case 'X': value *= 1E6; break;
+                                case 'M':
+                                    if (suffix[1] != '\0' && suffix[2] != '\0'
+                                        && std::toupper(static_cast<unsigned char>(suffix[1])) == 'E'
+                                        && std::toupper(static_cast<unsigned char>(suffix[2])) == 'G') {
+                                        value *= 1E6;
+                                    } else { value *= 1E-3; }
+                                    break;
+                                case 'U': value *= 1E-6; break;
+                                case 'N': value *= 1E-9; break;
+                                case 'P': value *= 1E-12; break;
+                                case 'F': value *= 1E-15; break;
+                                case 'K': value *= 1E3; break;
+                                case 'G': value *= 1E9; break;
+                                case 'T': value *= 1E12; break;
+                                default: break;
+                            }
+                        }
+                        if (std::isfinite(value)) { return value; }
+                    }
+                }
+            }
+        }
+    }
     std::string text = expr;
     text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) { return std::isspace(c); }), text.end());
     if (text.empty()) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
