@@ -8,7 +8,7 @@ REQUIRED_TESTS = frozenset({
     "regression::sweep", "regression::buffer", "regression::junction_numerics",
     "regression::numerics", "regression::noise", "regression::gate",
     "regression::cli", "regression::functions", "regression::build_options",
-    "regression::library", "regression::installed_package",
+    "regression::accuracy", "regression::library", "regression::installed_package",
     "regression::qualification",
 })
 

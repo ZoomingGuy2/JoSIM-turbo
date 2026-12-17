@@ -169,7 +169,7 @@ endif()
 
 # Properties
 set_target_properties(josim PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
-set(JOSIM_ABI_VERSION 10) # Compact device records now carry thermal-state pointers.
+set(JOSIM_ABI_VERSION 11) # Delay-accuracy options change public Input/transmission-line layouts.
 set_target_properties(josim PROPERTIES VERSION ${JOSIM_ABI_VERSION}.0.0 SOVERSION ${JOSIM_ABI_VERSION})
 make_target_static(josim)
 target_add_warnings(josim)

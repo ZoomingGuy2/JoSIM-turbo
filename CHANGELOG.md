@@ -8,9 +8,9 @@
 - Added a persistent local trial worker for compatible callers and buffered
   CSV/DAT formatting on toolchains with floating-point `std::to_chars`.
 - Preserved seeded thermal-noise draw order in the optimized single-block path.
-- Added short-run coupled-inductor Schur reduction with a 0.75 ns automatic
-  horizon and `-r`/`--reference` for the full stock-matching scalar path. Long
-  coupled-inductor runs take that reference path automatically.
+- Added coupled-inductor Schur reduction with automatic selection for all
+  positive stop times and `-r`/`--reference` for the full scalar path. A finite
+  `coupledReductionHorizon` remains configurable.
 - Added compact AVX2 transform packets with unrolled projection/reconstruction,
   padded sparse sweep groups, vectorized capacitor and voltage-source stamping,
   cold-history trimming, and deterministic parallel-capacitor merging.
@@ -21,6 +21,11 @@
   junction-voltage state so long compact trajectories stay stock-matching.
   Requested traces and full-state residual checks still recover the complete
   state.
+- Added optional physical transmission-line delays: `-A`/`--accuracy` (alias
+  `--accurate-delays`) interpolates fractional delays and treats sub-step delays
+  implicitly, while the default still rounds delays to the timestep for legacy
+  compatibility. Added the AQFP Sum 11 accuracy benchmark and its regression
+  test.
 - Added component-aware separator ordering for large coupled systems, flat
   sorted sparse reduction and affine-expression storage, output-certified direct
   reconstruction, pruned affine compilation with numeric full-state replay and
@@ -32,8 +37,8 @@
   six-circuit results and the full AQFP stock/reference comparison.
 - The final six-circuit medians are 9.18×–15.86× stock with maximum trace error
   at or below 1 × 10⁻¹² V (1 × 10⁻¹³ A for AQFP current). The stock-matching
-  full AQFP reference path is 1.27× and byte-identical.
-- The shared library on this branch uses ABI version 10. Rebuild C++ consumers
+  full AQFP reference path (`-r`) is 1.27× and byte-identical.
+- The shared library on this branch uses ABI version 11. Rebuild C++ consumers
   against the matching headers and library.
 
 - Extended capacitor `IC=` initialization to phase sources and all four linear

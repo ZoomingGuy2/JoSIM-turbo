@@ -67,20 +67,28 @@ and retains the upstream history and [MIT license](LICENSE).
   The persistent `josim-worker` reuses parsed, expanded netlist templates for
   compatible numeric sweeps and returns phase events directly, saving process
   launches, repeated netlist expansion, and CSV round trips.
-- **Stock reference mode.** Long coupled-inductor transients automatically use
-  the full scalar reference path; `-r`/`--reference` forces it. The timed short
-  AQFP path uses the reduced solver only inside the coupled-reduction horizon.
+- **Fast default and reference mode.** Coupled-inductor Schur reduction is
+  automatic for all positive stop times; `-r`/`--reference` forces the full
+  scalar path. With the default rounded line delays this reference follows
+  stock arithmetic.
+- **Optional physical line delays.** By default, ideal transmission-line delays
+  are rounded to the nearest internal timestep. `-A`/`--accuracy` (alias
+  `--accurate-delays`) keeps fractional delays, interpolates accepted history,
+  and treats sub-step delays implicitly. See [Accuracy](#accuracy).
 
 See [runtime and memory](docs/performance.md) for eligibility and measured results.
 
 ## Performance goal
 
 JoSIM Turbo aims to run the same transient simulation faster while keeping every
-saved trace sample within `1e-9` absolute of stock JoSIM. In the benchmarks
-below, the fast paths differ by at most `1e-10` V and `1e-13` A. The MUX power
-traces are byte-identical. The full 32-bit AQFP regression
-uses the scalar reference path so its nonlinear trajectory stays stock-matched
-rather than relying on reduced arithmetic.
+saved trace sample within `1e-9` absolute of stock JoSIM when transmission-line
+delays are rounded to the timestep (the default). In the benchmarks below, the
+fast paths differ by at most `1e-10` V and `1e-13` A. The MUX power traces are
+byte-identical. The stock-matching full 32-bit AQFP regression uses the scalar
+reference path (`-r`) so its nonlinear trajectory stays stock-matched rather
+than relying on reduced arithmetic. Use `-A`/`--accuracy` when physical fractional
+line delays matter more than compatibility with stock rounding; see
+[Accuracy](#accuracy).
 
 Public speed comparisons use an original, unmodified JoSIM release on the same
 machine, with the same netlist, requested timestep, output grid, worker count,
@@ -103,6 +111,9 @@ Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K
 | 5,672-junction MAC MCM | RSFQ | 57.623 s | 5.254 s | 10.97× | 1 × 10⁻¹³ V |
 | 32-bit AQFP KSA, 500 ps | AQFP | 100.315 s | 10.925 s | 9.18× | 1 × 10⁻¹² V, 1 × 10⁻¹³ A |
 
+Unless noted, this table uses the default rounded transmission-line delays and
+the reduced path for short runs.
+
 The 8-bit PCL adder result is from one pair of runs on logical CPU 0 using a
 Release build of Turbo commit `0eff8d5` with jemalloc, `-march=native`, and
 `-ffp-contract=off`. Both simulators ran the full 13.162 ns transient with a
@@ -121,13 +132,48 @@ solver sizes, row counts, and the full-AQFP regression baseline.
 
 The full 3.587 ns AQFP KSA deck (3,588 output rows from 114,796 internal samples)
 is the long-run regression case. The stock baseline took 631.309 s; the final
-stock-matching scalar reference path took 495.981 s with a byte-identical CSV
-(about 1.27×). These two timings are from separate single runs, outside the
-repeated six-circuit table. Forcing the reduced path on this deck took
-75.988 s (about 8.31×) but raised the maximum current error to
+stock-matching scalar reference path (`-r`) took 495.981 s with a byte-identical
+CSV (about 1.27×). Coupled-inductor reduction is now automatic by default. The
+reduced fast path, previously selected with `-c` and using the default rounded
+line delays, took 75.988 s (about 8.31×) but raised the maximum current error to
 3.70 × 10⁻⁶ A, so the full deck does not satisfy the 10⁻⁹ trace tolerance on
-the reduced path. The 500 ps AQFP entry above is the timed reduced-path case
-and uses the fast path only inside the 0.75 ns coupled-reduction horizon.
+the reduced path. Use `-r` when stock-matching arithmetic is required. The
+500 ps AQFP entry above uses the same automatic reduced path.
+
+## Accuracy
+
+By default, each lossless transmission-line delay is rounded to the nearest
+internal timestep, preserving the legacy behavior and fast reduced path.
+`-A`/`--accuracy` (alias `--accurate-delays`) instead keeps the exact fractional
+delay: delays of one step or more interpolate accepted port history, and
+sub-step delays include the current-sample contribution implicitly. Integer
+multiples of the timestep keep the original arithmetic in either mode.
+
+The [AQFP Sum 11 four-junction benchmark](benchmarks/accuracy/README.md) uses
+ideal transmission lines and a WRspice physical-delay reference. At 3339 ps:
+
+| Mode | Current at 3339 ps (µA) | Absolute error vs WRspice (µA) | RMS 3333–3344 ps (µA) | Descending crossing (ps) |
+|---|---:|---:|---:|---:|
+| Rounded (default) | 1.687913 | 1.626582 | 1.161801 | 3339.4693 |
+| Fractional (`-A` / `--accuracy`) | 3.131098 | 0.183397 | 0.119333 | 3339.9759 |
+| WRspice physical delay | 3.314495 | 0 | 0 | 3340.0254 |
+
+The benchmark is included as `benchmarks/accuracy` and runs as
+`regression::accuracy` in CTest. Direct runs use:
+
+```sh
+josim-cli -m -o rounded.csv benchmarks/accuracy/near_time_dense.cir
+josim-cli -m -A -o accurate.csv benchmarks/accuracy/near_time_dense.cir
+```
+
+Reproduce the table with:
+
+```sh
+python3 benchmarks/accuracy/run_accuracy.py build/dev/josim-cli
+```
+
+Accuracy mode changes the reduced matrix for sub-step lines and can therefore be
+slower on large line-heavy AQFP circuits; it is intentionally off by default.
 
 ---
 

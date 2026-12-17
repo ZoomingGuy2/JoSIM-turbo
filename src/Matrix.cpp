@@ -298,7 +298,7 @@ void Matrix::create_components(Input& iObj) {
                 // Transmission lines (4 node device)
             case 'T':
                 // Create a transmission line and add it to the component list
-                components.devices.emplace_back(std::in_place_type<TransmissionLine>, i, nodeConfig.at(cc), nodeConfig2.at(cc), nm, lm, nc, iObj.parameters, iObj.argAnal, iObj.transSim.tstep(), branchIndex);
+                components.devices.emplace_back(std::in_place_type<TransmissionLine>, i, nodeConfig.at(cc), nodeConfig2.at(cc), nm, lm, nc, iObj.parameters, iObj.argAnal, iObj.transSim.tstep(), branchIndex, iObj.accurateDelays);
                 if (std::get<TransmissionLine>(components.devices.back()).timestepDelay_ < 1) {
                     needsTR_ = true;
                     return;

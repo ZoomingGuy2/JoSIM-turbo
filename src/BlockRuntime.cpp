@@ -146,6 +146,9 @@ struct LineState {
     size_t device;
     std::array<LinePort, 2> ports;
     int64_t delay;
+    double delaySteps;
+    bool fractional;
+    bool subStep;
     double currentScale;
     double n1_1_, n1_2_, n2_1_, n2_2_;
     double nk_1_, nk_2_, nk1_1_, nk1_2_, nk2_1_, nk2_2_;
@@ -184,23 +187,153 @@ struct LineState {
         rhs[ports[1].row]=second;
     }
 
+    void stamp_fractional(int64_t sample,const double* x,double* rhs,size_t ground,
+                          Wave* outgoing,const Wave* incoming,const Wave* newer,
+                          Wave* phaseSlot=nullptr) {
+        if (sample <= 0) {
+            rhs[ports[0].row]=(4.0/3.0)*n1_1_-(1.0/3.0)*n2_1_;
+            rhs[ports[1].row]=(4.0/3.0)*n1_2_-(1.0/3.0)*n2_2_;
+            return;
+        }
+        const double phase1=ports[0].phase(x,ground);
+        const double phase2=ports[1].phase(x,ground);
+        if (phaseSlot) {
+            (*phaseSlot)[0]=phase1;
+            (*phaseSlot)[1]=phase2;
+        }
+        const double previous1=(4.0/3.0)*n1_1_-(1.0/3.0)*n2_1_;
+        const double previous2=(4.0/3.0)*n1_2_-(1.0/3.0)*n2_2_;
+        const double target=static_cast<double>(sample-1)-delaySteps;
+        double new0=0.0,new1=0.0;
+        if (subStep) {
+            if (target >= 0.0) {
+                const double alpha=delaySteps;
+                const double beta=1.0-alpha;
+                const double old0=outgoing?(*outgoing)[0]:0.0;
+                const double old1=outgoing?(*outgoing)[1]:0.0;
+                const double u0=2.0*phase1-2.0*previous1-alpha*old1;
+                const double u1=2.0*phase2-2.0*previous2-alpha*old0;
+                const double denominator=1.0-beta*beta;
+                new0=(u0-beta*u1)/denominator;
+                new1=(u1-beta*u0)/denominator;
+            } else {
+                new0=2.0*phase1-2.0*previous1;
+                new1=2.0*phase2-2.0*previous2;
+            }
+        } else if (target >= 0.0) {
+            const double alpha=delaySteps-std::floor(delaySteps);
+            const double old0=outgoing?(*outgoing)[0]:0.0;
+            const double old1=outgoing?(*outgoing)[1]:0.0;
+            const double in0=incoming?(*incoming)[0]:0.0;
+            const double in1=incoming?(*incoming)[1]:0.0;
+            new0=2.0*phase1-2.0*previous1-(alpha*old1+(1.0-alpha)*in1);
+            new1=2.0*phase2-2.0*previous2-(alpha*old0+(1.0-alpha)*in0);
+        } else {
+            new0=2.0*phase1-2.0*previous1;
+            new1=2.0*phase2-2.0*previous2;
+        }
+        if (outgoing) {
+            (*outgoing)[0]=new0;
+            (*outgoing)[1]=new1;
+        }
+        n2_1_=n1_1_; n2_2_=n1_2_;
+        n1_1_=phase1; n1_2_=phase2;
+        const double history1=(4.0/3.0)*n1_1_-(1.0/3.0)*n2_1_;
+        const double history2=(4.0/3.0)*n1_2_-(1.0/3.0)*n2_2_;
+        if (subStep) {
+            const double alpha=delaySteps;
+            const double beta=1.0-alpha;
+            const double denominator=1.0-beta*beta;
+            rhs[ports[0].row]=history1+(alpha/denominator)*(new1+beta*new0);
+            rhs[ports[1].row]=history2+(alpha/denominator)*(new0+beta*new1);
+        } else {
+            double incoming0=0.0,incoming1=0.0;
+            if (sample>=delay && incoming) {
+                const double alpha=delaySteps-std::floor(delaySteps);
+                incoming0=alpha*(*incoming)[1]+(1.0-alpha)*(newer?(*newer)[1]:0.0);
+                incoming1=alpha*(*incoming)[0]+(1.0-alpha)*(newer?(*newer)[0]:0.0);
+            }
+            rhs[ports[0].row]=history1+incoming0;
+            rhs[ports[1].row]=history2+incoming1;
+        }
+    }
+
 };
 struct LineGroup {
     size_t begin,end,next=0;
     int64_t delay;
+    bool hasFractional=false;
     std::vector<LineState::Wave> waves;
+    std::vector<LineState::Wave> phases;
 
     void stamp(int64_t sample,int64_t samples,LineState* lines,const double* x,double* rhs,size_t ground) {
+        if (!hasFractional) {
+            const auto count=end-begin;
+            auto* outgoing=sample>0 && !waves.empty() ? waves.data()+next*count : nullptr;
+            if (outgoing && ++next==static_cast<size_t>(delay)) { next=0; }
+            const auto* incoming=sample>=delay && !waves.empty() ? waves.data()+next*count : nullptr;
+            const bool lastLaunch=sample==samples-delay;
+            for(size_t k=0;k<count;++k) {
+                lines[begin+k].stamp(sample,x,rhs,ground,
+                    outgoing?outgoing+k:nullptr,incoming?incoming+k:nullptr,lastLaunch);
+            }
+            return;
+        }
         // Lines with equal delay advance together. Adjacent entries in the
         // ring hold different lines at the same time, so each step streams them.
         const auto count=end-begin;
         auto* outgoing=sample>0 && !waves.empty() ? waves.data()+next*count : nullptr;
         if (outgoing && ++next==static_cast<size_t>(delay)) { next=0; }
-        const auto* incoming=sample>=delay ? waves.data()+next*count : nullptr;
+        const auto* incoming=sample>=delay && !waves.empty() ? waves.data()+next*count : nullptr;
+        LineState::Wave* newer=nullptr;
+        if (!waves.empty() && delay>0) {
+            newer=waves.data()+((next+1)%static_cast<size_t>(delay))*count;
+        }
+        const bool phaseHistory=!phases.empty();
+        const bool storePhases=phaseHistory && sample>0 && sample>=samples-delay-2;
+        LineState::Wave* phaseSlot=storePhases
+            ? phases.data()+static_cast<size_t>((sample-1)%(delay+2))*count : nullptr;
         const bool lastLaunch=sample==samples-delay;
         for(size_t k=0;k<count;++k) {
-            lines[begin+k].stamp(sample,x,rhs,ground,
-                outgoing?outgoing+k:nullptr,incoming?incoming+k:nullptr,lastLaunch);
+            auto& line=lines[begin+k];
+            if (line.fractional) {
+                line.stamp_fractional(sample,x,rhs,ground,
+                    outgoing?outgoing+k:nullptr,incoming?incoming+k:nullptr,
+                    newer?newer+k:nullptr,phaseSlot?phaseSlot+k:nullptr);
+            } else {
+                line.stamp(sample,x,rhs,ground,
+                    outgoing?outgoing+k:nullptr,incoming?incoming+k:nullptr,lastLaunch);
+            }
+        }
+        if (phaseHistory && sample==samples-1) {
+            const size_t phaseDelay=static_cast<size_t>(delay+2);
+            for(size_t k=0;k<count;++k) {
+                auto& line=lines[begin+k];
+                if (!line.fractional || line.subStep) { continue; }
+                const double position=static_cast<double>(samples-1)-line.delaySteps;
+                if (position<0.0) { continue; }
+                const auto phaseAt=[&](size_t port,int64_t index) {
+                    if (index<0) { return 0.0; }
+                    return phases[(static_cast<size_t>(index)%phaseDelay)*count+k][port];
+                };
+                const auto interpolate=[&](size_t port,double at) {
+                    if (at<0.0) { return 0.0; }
+                    const auto index=static_cast<int64_t>(std::floor(at));
+                    const double fraction=at-static_cast<double>(index);
+                    if (fraction==0.0) { return phaseAt(port,index); }
+                    return (1.0-fraction)*phaseAt(port,index)+fraction*phaseAt(port,index+1);
+                };
+                line.nk_1_=interpolate(0,position);
+                line.nk_2_=interpolate(1,position);
+                if (position>=1.0) {
+                    line.nk1_1_=interpolate(0,position-1.0);
+                    line.nk1_2_=interpolate(1,position-1.0);
+                }
+                if (position>=2.0) {
+                    line.nk2_1_=interpolate(0,position-2.0);
+                    line.nk2_2_=interpolate(1,position-2.0);
+                }
+            }
         }
     }
 };
@@ -444,6 +577,11 @@ struct Block {
             for (const auto& share:sharedHistories) { rhsAliases[share.to]=share.from; }
         }
         bool rejectReduction=false;
+        // Sub-step line delays add current-sample cross terms. The resulting
+        // reduced matrix stays symmetric, but its symbolic LDL fill can exceed
+        // the denser guard, so keep the reduction and solve it with KLU rather
+        // than discarding the reduction and solving the full system.
+        const bool hasSubStepLines=std::any_of(lines.begin(),lines.end(),[](const LineState& line) { return line.subStep; });
         size_t solves=0;
         const auto refactor=[&] {
             solves=0;
@@ -456,7 +594,7 @@ struct Block {
             solveDimension=condensed?reduction.size():original.size();
             symmetricUsed=false;
             if(condensed && solveDimension==0) { return; }
-            if(condensed && options.symmetricSolve) {
+            if(condensed && options.symmetricSolve && !hasSubStepLines) {
                 symmetricUsed=symmetric.factor(reduction.rp,reduction.ci,reduction.nz);
                 if (!symmetricUsed && reduction.algebraicNodes()) {
                     condensed=reduction.build(rp,ci,nz,kinds,needed,rhsWritten,false,rhsAliases,options.reduceCoupledInductors);
@@ -569,13 +707,24 @@ struct Block {
             const auto delay=lines[begin].delay;
             size_t end=begin+1;
             while(end<lines.size() && lines[end].delay==delay) { ++end; }
-            auto& group=lineGroups.emplace_back(LineGroup{begin,end,0,delay,{}});
+            auto& group=lineGroups.emplace_back(LineGroup{begin,end,0,delay,false,{}, {}});
+            const auto count=end-begin;
             if(delay<samples) {
-                const auto count=end-begin;
                 if(static_cast<size_t>(delay)>group.waves.max_size()/count) {
                     throw std::length_error("Transmission-line delay storage");
                 }
                 group.waves.resize(static_cast<size_t>(delay)*count);
+            }
+            group.hasFractional=std::any_of(lines.begin()+begin,lines.begin()+end,
+                [](const LineState& line) { return line.fractional; });
+            const bool needsPhaseHistory=std::any_of(lines.begin()+begin,lines.begin()+end,
+                [](const LineState& line) { return line.fractional && !line.subStep; });
+            if(needsPhaseHistory) {
+                const auto phaseDelay=static_cast<size_t>(delay+2);
+                if(phaseDelay>group.phases.max_size()/count) {
+                    throw std::length_error("Transmission-line phase history storage");
+                }
+                group.phases.resize(phaseDelay*count);
             }
             begin=end;
         }
@@ -992,7 +1141,10 @@ bool Simulation::run_blocks(Matrix& matrix) {
         const LinePort first{index(current,owner),terminal(d.indexInfo.posIndex_),terminal(d.indexInfo.negIndex_)};
         const LinePort second{index(d.currentIndex2_,owner),terminal(d.posIndex2_),terminal(d.negIndex2_)};
         const double scale = (d.netlistInfo.value_ / Constants::SIGMA) * ((2.0 * stepSize_) / 3.0);
-        block.lines.push_back({static_cast<size_t>(k), {first, second}, d.timestepDelay_, scale,
+        const auto ringDelay = d.fractionalDelay_
+            ? static_cast<int64_t>(std::ceil(d.delaySteps_)) : d.timestepDelay_;
+        block.lines.push_back({static_cast<size_t>(k), {first, second}, ringDelay, d.delaySteps_,
+            d.fractionalDelay_, d.subStepDelay_, scale,
             d.n1_1_, d.n1_2_, d.n2_1_, d.n2_2_, d.nk_1_, d.nk_2_, d.nk1_1_, d.nk1_2_, d.nk2_1_, d.nk2_2_});
         block.kinds[first.row] = 7;
         block.kinds[second.row] = 7;

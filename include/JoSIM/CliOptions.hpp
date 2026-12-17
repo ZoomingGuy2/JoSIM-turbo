@@ -32,6 +32,7 @@ struct CliOptions {
     bool                            sanityCheck   = false;
     bool                            coupledReduction = false;
     bool                            reference = false;
+    bool                            accurateDelays = false;
     std::unordered_set<std::string> sanityCheckSubckts;
 
     // helper functions

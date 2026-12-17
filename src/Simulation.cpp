@@ -669,7 +669,26 @@ void Simulation::handle_tx(Matrix& mObj, const int64_t& i, double& step, double 
               &negInd2  = temp.negIndex2_;
         int64_t &curInd = temp.indexInfo.currentIndex_.value(), &curInd2 = temp.currentIndex2_;
         if (atyp_ == AnalysisType::Voltage) {
-            if (i >= k) {
+            if (temp.fractionalDelay_) {
+                const auto voltage = [&](size_t port, int64_t sample) -> double {
+                    if (sample < 0) { return 0.0; }
+                    const auto& positive = port == 0 ? posInd : posInd2;
+                    const auto& negative = port == 0 ? negInd : negInd2;
+                    if (positive) {
+                        const double value = results.xVector.at(*positive).value().at(sample);
+                        return negative ? value - results.xVector.at(*negative).value().at(sample) : value;
+                    }
+                    return negative ? -results.xVector.at(*negative).value().at(sample) : 0.0;
+                };
+                const auto current = [&](size_t port, int64_t sample) -> double {
+                    if (sample < 0) { return 0.0; }
+                    return results.xVector.at(port == 0 ? curInd : curInd2).value().at(sample);
+                };
+                const auto rhs = detail::stamp_voltage_line_fractional(
+                        temp, i, temp.delaySteps_, Z, voltage, current);
+                b_.at(curInd)  = rhs[0];
+                b_.at(curInd2) = rhs[1];
+            } else if (i >= k) {
                 // φ1n-k
                 if (nc == NodeConfig::POSGND) {
                     temp.nk_1_ = results.xVector.at(posInd.value()).value().at(i - k);
@@ -703,6 +722,7 @@ void Simulation::handle_tx(Matrix& mObj, const int64_t& i, double& step, double 
             }
         } else if (atyp_ == AnalysisType::Phase) {
             const auto phase = [&](size_t port, int64_t sample) {
+                if (sample < 0) { return 0.0; }
                 const auto& positive = port == 0 ? posInd : posInd2;
                 const auto& negative = port == 0 ? negInd : negInd2;
                 if (positive) {
@@ -712,11 +732,15 @@ void Simulation::handle_tx(Matrix& mObj, const int64_t& i, double& step, double 
                 return negative ? -results.xVector.at(*negative).value().at(sample) : 0.0;
             };
             const auto current = [&](size_t port, int64_t sample) {
+                if (sample < 0) { return 0.0; }
                 return results.xVector.at(port == 0 ? curInd : curInd2).value().at(sample);
             };
             const double currentScale = (Z / Constants::SIGMA) * ((2.0 * stepSize_ * factor) / 3.0);
-            auto rhs = detail::stamp_phase_line(temp, i, k, currentScale, phase, current);
-            if (capacitorIC_ && i >= k && i - k <= 1) {
+            auto rhs = temp.fractionalDelay_
+                               ? detail::stamp_phase_line_fractional(
+                                         temp, i, temp.delaySteps_, currentScale, phase, current)
+                               : detail::stamp_phase_line(temp, i, k, currentScale, phase, current);
+            if (!temp.fractionalDelay_ && capacitorIC_ && i >= k && i - k <= 1) {
                 const auto before = [&](int_o positive, int_o negative, size_t sample) {
                     return (positive ? results.phaseBefore.at(*positive).at(sample) : 0.0)
                          - (negative ? results.phaseBefore.at(*negative).at(sample) : 0.0);

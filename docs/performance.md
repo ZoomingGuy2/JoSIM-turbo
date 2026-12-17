@@ -53,7 +53,7 @@ applicable to the direct runtime.
 
 The nodal runtime removes eligible auxiliary equations, including linear
 capacitor branch currents, currents in small mutually coupled inductor groups
-when the coupled-inductor reduction is active (automatic for short runs and
+when the coupled-inductor reduction is active (automatic by default and
 forceable with `-c`), grounded zero-ohm resistor constraints, and lossless
 transmission-line port currents. It also
 eliminates low-degree node phases and reconstructs live
@@ -122,7 +122,8 @@ profile-guided optimization (`-fprofile-generate` training on the six workloads
 and a 500 ps AQFP reference run, then `-fprofile-use`), and
 `-ffp-contract=off`. The contraction setting keeps the scalar reference path's
 floating-point operations stock-matching; the algorithmic changes do not
-require profile data.
+require profile data. These measurements use the default rounded
+transmission-line delays.
 
 Maximum absolute error is the largest difference across saved trace samples
 matched by timestamp and trace name; voltage and current are compared where both
@@ -140,20 +141,22 @@ appear. `byte-identical` means the complete CSV file has the same SHA-256 digest
 The MUX timing deck prints power traces; its complete output is byte-identical.
 The separate MUX voltage-source validation deck has a maximum error of
 1 × 10⁻¹⁶ V.
-The 500 ps AQFP deck uses the fast reduced path. The full 3.587 ns AQFP run uses
-the stock-matching scalar reference path; its 114,796 internal samples are
-printed on a 1 ps grid to produce 3,588 CSV rows. Its stock baseline and
-reference timings are from separate single runs, not part of the paired
-six-circuit table:
+The 500 ps AQFP deck uses the automatic reduced path. The full 3.587 ns AQFP
+deck is reduced by default as well; the scalar reference path (`-r`) retains
+its 114,796 internal samples and is printed on a 1 ps grid to produce 3,588 CSV
+rows. Its stock baseline and reference timings are from separate single runs,
+not part of the paired six-circuit table:
 
-| Full AQFP regression | Stock baseline | Reference path | Speedup | Output |
+| Full AQFP reference regression | Stock baseline | Reference path (`-r`) | Speedup | Output |
 |---|---:|---:|---:|---|
 | 32-bit AQFP KSA, 3.587 ns | 631.309 s | 495.981 s | ≈1.27× | byte-identical |
 
-Forcing the reduced fast path on this deck with `-c` took 75.988 s (about 8.31×
-stock) but its maximum current error was 3.70 × 10⁻⁶ A. The reduced path
-therefore fails the 1e-9 tolerance on the full deck as well as the 9× target, so
-the long-run default remains the reference path.
+The reduced fast path, previously selected with `-c` and using the default
+rounded line delays, took 75.988 s (about 8.31× stock), but its maximum current
+error was 3.70 × 10⁻⁶ A. Use `-r` when stock-matching arithmetic is required.
+The optional fractional line-delay comparison is described in
+[Accuracy](../README.md#accuracy) and the
+[accuracy benchmark](../benchmarks/accuracy/README.md).
 
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
@@ -186,6 +189,18 @@ output) are repeated here for convenience.
 [`ex_jtl_basic.cir`](../test/ex_jtl_basic.cir) includes a 480-point model I–V
 sweep before its two-junction transient. To time only the transient, remove the
 `.IV` directive from a scratch copy.
+
+### Accuracy benchmark
+
+Lossless-line delays are rounded to the nearest internal timestep by default.
+The optional `-A`/`--accuracy` flag keeps fractional delays, using accepted
+history interpolation and implicit current-sample coupling for sub-step
+delays. On the
+[AQFP Sum 11 four-junction benchmark](../benchmarks/accuracy/README.md),
+enabling the flag reduced the 3339 ps current error against the WRspice
+physical-delay reference from 1.626582 µA to 0.183397 µA. It is intentionally
+off by default; see [Accuracy](../README.md#accuracy) for the comparison table
+and the benchmark runner.
 
 ## Reproducing a comparison
 

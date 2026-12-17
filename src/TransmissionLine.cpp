@@ -8,6 +8,8 @@
 #include "JoSIM/Misc.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstring> // for memcmp
 #include <functional>
 #include <iostream>
@@ -59,7 +61,8 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
                                    const param_map&                     pm,
                                    const AnalysisType&                  at,
                                    const double&                        h,
-                                   int64_t&                             bi) {
+                                   int64_t&                             bi,
+                                   bool                                 accurateDelays) {
     at_ = at;
     // Check if the label has already been defined
     if (lm.count(s.first.at(0)) != 0) {
@@ -89,7 +92,12 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
                 Errors::invalid_component_errors(ComponentErrors::INVALID_TX_DEFINED, Misc::vector_to_string(s.first));
             }
             // Set the time delay (TD), this should be a value
-            timestepDelay_ = static_cast<int64_t>(std::round(parse_param(s.first.at(i).substr(3), pm, s.second) / h));
+            timeDelay_ = parse_param(s.first.at(i).substr(3), pm, s.second);
+            delaySteps_ = timeDelay_ / h;
+            timestepDelay_ = static_cast<int64_t>(std::round(delaySteps_));
+            fractionalDelay_ = accurateDelays
+                            && std::abs(delaySteps_ - static_cast<double>(timestepDelay_)) > 1e-9;
+            subStepDelay_ = fractionalDelay_ && delaySteps_ > 0.0 && delaySteps_ < 1.0;
         }
     }
     // Set the node configuration type
@@ -124,6 +132,32 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
     } else if (at == AnalysisType::Phase) {
         // If phase mdoe analysis then append -(2*h/3) * (Z0/σ)
         matrixInfo.nonZeros_.emplace_back(-(2.0 * h / 3.0) * (netlistInfo.value_ / Constants::SIGMA));
+    }
+    if (subStepDelay_) {
+        // Linear interpolation across the previous and current samples couples
+        // the two branch voltages. Eliminate that coupling by multiplying the
+        // two branch rows with the inverse of [[1,-beta],[-beta,1]]. The
+        // remaining effective impedance is symmetric, so block reduction and
+        // the reciprocal line stamp remain usable.
+        const double beta = 1.0 - delaySteps_;
+        const double denominator = 1.0 - beta * beta;
+        const double diagonalScale = (1.0 + beta * beta) / denominator;
+        const double crossScale = (2.0 * beta) / denominator;
+        const size_t row1Entries = static_cast<size_t>(matrixInfo.rowPointer_.at(0));
+        const double current1 = matrixInfo.nonZeros_.at(hDepPos_);
+        const double current2 = matrixInfo.nonZeros_.back();
+        matrixInfo.nonZeros_.at(hDepPos_) = current1 * diagonalScale;
+        matrixInfo.nonZeros_.back() = current2 * diagonalScale;
+        const std::array<double, 1> row1Values{current1 * crossScale};
+        const std::array<int64_t, 1> row1Columns{currentIndex2_};
+        const std::array<double, 1> row2Values{current2 * crossScale};
+        const std::array<int64_t, 1> row2Columns{indexInfo.currentIndex_.value()};
+        matrixInfo.nonZeros_.insert(matrixInfo.nonZeros_.begin() + row1Entries, row1Values.begin(), row1Values.end());
+        matrixInfo.columnIndex_.insert(matrixInfo.columnIndex_.begin() + row1Entries, row1Columns.begin(), row1Columns.end());
+        matrixInfo.rowPointer_[0] += 1;
+        matrixInfo.nonZeros_.insert(matrixInfo.nonZeros_.end(), row2Values.begin(), row2Values.end());
+        matrixInfo.columnIndex_.insert(matrixInfo.columnIndex_.end(), row2Columns.begin(), row2Columns.end());
+        matrixInfo.rowPointer_[1] += 1;
     }
 }
 
@@ -183,7 +217,12 @@ void TransmissionLine::set_secondary_matrix_info() {
 // Update timestep based on a scalar factor i.e 0.5 for half the timestep
 void TransmissionLine::update_timestep(const double& factor) {
     if (at_ == AnalysisType::Phase) {
-        matrixInfo.nonZeros_.at(hDepPos_) = factor * matrixInfo.nonZeros_.at(hDepPos_);
-        matrixInfo.nonZeros_.back()       = factor * matrixInfo.nonZeros_.back();
+        const auto current1 = indexInfo.currentIndex_.value();
+        const auto current2 = currentIndex2_;
+        for (size_t i = 0; i < matrixInfo.nonZeros_.size(); ++i) {
+            if (matrixInfo.columnIndex_[i] == current1 || matrixInfo.columnIndex_[i] == current2) {
+                matrixInfo.nonZeros_[i] *= factor;
+            }
+        }
     }
 }

@@ -12,7 +12,7 @@ target_link_libraries(my_simulator PRIVATE josim::josim)
 
 Use headers and libraries from the same installation. Applications using an
 older release, including 3.0, must be rebuilt for 3.1. Shared libraries use ABI
-version 10 on this branch (upstream 3.1 uses 4).
+version 11 on this branch (upstream 3.1 uses 4).
 
 ## Running a circuit
 
@@ -110,9 +110,8 @@ options.tuneKlu = true;
 options.condenseNodes = true;
 options.symmetricSolve = true;
 options.vectorJunctions = true;
-options.reduceCoupledInductors = false; // forced opt-in for long runs
-options.autoCoupledReduction = true;    // automatic for short runs
-options.coupledReductionHorizon = 0.75e-9;
+options.reduceCoupledInductors = false; // auto mode enables it by default
+options.autoCoupledReduction = true;    // automatic selection
 options.referenceMode = false;          // force the full scalar reference path
 Simulation simulation(input, matrix, options);
 ```
@@ -124,13 +123,13 @@ true, and `minNodalUnknowns` defaults to 16; smaller blocks retain KLU.
 `reduceCoupledInductors` defaults to false. Its Schur elimination of small
 mutually coupled inductor groups changes the floating-point solve order; on long
 nonlinear transients such as the 32-bit AQFP KSA the difference can grow past
-1 µA. With `autoCoupledReduction` enabled, runs up to `coupledReductionHorizon`
-(0.75 ns) use the faster path, while longer runs keep the reference path so
-elapsed-time results stay reproducible. `-c`/`--coupled-reduction` forces the
-fast path for any run. `referenceMode` (CLI `-r`/`--reference`) forces the full
-scalar path and disables driven-inductor reduction so results follow stock
-arithmetic. Long runs whose coupled-inductor groups prevent nodal condensation
-take that reference path automatically.
+1 µA. With `autoCoupledReduction` enabled, the faster path is selected
+automatically for all positive stop times because `coupledReductionHorizon`
+defaults to infinity. Set a finite horizon (for example, `0.75e-9`) to keep
+longer runs on the reference path. `-c`/`--coupled-reduction` forces the fast
+path for any run. `referenceMode` (CLI `-r`/`--reference`) forces the full scalar
+path and disables driven-inductor reduction; with the default rounded line
+delays this reference follows stock arithmetic.
 Library worker defaults remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
 respecting Linux CPU affinity. The CLI defaults to **one worker**; `-j N` or
 `--threads N` requests up to N independent-block workers. Worker count never
@@ -139,6 +138,17 @@ exceeds the block count. For the preceding runtime use:
 ```cpp
 SimulationOptions previous{true,true,true,false,1,false,false,false,false};
 ```
+
+### Transmission-line delay accuracy
+
+Transmission-line delays are rounded to the nearest internal timestep by
+default. Set `Input::accurateDelays = true` after parsing and before
+`Matrix::create_matrix` to keep fractional delays: delays of one step or more
+interpolate accepted port history, and sub-step delays use implicit
+current-sample coupling. The equivalent CLI option is `-A`/`--accuracy` (alias
+`--accurate-delays`). The default is false to preserve the existing fast,
+stock-compatible behavior. This choice is baked into the line stamp when the
+matrix is constructed, so changing it afterward does not take effect.
 
 Unsupported device models, stochastic source generators and voltage-mode dynamics retain
 the general implementation. The direct specialization supports ordinary
@@ -198,7 +208,7 @@ clock branches, compact device counts, `directLayout`, `independentBlocks`,
 `nodalFallbacks` and `vectorizedJunctions`. Counts describe the final timestep
 attempt. A fully prescribed block may require no sparse solve at all.
 
-This checkout uses ABI 10. Rebuild C++ consumers against matching headers and
+This checkout uses ABI 11. Rebuild C++ consumers against matching headers and
 libraries. The existing restriction on concurrently running independent public
 `Simulation` objects still applies because random engines are process-global;
 internal deterministic block workers use independent state and no random draws.

@@ -12,6 +12,7 @@
 
 #include <cassert>
 #include <array>
+#include <limits>
 #include <unordered_map>
 #include <suitesparse/klu.h>
 
@@ -48,13 +49,13 @@ struct SimulationOptions {
     size_t minNodalUnknowns = 16;
     // Reduced lines keep their own delay buffers. CLI output can omit unrequested histories.
     bool retainLineHistories = true;
-    // Coupled-inductor Schur reduction can change long nonlinear trajectories.
-    // Short runs opt in automatically up to the horizon; longer runs keep the
-    // reference path so elapsed-time results stay reproducible.
+    // Coupled-inductor Schur reduction enables the fastest path. Automatic
+    // mode uses it for all positive stop times by default; a finite horizon
+    // keeps the stock reference path for longer runs.
     bool reduceCoupledInductors = false;
     bool autoCoupledReduction = true;
-    double coupledReductionHorizon = 0.75e-9;
-    // Use the full scalar reference path (matches stock arithmetic).
+    double coupledReductionHorizon = std::numeric_limits<double>::infinity();
+    // Use the full scalar reference path (no reduced block layout).
     bool referenceMode = false;
 };
 

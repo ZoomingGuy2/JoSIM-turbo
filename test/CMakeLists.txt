@@ -221,6 +221,10 @@ if(BUILD_TESTING)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/regression_cli.py
                    $<TARGET_FILE:josim-cli>)
   set_tests_properties(regression::cli PROPERTIES TIMEOUT 90)
+  add_test(NAME regression::accuracy
+           COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/benchmarks/accuracy/run_accuracy.py
+                   $<TARGET_FILE:josim-cli> --check)
+  set_tests_properties(regression::accuracy PROPERTIES TIMEOUT 45)
   add_executable(josim-junction-regression junction_numerics.cpp)
   target_link_libraries(josim-junction-regression PRIVATE josim)
   josim_instrument_target(josim-junction-regression)

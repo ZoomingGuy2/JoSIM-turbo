@@ -57,6 +57,9 @@ find_package(josim 3.1 CONFIG REQUIRED)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
-This optimized build uses shared-library ABI version 10 (upstream 3.1 uses 4).
-Applications using earlier headers or ABI versions must be rebuilt; the runtime workspaces, waveform cursor, compact device arrays, matrix reduction, block runtime options and nodal solver controls change class layouts. See [Embedding JoSIM](API.md) for
+This optimized build uses shared-library ABI version 11 (upstream 3.1 uses 4).
+Applications using earlier headers or ABI versions must be rebuilt; the runtime
+workspaces, waveform cursor, compact device arrays, matrix reduction, block
+runtime options, transmission-line delay-accuracy state and nodal solver
+controls change class layouts. See [Embedding JoSIM](API.md) for
 error handling, result storage and the restrictions on concurrent runs.
