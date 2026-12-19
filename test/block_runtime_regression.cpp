@@ -122,6 +122,11 @@ int main(int argc,char** argv) {
                 require(actual.stats.workers==workers,"Worker count changed");compare(expected,actual);
                 compare(actual,run(file,{true,true,true,true,workers}));
             }
+            // A finite automatic-reduction horizon must fall back consistently
+            // for coupled inductors once the stop time exceeds that horizon.
+            SimulationOptions longRun{true,true,true,true,1};
+            longRun.coupledReductionHorizon=1.0e-12;
+            std::cerr<<"long-run horizon\n";compare(expected,run(file,longRun));
             std::cerr<<"serial layout\n"; compare(expected,run(file,{true,true,true,false}));
             // Disabling the driven reduction keeps the clock tree in one large
             // block. The detector must preserve those actual dependencies.

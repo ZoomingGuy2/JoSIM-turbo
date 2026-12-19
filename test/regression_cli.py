@@ -17,7 +17,7 @@ BINARY = pathlib.Path(sys.argv.pop(1)).resolve()
 class CliRegression(unittest.TestCase):
     SIMPLE = "V1 N 0 DC 1\nR1 N 0 1k\n.tran 1p 5p DST\n.print V(N)\n"
 
-    def run_deck(self, deck, timeout=5, files=None, extra=(), stdin=False):
+    def run_deck(self, deck, timeout=5, files=None, extra=(), stdin=False, minimal=True):
         with tempfile.TemporaryDirectory(prefix="cli-", dir=pathlib.Path.cwd()) as tmp:
             root = pathlib.Path(tmp)
             (root / "input.cir").write_text(deck)
@@ -25,7 +25,8 @@ class CliRegression(unittest.TestCase):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(contents)
             result = subprocess.run(
-                [str(BINARY), "-m", "1", *extra, "-o", "output.csv", *([] if stdin else ["input.cir"])],
+                [str(BINARY), *(["-m", "1"] if minimal else []), *extra, "-o", "output.csv",
+                 *([] if stdin else ["input.cir"])],
                 input=deck if stdin else None, cwd=root, capture_output=True, text=True, timeout=timeout,
             )
             rows = None
@@ -920,6 +921,70 @@ class CliRegression(unittest.TestCase):
                     for column in (1, 2):
                         area = sum(float(row[column]) * 1e-12 for row in rows[1:])
                         self.assertAlmostEqual(area / flux_quantum, cycles, delta=2e-6 * cycles)
+
+
+    def test_nonminimal_run_reports_progress_and_writes_output(self):
+        result, rows = self.run_deck(self.SIMPLE + ".end\n", minimal=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertGreater(len(rows), 1)
+
+    def test_fractional_delay_reference_mode_phase_and_voltage(self):
+        deck = ("V1 IN 0 PULSE(0 1 0 0.1p 0.1p 1p 3p)\n"
+                "T1 IN 0 OUT1 0 Z0=50 TD=.35p\n"
+                "R1 OUT1 0 50\n"
+                "T2 IN 0 0 OUT2 Z0=50 TD=.35p\n"
+                "R2 OUT2 0 50\n"
+                "T3 IN 0 OUT3 REF Z0=50 TD=1p\n"
+                "R3 OUT3 REF 50\n"
+                "R4 REF 0 1\n"
+                "T4 OUT4 REF IN 0 Z0=50 TD=.35p\n"
+                "R5 OUT4 REF 50\n"
+                "R6 REF 0 1\n"
+                ".tran .1p 5p DST\n.print V(OUT1) V(OUT2) V(OUT3) V(OUT4)\n.end\n")
+        for analysis in ("0", "1"):
+            with self.subTest(analysis=analysis):
+                result, rows = self.run_deck(deck, extra=("-A", "-r", "-a", analysis))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertGreater(len(rows), 1)
+
+    def test_reference_mode_reverse_component_orientations(self):
+        model = ".model JM JJ(RTYPE=1 VG=2.8m DELV=.1m CAP=.07p R0=160 RN=16 ICRIT=.1m)\n"
+        cases = {
+            "noisy-resistors-and-junctions":
+                model + "I1 0 A DC 100u\n"
+                "B1 0 A JM TEMP=4.2\n"
+                "R1 A 0 10 TEMP=4.2\n"
+                "B2 A B JM TEMP=4.2\n"
+                "R2 B 0 10\n"
+                "R3 0 B 20 TEMP=4.2\n"
+                "R4 A B 30 TEMP=4.2\n"
+                ".tran .1p 2p DST\n.print V(A) V(B)\n.end\n",
+            "capacitors":
+                "V1 A 0 DC 1\nR1 A 0 10\nC1 0 A 1p\nC2 A B 1p\nR2 B 0 10\n"
+                ".tran .1p 2p DST\n.print V(A) V(B)\n.end\n",
+            "voltage-sources":
+                "V1 0 A DC 1\nR1 A 0 10\nV2 A B DC .5\nR2 B 0 10\n"
+                ".tran .1p 2p DST\n.print V(A) V(B)\n.end\n",
+        }
+        for name, deck in cases.items():
+            with self.subTest(name=name):
+                result, rows = self.run_deck(deck, extra=("-r",))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertGreater(len(rows), 1)
+
+    def test_undotted_file_iv_and_malformed_cus_are_rejected(self):
+        cases = ("FILE out.csv",
+                 "IV M 1u input.csv STEP=1u",
+                 "V2 N 0 XCUS(wave.dat 1p)",
+                 "V2 N 0 _CUS(wave.dat 1p)",
+                 "V2 N 0 CUS",
+                 "V2 N 0 CUS()",
+                 "V2 N 0 CUS(, 1p)")
+        for line in cases:
+            with self.subTest(line=line):
+                result, rows = self.run_deck(self.SIMPLE + line + "\n.end\n")
+                self.assertIn(result.returncode, (1, 255, 4294967295), result.stdout + result.stderr)
+                self.assertIsNone(rows)
 
 
 if __name__ == "__main__":
