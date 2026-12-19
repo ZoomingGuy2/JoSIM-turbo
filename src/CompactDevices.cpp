@@ -37,7 +37,8 @@ void Simulation::prepare_compact(Matrix& matrix, bool thermal) {
                 return Noise::determine_spectral_amplitude(resistance,*d.temp_);
             };
             const double subgap=amplitude(m.r0());
-            thermalJunctions_.push_back({&*d.thermalNoise,&d.thermalNoise->ampValuesRef()[0],subgap,
+            thermalJunctions_.push_back({&*d.thermalNoise,&d.thermalNoise->ampValuesRef()[0],
+                d.spAmp_ ? &*d.spAmp_ : nullptr, subgap,
                 m.rtype()==1 ? amplitude(d.gLarge_==0 ? INFINITY : 1.0/d.gLarge_) : subgap,
                 amplitude(m.rn())});
             noise=&thermalJunctions_.back();

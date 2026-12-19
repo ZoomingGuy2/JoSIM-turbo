@@ -8,6 +8,7 @@ class Function;
 struct ThermalJunction {
     Function* function;
     double* amplitude;
+    double* publicAmplitude;
     double subgap, transition, normal;
 };
 // Only numeric indices, coefficients and histories used during timestepping.

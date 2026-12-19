@@ -135,7 +135,7 @@ void symmetric() {
     // Long repeated cells exercise the separator-based ordering and symbolic
     // cache with nonuniform values, independent of the original numbering.
     constexpr size_t chainSize=1024;
-    const auto index=[](size_t i) {return (i*17)%chainSize;};
+    const auto index=[&](size_t i) {return (i*17)%chainSize;};
     for(double scale:{1.0,2.0}) {
         std::vector<std::map<size_t,double>> rows(chainSize);
         for(size_t i=0;i<chainSize;++i) {rows[i][i]=0.25;}

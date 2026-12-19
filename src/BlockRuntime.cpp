@@ -500,6 +500,7 @@ struct Block {
             auto& source=*d.thermal;
             *source.amplitude=noiseRegion==0 ? source.subgap :
                 (noiseRegion==1 ? source.transition : source.normal);
+            if (source.publicAmplitude) { *source.publicAmplitude=*source.amplitude; }
             const double noise=source.function->thermal_value(interpolation);
             if (d.positive<originalSize) { rhs[d.positive]-=noise; }
             if (d.negative<originalSize) { rhs[d.negative]+=noise; }
