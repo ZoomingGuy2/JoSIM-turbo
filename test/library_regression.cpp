@@ -402,8 +402,7 @@ void default_phase_history_for_postprocessing() {
     JoSIM::Simulation simulation(run, matrix);
     run.controls = {{"PRINT", "V(N)"}};
     JoSIM::find_relevant_traces(run, matrix);
-    JoSIM::Output output;
-    output.write_output(run, matrix, simulation);
+    JoSIM::Output output(run, matrix, simulation);
     for (double voltage : output.traces.at(1).data_) {
         if (std::abs(voltage - 1.0) > 1e-10) {
             throw std::runtime_error("Default results lost the phase history required for postprocessing");
@@ -500,6 +499,11 @@ void function_deep_copy() {
         if (std::abs(first - second) > 1e-12 * (1 + std::abs(first))) {
             throw std::runtime_error("Function copy does not preserve independent PNOISE state");
         }
+    }
+    JoSIM::Function direct;
+    direct.ampValues({1.0, 2.0});
+    if (direct.ampValues().size() != 2 || direct.ampValues().at(1) != 2.0) {
+        throw std::runtime_error("Function amplitude setter changed semantics");
     }
 }
 
