@@ -20,6 +20,7 @@ from ctest_results import REQUIRED_TESTS, verify_ctest
 from coverage import first_party_files, source_digest, validate_mapping
 from check_coverage import evaluate
 from verify_release import execute, extract_archive, prepare, public_release, verify_checksum, verify_payload
+import verify_release
 
 
 class QualificationRegression(unittest.TestCase):
@@ -42,8 +43,8 @@ class QualificationRegression(unittest.TestCase):
                     stream.addfile(entry, io.BytesIO(data))
             downloads = {archive: buffer.getvalue(), name + ".manifest.json": encoded}
             downloads[archive + ".sha256"] = (hashlib.sha256(downloads[archive]).hexdigest() + "  " + archive + "\n").encode()
-            prefix = "https://github.com/JoeyDelp/JoSIM/releases/download/" + tag + "/"
-            release = {"id": 1, "html_url": "https://github.com/JoeyDelp/JoSIM/releases/tag/" + tag,
+            prefix = verify_release.PUBLIC + "/releases/download/" + tag + "/"
+            release = {"id": 1, "html_url": verify_release.PUBLIC + "/releases/tag/" + tag,
                        "published_at": "fixture time", "assets": [{"name": n, "state": "uploaded",
                        "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
                        "browser_download_url": prefix + n} for n, data in downloads.items()]}
