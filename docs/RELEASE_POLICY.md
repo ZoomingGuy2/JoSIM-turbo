@@ -50,10 +50,12 @@ applications to rebuild and increment the separate shared-library ABI version
 in `CMakeLists.txt`. State this requirement in the release notes and compatibility
 guide. JoSIM 3.1.0 uses shared-library ABI version 4.
 
-A `v<version>` tag must match the version in CMake. GitHub Actions builds and
-tests all targets before publishing their archives. It then downloads the
-published files and runs the CLI, numerical and feature tests on each platform.
-Existing release files are not overwritten on a rerun.
+A `v<version>` tag must match the version in CMake. Pre-release tags append a
+hyphenated suffix to that version, for example `v0.0.1-alpha.1`. GitHub Actions
+builds and tests all targets before publishing their archives; hyphenated tags
+are published as GitHub pre-releases. It then downloads the published files and
+runs the CLI, numerical and feature tests on each platform. Existing release
+files are not overwritten on a rerun.
 
 To repeat the download checks locally, use `python3 -B tools/verify_release.py --help`. Linux can download the files first and execute them separately inside
 the appropriate container.

@@ -5,7 +5,7 @@ if(POLICY CMP0091)
   set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 endif()
 
-project(JoSIM VERSION 3.1.0)
+project(JoSIM VERSION 0.0.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,7 +54,8 @@ include(${PROJECT_SOURCE_DIR}/cmake/make_static_target.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/warnings.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/commit_hash.cmake)
 
-add_definitions(-DVERSION="${CMAKE_PROJECT_VERSION}")
+set(JOSIM_VERSION_LABEL "${CMAKE_PROJECT_VERSION}" CACHE STRING "Displayed release version label")
+add_definitions(-DVERSION="${JOSIM_VERSION_LABEL}")
 if(MSVC)
   add_definitions(-D_CRT_SECURE_NO_WARNINGS)
 endif()

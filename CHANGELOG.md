@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.1-alpha.1
 
 - Added an optimized runtime for eligible phase-mode circuits, including
   driven-inductor and nodal reduction, independent blocks, sparse LDLᵀ sweeps,

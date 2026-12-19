@@ -23,6 +23,9 @@ on:
 permissions:
   contents: read
 
+env:
+  JOSIM_GITHUB_REPOSITORY: ${{ github.repository }}
+
 jobs:
   linux:
     name: Download and execute (${{ matrix.target }})
@@ -64,7 +67,7 @@ jobs:
           docker run --rm --network none --cap-drop ALL \
             --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -e RELEASE_TAG -e RELEASE_REVISION -e RELEASE_TARGET \
+            -e RELEASE_TAG -e RELEASE_REVISION -e RELEASE_TARGET -e JOSIM_GITHUB_REPOSITORY \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             "$BUILD_IMAGE" bash -c '
               set -euo pipefail

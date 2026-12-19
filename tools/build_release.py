@@ -222,6 +222,11 @@ def main():
     target = TARGETS[args.target]
     if platform.system() != target["system"]:
         raise RuntimeError("This target must be built on " + target["system"])
+    release_version = None
+    if args.release_tag:
+        if not args.release_tag.startswith("v") or len(args.release_tag) < 2:
+            raise RuntimeError("Release tags must start with 'v' and include a version")
+        release_version = args.release_tag[1:]
     source = pathlib.Path(__file__).resolve().parents[1]
     build = args.build_dir.resolve()
     deps = args.dependencies.resolve()
@@ -237,6 +242,8 @@ def main():
                  "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", "-DUSING_OPENMP=OFF", "-DBUILD_TESTING=ON",
                  "-DMAKING_STATIC_BUILD=" + ("OFF" if target["system"] == "Darwin" else "ON"),
                  "-DJOSIM_SOURCE_REVISION=" + identity["revision"]]
+    if release_version is not None:
+        configure += ["-DJOSIM_VERSION_LABEL=" + release_version]
     if args.generator:
         configure += ["-G", args.generator]
     if target["system"] == "Windows":
@@ -266,7 +273,9 @@ def main():
     abi = inspect_binary(binary, target, cache)
     declared_version = cache["CMAKE_PROJECT_VERSION"]
     if args.release_tag:
-        if args.release_tag != "v" + declared_version or identity.get("dirty"):
+        if (identity.get("dirty")
+                or not (release_version == declared_version
+                        or release_version.startswith(declared_version + "-"))):
             raise RuntimeError("Release tag must match the declared version and a clean source tree")
         label = args.release_tag
     else:
@@ -280,7 +289,8 @@ def main():
         if not checksum:
             raise RuntimeError("Missing dependency checksum: " + name)
         dependencies[name] = {"url": url, "sha256": checksum.group(1)}
-    manifest = {"project": "JoSIM", "version": declared_version, "target": args.target, "source": identity,
+    manifest = {"project": "JoSIM", "version": release_version or declared_version,
+                "target": args.target, "source": identity,
                 "built_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "host": {"system": platform.system(), "machine": platform.machine(), "release": platform.release(), "libc": platform.libc_ver()},
                 "toolchain": {"cmake": command([cmake, "--version"]).splitlines()[0],

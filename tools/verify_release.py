@@ -19,8 +19,9 @@ import zipfile
 from build_release import TARGETS, sha256, source_identity
 
 
-API = "https://api.github.com/repos/JoeyDelp/JoSIM"
-PUBLIC = "https://github.com/JoeyDelp/JoSIM"
+REPOSITORY = os.environ.get("JOSIM_GITHUB_REPOSITORY", "JoeyDelp/JoSIM")
+API = "https://api.github.com/repos/" + REPOSITORY
+PUBLIC = "https://github.com/" + REPOSITORY
 
 
 def api(path):
@@ -36,8 +37,10 @@ def api(path):
 
 def public_release(tag, revision):
     release = api("/releases/tags/" + urllib.parse.quote(tag, safe=""))
+    expected_prerelease = "-" in tag
     if (release.get("tag_name") != tag or release.get("draft") is not False
-            or release.get("prerelease") is not False or not release.get("published_at")):
+            or release.get("prerelease") is not expected_prerelease
+            or not release.get("published_at")):
         raise RuntimeError("Expected a published release for the requested tag")
     obj = api("/git/ref/tags/" + urllib.parse.quote(tag, safe=""))["object"]
     for _ in range(8):
