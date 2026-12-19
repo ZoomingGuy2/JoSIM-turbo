@@ -10,19 +10,20 @@ and retains the upstream history and [MIT license](LICENSE).
 ## Install
 
 Download the archive for your platform from the
-[v0.0.2 release](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.2).
-There is no installer to run. The command-line simulator is a single
-self-contained executable: `bin/josim-cli.exe` on Windows and `bin/josim-cli`
-on macOS and Linux. The archives also include documentation, development
-headers/libraries, and the optional `josim-worker` helper. Every archive has a
-matching `.sha256` file and a `MANIFEST.json`. The v0.0.2 release archives were
-built with the system allocator; the current source tree defaults to jemalloc
-(see [Building and current changes](#building-and-current-changes)).
+[v0.0.3 release](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.3).
+There is no installer to run. Each archive contains `bin/josim-cli`, the optional
+`josim-worker` helper, documentation, development headers/libraries, and a
+`MANIFEST.json`. Every archive also has a matching `.sha256` file.
+
+The Windows and macOS builders statically link jemalloc, so their CLI remains a
+single self-contained executable. The Linux packages bundle jemalloc as
+`lib/libjemalloc.so.2` and use an executable-relative library path; keep `bin/`
+and `lib/` together, or install both files as shown below.
 
 ### Windows (x64)
 
 1. Download
-   [JoSIM-v0.0.2-windows-x64.zip](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.2/JoSIM-v0.0.2-windows-x64.zip).
+   [JoSIM-v0.0.3-windows-x64.zip](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.3/JoSIM-v0.0.3-windows-x64.zip).
 2. Extract the ZIP.
 3. In PowerShell, from the extracted directory, run:
 
@@ -43,13 +44,13 @@ executable, choose **More info → Run anyway**.
 
 Choose the archive for your Mac:
 
-- **Apple Silicon:** [JoSIM-v0.0.2-macos-arm64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.2/JoSIM-v0.0.2-macos-arm64.tar.gz)
-- **Intel:** [JoSIM-v0.0.2-macos-x86_64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.2/JoSIM-v0.0.2-macos-x86_64.tar.gz)
+- **Apple Silicon:** [JoSIM-v0.0.3-macos-arm64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.3/JoSIM-v0.0.3-macos-arm64.tar.gz)
+- **Intel:** [JoSIM-v0.0.3-macos-x86_64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.3/JoSIM-v0.0.3-macos-x86_64.tar.gz)
 
 Extract it and try the binary:
 
 ```sh
-tar -xzf JoSIM-v0.0.2-macos-arm64.tar.gz   # or the x86_64 archive
+tar -xzf JoSIM-v0.0.3-macos-arm64.tar.gz   # or the x86_64 archive
 ./bin/josim-cli --version
 ```
 
@@ -69,15 +70,21 @@ xattr -dr com.apple.quarantine bin/josim-cli
 
 ### Linux
 
-Choose `JoSIM-v0.0.2-linux-x64-rhel6.tar.gz` for x86_64 or
-`JoSIM-v0.0.2-linux-arm64-rhel7.tar.gz` for AArch64 from the
-[release page](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.2),
-then extract and install:
+Choose `JoSIM-v0.0.3-linux-x64-rhel6.tar.gz` for x86_64 or
+`JoSIM-v0.0.3-linux-arm64-rhel7.tar.gz` for AArch64 from the
+[release page](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.3),
+then extract and run from the archive, or install both CLI and allocator:
 
 ```sh
-tar -xzf JoSIM-v0.0.2-linux-x64-rhel6.tar.gz
+tar -xzf JoSIM-v0.0.3-linux-x64-rhel6.tar.gz
+./bin/josim-cli --version
 sudo install -m 0755 bin/josim-cli /usr/local/bin/josim-cli
+sudo install -m 0644 lib/libjemalloc.so.2 /usr/local/lib/libjemalloc.so.2
 ```
+
+The Linux archive's RPATH resolves `libjemalloc.so.2` from `../lib` relative to
+`bin/josim-cli`, so installing both files into `/usr/local/bin` and
+`/usr/local/lib` preserves the layout.
 
 ## Features
 

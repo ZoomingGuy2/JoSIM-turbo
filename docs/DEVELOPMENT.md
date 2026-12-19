@@ -22,6 +22,11 @@ muzzy decay so freed pages are returned promptly. Configure with
 `-DJOSIM_USE_JEMALLOC=OFF` to use the system allocator; numerical results are
 unchanged.
 
+Release builds use the pinned jemalloc 5.4.0 source in
+`cmake/dependency_sources.cmake`. Linux packages bundle
+`lib/libjemalloc.so.2` and resolve it relative to the executable; macOS and
+Windows packages link jemalloc statically.
+
 ### Profile-guided build
 
 For a speed-first build, GCC's native tuning and profile-guided optimization

@@ -1,12 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.0.3
 
 - Restored jemalloc as the default allocator for maximum speed. The CLI and
   worker use a 50 ms dirty-page decay and zero muzzy decay so freed pages are
   returned promptly instead of inflating peak RSS. Configure with
   `-DJOSIM_USE_JEMALLOC=OFF` to use the system allocator; arithmetic and output
   values are unchanged.
+- Release packages now ship jemalloc themselves: Linux bundles
+  `lib/libjemalloc.so.2` beside the executable, while the macOS and Windows
+  packages link jemalloc statically.
 - Refreshed the runtime and memory benchmarks with the default jemalloc build.
   Peak RSS is 34.6% lower on the MUX, 26.4% lower on the 8-bit KSA, 53.9% lower
   on the 4-bit KSA, 35.5% lower on the JTL string, 46.0% lower on gen_pp_ipht,

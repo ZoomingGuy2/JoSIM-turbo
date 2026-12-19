@@ -15,12 +15,16 @@
 #include "JoSIM/Simulation.hpp"
 #include "JoSIM/Transient.hpp"
 #include "JoSIM/Verbose.hpp"
+#include "JemallocConf.hpp"
 
 #include <iostream>
 
 using namespace JoSIM;
 
 int main(int argc, const char** argv) {
+#if defined(JOSIM_HAS_JEMALLOC)
+    tune_jemalloc_for_peak_rss();
+#endif
     try {
         // Before anything. Display versioning info.
         CliOptions::version_info();

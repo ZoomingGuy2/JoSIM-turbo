@@ -5,7 +5,7 @@ if(POLICY CMP0091)
   set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 endif()
 
-project(JoSIM VERSION 0.0.2)
+project(JoSIM VERSION 0.0.3)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -208,6 +208,9 @@ josim_instrument_target(josim-cli)
 # so freed pages are returned promptly instead of inflating peak RSS. Set OFF
 # to use the system allocator.
 option(JOSIM_USE_JEMALLOC "Link jemalloc when available" ON)
+# Release packaging sets this for the Linux shared-library bundle. The CLI and
+# worker then resolve libjemalloc.so.2 from ../lib relative to their executable.
+option(JOSIM_BUNDLE_JEMALLOC "Resolve bundled jemalloc from ../lib" OFF)
 if(JOSIM_USE_JEMALLOC)
   find_library(JEMALLOC_LIBRARY NAMES jemalloc)
   if(JEMALLOC_LIBRARY)
@@ -217,6 +220,10 @@ if(JOSIM_USE_JEMALLOC)
     target_compile_definitions(josim-worker PRIVATE JOSIM_HAS_JEMALLOC=1)
     target_sources(josim-cli PRIVATE src/JemallocConf.cpp)
     target_sources(josim-worker PRIVATE src/JemallocConf.cpp)
+    if(JOSIM_BUNDLE_JEMALLOC AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      set_target_properties(josim-cli PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+      set_target_properties(josim-worker PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+    endif()
   else()
     message(WARNING "JOSIM_USE_JEMALLOC is ON but libjemalloc was not found; using the system allocator")
   endif()

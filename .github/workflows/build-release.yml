@@ -113,6 +113,22 @@ jobs:
         with:
           path: build/dependencies/archives
           key: ${{ runner.os }}-sources-${{ hashFiles('cmake/dependency_sources.cmake') }}
+      - name: Install static jemalloc for Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vcpkg = Join-Path $env:VCPKG_INSTALLATION_ROOT 'vcpkg.exe'
+          if (!(Test-Path $vcpkg)) { throw "vcpkg not found at $vcpkg" }
+          & $vcpkg install jemalloc:x64-windows-static --triplet x64-windows-static
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $lib = Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed\x64-windows-static\lib\jemalloc.lib'
+          if (!(Test-Path $lib)) {
+            $found = Get-ChildItem (Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed') -Recurse -Filter jemalloc.lib -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $lib = $found.FullName }
+          }
+          if (!(Test-Path $lib)) { throw "jemalloc.lib was not installed under $env:VCPKG_INSTALLATION_ROOT" }
+          "JOSIM_JEMALLOC_LIBRARY=$lib" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Build and test Windows package
         if: runner.os == 'Windows'
         shell: pwsh

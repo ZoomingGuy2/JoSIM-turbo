@@ -29,6 +29,8 @@ TARGETS = {
     "macos-x86_64": {"system": "Darwin", "arch": "x86_64", "minimum": "10.15"},
 }
 
+JEMALLOC_VERSION = "5.4.0"
+
 
 def sha256(path):
     digest = hashlib.sha256()
@@ -38,15 +40,15 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def command(args, log=None, cwd=None):
+def command(args, log=None, cwd=None, env=None):
     args = [str(arg) for arg in args]
     if log:
         with log.open("w", encoding="utf-8") as stream:
-            result = subprocess.run(args, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT)
+            result = subprocess.run(args, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT)
         if result.returncode:
             raise RuntimeError("Command failed: {}\n{}".format(args, log.read_text(errors="replace")[-10000:]))
         return ""
-    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError("Command failed: {}\n{}{}".format(args, result.stdout, result.stderr))
     return result.stdout
@@ -148,6 +150,62 @@ def source_identity(source, revision):
             "dirty": metadata.get("source_dirty", True)}
 
 
+def jemalloc_source(source, dependencies):
+    registry = (source / "cmake/dependency_sources.cmake").read_text()
+    checksum = re.search(r'set\(JOSIM_JEMALLOC_SHA256 "([0-9a-f]{64})"\)', registry)
+    if not checksum:
+        raise RuntimeError("Missing jemalloc source checksum")
+    path = dependencies / ("JEMALLOC-" + checksum.group(1))
+    if not (path / "configure").is_file():
+        raise RuntimeError("Prepared jemalloc source is missing: " + str(path))
+    return path
+
+
+def build_jemalloc(source, dependencies, build, target, parallel):
+    """Build a self-contained jemalloc and return (link_library, runtime_library, linkage)."""
+    if target["system"] == "Windows":
+        supplied = os.environ.get("JOSIM_JEMALLOC_LIBRARY")
+        if not supplied:
+            raise RuntimeError("Windows release builds require JOSIM_JEMALLOC_LIBRARY")
+        library = pathlib.Path(supplied).resolve()
+        if not library.is_file():
+            raise RuntimeError("JEMALLOC_LIBRARY does not exist: " + str(library))
+        return library, None, "static"
+
+    src = jemalloc_source(source, dependencies)
+    build_root = build / "jemalloc"
+    if build_root.exists():
+        shutil.rmtree(build_root)
+    build_root.mkdir(parents=True)
+    environment = os.environ.copy()
+    if target["system"] == "Linux":
+        options = ["--enable-shared", "--disable-static", "--disable-cxx"]
+        environment["CFLAGS"] = "-O2 -fPIC"
+        runtime = build_root / "lib" / "libjemalloc.so.2"
+        library = build_root / "lib" / "libjemalloc.so"
+        linkage = "shared-bundled"
+    else:
+        architecture = target["arch"]
+        minimum = target["minimum"]
+        options = ["--disable-shared", "--enable-static", "--disable-cxx"]
+        environment["CFLAGS"] = "-O2 -fPIC -arch {} -mmacosx-version-min={}".format(architecture, minimum)
+        environment["LDFLAGS"] = "-arch {} -mmacosx-version-min={}".format(architecture, minimum)
+        environment["MACOSX_DEPLOYMENT_TARGET"] = minimum
+        runtime = None
+        library = build_root / "lib" / "libjemalloc.a"
+        linkage = "static"
+
+    command([src / "configure", "--prefix=" + str(build_root / "prefix"), *options],
+            cwd=build_root, env=environment, log=build / "jemalloc-configure.log")
+    command(["make", "-j", str(parallel)], cwd=build_root, env=environment,
+            log=build / "jemalloc-build.log")
+    if not library.is_file():
+        raise RuntimeError("jemalloc build did not produce " + str(library))
+    if runtime is not None and not runtime.is_file():
+        raise RuntimeError("jemalloc shared build did not produce " + str(runtime))
+    return library, runtime, linkage
+
+
 def package(stage, artifact_dir, build, name, manifest):
     manifest["files"] = [{"path": str(path.relative_to(stage)).replace(os.sep, "/"),
                           "size": path.stat().st_size, "sha256": sha256(path)}
@@ -238,10 +296,15 @@ def main():
         raise RuntimeError("CMake is required")
     command([cmake, "-DJOSIM_DEPENDENCY_DIR=" + str(deps), "-P", source / "cmake/prepare_dependencies.cmake"],
             log=build / "dependencies.log")
+    jemalloc_library, jemalloc_runtime, jemalloc_linkage = build_jemalloc(
+        source, deps, build, target, args.parallel)
     configure = [cmake, "-S", source, "-B", build, "-C", deps / "sources.cmake",
                  "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", "-DUSING_OPENMP=OFF", "-DBUILD_TESTING=ON",
                  "-DMAKING_STATIC_BUILD=" + ("OFF" if target["system"] == "Darwin" else "ON"),
-                 "-DJOSIM_SOURCE_REVISION=" + identity["revision"]]
+                 "-DJOSIM_SOURCE_REVISION=" + identity["revision"],
+                 "-DJOSIM_USE_JEMALLOC=ON", "-DJEMALLOC_LIBRARY=" + str(jemalloc_library)]
+    if jemalloc_runtime is not None:
+        configure += ["-DJOSIM_BUNDLE_JEMALLOC=ON"]
     if release_version is not None:
         configure += ["-DJOSIM_VERSION_LABEL=" + release_version]
     if args.generator:
@@ -264,6 +327,10 @@ def main():
     if stage.exists():
         shutil.rmtree(stage)
     command([cmake, "--install", build, "--config", "Release", "--prefix", stage], log=build / "install.log")
+    if jemalloc_runtime is not None:
+        bundled_lib = stage / "lib" / jemalloc_runtime.name
+        bundled_lib.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(jemalloc_runtime, bundled_lib)
     cache = {}
     for line in (build / "CMakeCache.txt").read_text().splitlines():
         match = re.fullmatch(r"([^/#:=][^:=]*):[^=]*=(.*)", line)
@@ -271,6 +338,15 @@ def main():
             cache[match.group(1)] = match.group(2)
     binary = stage / "bin" / ("josim-cli.exe" if os.name == "nt" else "josim-cli")
     abi = inspect_binary(binary, target, cache)
+    if jemalloc_runtime is not None and target["system"] == "Linux":
+        bundled_name = jemalloc_runtime.name
+        if bundled_name not in abi.get("dynamic_libraries", []):
+            raise RuntimeError("Linux artifact does not reference bundled " + bundled_name)
+        inspect_binary(stage / "lib" / bundled_name, target, cache)
+        abi["bundled_dynamic_libraries"] = [bundled_name]
+    if target["system"] == "Windows" and any(
+            "jemalloc" in name.lower() for name in abi.get("dynamic_libraries", [])):
+        raise RuntimeError("Windows jemalloc must be statically linked into the CLI")
     declared_version = cache["CMAKE_PROJECT_VERSION"]
     if args.release_tag:
         if (identity.get("dirty")
@@ -296,6 +372,8 @@ def main():
                 "toolchain": {"cmake": command([cmake, "--version"]).splitlines()[0],
                               "compilers": compiler_metadata(build)},
                 "dependencies": dependencies,
+                "allocator": {"name": "jemalloc", "version": JEMALLOC_VERSION,
+                              "linkage": jemalloc_linkage},
                 "configuration": {key: cache.get(key) for key in ["CMAKE_GENERATOR", "CMAKE_BUILD_TYPE", "BUILD_SHARED_LIBS", "MAKING_STATIC_BUILD", "USING_OPENMP", "CMAKE_OSX_ARCHITECTURES", "CMAKE_OSX_DEPLOYMENT_TARGET"]},
                 "tests": tests, "abi": abi}
     output = package(stage, artifacts, build, "JoSIM-" + label + "-" + args.target, manifest)

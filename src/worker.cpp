@@ -9,6 +9,7 @@
 #include "JoSIM/Simulation.hpp"
 #include "JoSIM/SymbolicCache.hpp"
 #include "JoSIM/Transient.hpp"
+#include "JemallocConf.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -212,6 +213,9 @@ void run() {
 }
 
 int main() {
+#if defined(JOSIM_HAS_JEMALLOC)
+    tune_jemalloc_for_peak_rss();
+#endif
 #ifdef _WIN32
     // The protocol uses raw bytes, including newline and EOF values in payloads.
     if (_setmode(_fileno(stdin), _O_BINARY) == -1 ||
