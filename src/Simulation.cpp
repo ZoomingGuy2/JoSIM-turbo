@@ -89,7 +89,7 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
         // This path owns a reduced layout and an independent solver per block.
         // Unsupported models retain the general simulation path below.
         if (run_blocks(mObj)) {
-            sync_compact(mObj);
+            if (!options_.releaseComponentsAfterPrepare || !mObj.components.devices.empty()) { sync_compact(mObj); }
             if (!needsTR_) { break; }
             reduce_step(iObj, mObj);
             continue;
@@ -214,7 +214,8 @@ void Simulation::setup(Input& iObj, Matrix& mObj) {
         results.xVector.resize(mObj.branchIndex);
         for (const auto& i : mObj.relevantIndices) { results.xVector.at(i).emplace(); }
     } else {
-        results.xVector.resize(mObj.branchIndex, std::vector<double>(0));
+        results.xVector.resize(mObj.branchIndex);
+        for (auto& history : results.xVector) { history.emplace(); }
     }
     retainedIndices_.clear();
     for (size_t index = 0; index < results.xVector.size(); ++index) {
@@ -306,6 +307,7 @@ void Simulation::trans_sim(Matrix& mObj) {
 }
 
 void Simulation::reduce_step(Input& iObj, Matrix& mObj) {
+    if (options_.reloadRetryData) { options_.reloadRetryData(iObj); }
     iObj.transSim.tstep(iObj.transSim.tstep() / 2);
     Rng::rewind();
     bool tempMinOut = iObj.argMin;

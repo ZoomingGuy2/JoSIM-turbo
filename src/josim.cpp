@@ -56,6 +56,22 @@ int main(int argc, const char** argv) {
         runtime.retainLineHistories=false;
         runtime.reduceCoupledInductors=cli_options.coupledReduction;
         runtime.referenceMode=cli_options.reference;
+        runtime.releaseComponentsAfterPrepare=true;
+        if (cli_options.cir_file_name) {
+            // The expanded netlist is the largest retry-only structure. The CLI
+            // drops it during the transient and reparses the original input if
+            // a timestep retry actually needs it again.
+            runtime.reloadRetryData = [&cli_options](Input& input) {
+                Input reloaded(cli_options);
+                reloaded.argMin = true;
+                reloaded.parse_input(cli_options.cir_file_name);
+                reloaded.netlist.expand_maindesign(reloaded.parameters);
+                input.netlist.expNetlist = std::move(reloaded.netlist.expNetlist);
+                input.netlist.models_new = std::move(reloaded.netlist.models_new);
+                input.netlist.nodeAliases = std::move(reloaded.netlist.nodeAliases);
+            };
+            iObj.netlist.release_retry_data();
+        }
         Simulation sObj(iObj, mObj, runtime);
         if (iObj.argVerb) {
             const auto& stats = sObj.statistics();

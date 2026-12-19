@@ -1025,14 +1025,20 @@ bool Simulation::run_blocks(Matrix& matrix) {
     const bool thermal=std::any_of(compactJunctions_.begin(),compactJunctions_.end(),
         [](const auto& d){return d.thermal!=nullptr;}) ||
         std::any_of(compactResistors_.begin(),compactResistors_.end(),[](const auto& d){return d.thermal!=nullptr;});
+    bool keepComponents = true;
     const auto& rp = driven_.active() ? driven_.rp : matrix.rp;
     const auto& ci = driven_.active() ? driven_.ci : matrix.ci;
     const auto& nz = driven_.active() ? driven_.nz : matrix.nz;
     const size_t n = rp.size()-1;
-    std::vector<int64_t> retained;
-    if (driven_.active()) { retained = driven_.retained(); }
+    if (matrix.branchIndex > std::numeric_limits<int32_t>::max()
+        || n > static_cast<size_t>(std::numeric_limits<int32_t>::max())) { return false; }
+    std::vector<int32_t> retained;
+    if (driven_.active()) {
+        const auto activeRetained = driven_.retained();
+        retained.assign(activeRetained.begin(), activeRetained.end());
+    }
     else { retained.resize(n); std::iota(retained.begin(), retained.end(), 0); }
-    std::vector<int64_t> reduced(matrix.branchIndex+1, -1);
+    std::vector<int32_t> reduced(matrix.branchIndex+1, -1);
     for (size_t k=0; k<n; ++k) { reduced[retained[k]] = k; }
     // Requested eliminated potentials/currents need original-row reconstruction.
     // Retain the general implementation for those requests, including the
@@ -1040,7 +1046,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
     for (auto k : retainedIndices_) { if (reduced[k] < 0) { return false; } }
     for (const auto& history : results.phaseBefore) { if (reduced[history.first] < 0) { return false; } }
 
-    std::vector<size_t> parent(n), group(n), local(n);
+    std::vector<int32_t> parent(n), group(n), local(n);
     std::iota(parent.begin(), parent.end(), 0);
     const auto find = [&](size_t node) {
         while (parent[node] != node) { parent[node] = parent[parent[node]]; node = parent[node]; }
@@ -1085,13 +1091,95 @@ bool Simulation::run_blocks(Matrix& matrix) {
         },variant);
         if (!supported) { return false; }
     }
+    // All post-prepare fallback checks are complete for the non-thermal,
+    // non-long-run path. Trace selection owns node names/traces from here on,
+    // so the full node map and connectivity map are no longer needed.
+    if (options_.releaseComponentsAfterPrepare && !thermal && !longRunReference_
+        && !matrix.relevantTraces.empty()) {
+        matrix.lm.clear();
+        matrix.nc.clear();
+        matrix.nm.clear();
+    }
+    // Copy the small device-level setup data before the cold generic device
+    // vector can be released. Block construction below only needs these
+    // compact records, the compact junction/resistor arrays, and the matrix
+    // graph.
+    std::vector<std::pair<size_t, int64_t>> inductorSetup;
+    inductorSetup.reserve(c.inductorIndices.size());
+    for (auto k : c.inductorIndices) {
+        const auto current = *std::get<Inductor>(c.devices[k]).indexInfo.currentIndex_;
+        inductorSetup.emplace_back(static_cast<size_t>(k), current);
+    }
+    std::vector<CapacitorState> capacitorSetup;
+    capacitorSetup.reserve(c.capacitorIndices.size());
+    for (auto k : c.capacitorIndices) {
+        const auto& d = std::get<Capacitor>(c.devices[k]);
+        capacitorSetup.push_back({static_cast<size_t>(k),
+            static_cast<size_t>(d.indexInfo.posIndex_.value_or(matrix.branchIndex)),
+            static_cast<size_t>(d.indexInfo.negIndex_.value_or(matrix.branchIndex)),
+            static_cast<size_t>(*d.indexInfo.currentIndex_),
+            d.pn1_, d.pn2_, d.pn3_, d.pn4_, d.pn5_, d.pn6_, d.pn7_});
+    }
+    std::vector<Voltage> voltageSetup;
+    voltageSetup.reserve(c.vsIndices.size());
+    for (auto k : c.vsIndices) {
+        const auto& d = std::get<VoltageSource>(c.devices[k]);
+        voltageSetup.push_back({static_cast<size_t>(k),
+            static_cast<size_t>(d.indexInfo.posIndex_.value_or(matrix.branchIndex)),
+            static_cast<size_t>(d.indexInfo.negIndex_.value_or(matrix.branchIndex)),
+            static_cast<size_t>(*d.indexInfo.currentIndex_),
+            static_cast<size_t>(d.sourceIndex_),
+            d.pn1_, d.pn2_, d.pn3_, d.pn4_, 0.0});
+    }
+    std::vector<Phase> phaseSetup;
+    phaseSetup.reserve(c.psIndices.size());
+    for (auto k : c.psIndices) {
+        const auto& d = std::get<PhaseSource>(c.devices[k]);
+        phaseSetup.push_back({static_cast<size_t>(k),
+            static_cast<size_t>(*d.indexInfo.currentIndex_),
+            static_cast<size_t>(d.sourceIndex_), d.pn1_, d.pn2_});
+    }
+    struct SourceSetup { int64_t positive, negative; size_t source; };
+    std::vector<SourceSetup> sourceSetup;
+    sourceSetup.reserve(c.currentsources.size());
+    for (const auto& source : c.currentsources) {
+        sourceSetup.push_back({source.indexInfo.posIndex_.value_or(-1),
+            source.indexInfo.negIndex_.value_or(-1), static_cast<size_t>(source.sourceIndex_)});
+    }
+    const bool canReleaseComponents = options_.releaseComponentsAfterPrepare && !thermal
+        && !longRunReference_ && c.txIndices.empty();
+    if (canReleaseComponents) {
+        matrix.components = Components{};
+        keepComponents = false;
+    }
     std::vector<Block> blocks;
-    std::vector<int64_t> rootBlock(n, -1);
+    std::vector<int32_t> rootBlock(n, -1);
+    size_t blockCount = 0;
     for (size_t k=0; k<n; ++k) {
         const auto root=find(k);
-        if (rootBlock[root] < 0) { rootBlock[root]=blocks.size(); blocks.emplace_back(); }
+        if (rootBlock[root] < 0) { rootBlock[root]=static_cast<int32_t>(blockCount++); }
+    }
+    blocks.resize(blockCount);
+    if (blockCount == 1) {
+        auto& block = blocks.front();
+        block.original.reserve(n);
+        block.kinds.reserve(n);
+        block.rp.reserve(n + 1);
+        block.nz.reserve(static_cast<size_t>(rp.back()));
+        block.ci.reserve(static_cast<size_t>(rp.back()));
+        block.junctions.reserve(compactJunctions_.size());
+        block.resistors.reserve(compactResistors_.size());
+        block.capacitors.reserve(capacitorSetup.size());
+        block.voltages.reserve(voltageSetup.size());
+        block.phases.reserve(phaseSetup.size());
+        block.injections.reserve(sourceSetup.size() * 2);
+        block.captures.reserve(retainedIndices_.size());
+        block.before.reserve(results.phaseBefore.size());
+    }
+    for (size_t k=0; k<n; ++k) {
+        const auto root=find(k);
         group[k]=rootBlock[root]; auto& block=blocks[group[k]];
-        local[k]=block.original.size(); block.original.push_back(retained[k]);block.kinds.push_back(0);
+        local[k]=static_cast<int32_t>(block.original.size()); block.original.push_back(retained[k]);block.kinds.push_back(0);
     }
     // Compile every original index into its worker-local coordinate once.
     // The process-global Gaussian stream must retain the ordinary per-step
@@ -1123,25 +1211,25 @@ bool Simulation::run_blocks(Matrix& matrix) {
         blocks[owner].junctions.push_back({k,coefficient,d});
         blocks[owner].kinds[d.current]=2;blocks[owner].kinds[d.variable]=3;
     }
+    if (!keepComponents) { std::vector<CompactJunction>().swap(compactJunctions_); }
     for (size_t k=0; k<compactResistors_.size(); ++k) {
         auto d=compactResistors_[k]; const auto owner=group[reduced[d.current]];
         d.positive=index(d.positive,owner); d.negative=index(d.negative,owner); d.current=index(d.current,owner);
         blocks[owner].resistors.push_back({k,d});blocks[owner].kinds[d.current]=1;
     }
-    for(auto k:c.inductorIndices) {
-        const auto current=*std::get<Inductor>(c.devices[k]).indexInfo.currentIndex_;
+    if (!keepComponents) { std::vector<CompactResistor>().swap(compactResistors_); }
+    for(const auto& [k,current] : inductorSetup) {
+        (void)k;
         if(reduced[current]>=0) { blocks[group[reduced[current]]].kinds[local[reduced[current]]]=4; }
     }
-    for(auto k:c.capacitorIndices) {
-        const auto& d=std::get<Capacitor>(c.devices[k]);
-        const auto current=*d.indexInfo.currentIndex_;
-        const auto owner=group[reduced[current]];
-        auto& block=blocks[owner];
-        block.capacitors.push_back({static_cast<size_t>(k),
-            index(d.indexInfo.posIndex_.value_or(matrix.branchIndex),owner),
-            index(d.indexInfo.negIndex_.value_or(matrix.branchIndex),owner),index(current,owner),
-            d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.pn5_,d.pn6_,d.pn7_});
-        block.kinds[index(current,owner)]=6;
+    for (auto d : capacitorSetup) {
+        const auto owner = group[reduced[d.current]];
+        d.positive = index(d.positive, owner);
+        d.negative = index(d.negative, owner);
+        d.current = index(d.current, owner);
+        auto& block = blocks[owner];
+        block.capacitors.push_back(d);
+        block.kinds[d.current] = 6;
     }
     for (auto k : c.txIndices) {
         const auto& d = std::get<TransmissionLine>(c.devices[k]);
@@ -1160,47 +1248,43 @@ bool Simulation::run_blocks(Matrix& matrix) {
         block.kinds[first.row] = 7;
         block.kinds[second.row] = 7;
     }
-    for (auto k : c.vsIndices) {
-        const auto& d=std::get<VoltageSource>(c.devices[k]); const auto current=*d.indexInfo.currentIndex_;
-        const auto owner=group[reduced[current]];
-        blocks[owner].kinds[index(current,owner)]=5;
-        blocks[owner].voltages.push_back({static_cast<size_t>(k),
-            index(d.indexInfo.posIndex_.value_or(matrix.branchIndex),owner),
-            index(d.indexInfo.negIndex_.value_or(matrix.branchIndex),owner),index(current,owner),
-            static_cast<size_t>(d.sourceIndex_),d.pn1_,d.pn2_,d.pn3_,d.pn4_,0.0});
+    for (auto d : voltageSetup) {
+        const auto owner = group[reduced[d.current]];
+        d.positive = index(d.positive, owner);
+        d.negative = index(d.negative, owner);
+        d.current = index(d.current, owner);
+        blocks[owner].kinds[d.current] = 5;
+        blocks[owner].voltages.push_back(d);
     }
-    for (auto k : c.psIndices) {
-        const auto& d=std::get<PhaseSource>(c.devices[k]); const auto current=*d.indexInfo.currentIndex_;
-        const auto owner=group[reduced[current]];
-        blocks[owner].kinds[index(current,owner)]=5;
-        blocks[owner].phases.push_back({static_cast<size_t>(k),index(current,owner),
-                                      static_cast<size_t>(d.sourceIndex_),d.pn1_,d.pn2_});
+    for (auto d : phaseSetup) {
+        const auto owner = group[reduced[d.current]];
+        d.current = index(d.current, owner);
+        blocks[owner].kinds[d.current] = 5;
+        blocks[owner].phases.push_back(d);
     }
     // Compile the linear current-source projection at setup, instead of walking
     // the eliminated trees and gathering/scattering all unknowns every step.
     const auto addInjection=[&](size_t row,size_t source,double coefficient) {
-        blocks[group[row]].injections.push_back({local[row],source,coefficient});
+        blocks[group[row]].injections.push_back({static_cast<size_t>(local[row]),source,coefficient});
     };
     if (driven_.active()) {
         std::vector<double> unit(matrix.branchIndex+1), known(matrix.branchIndex+1);
-        for (const auto& source:c.currentsources) {
+        for (const auto& source:sourceSetup) {
             std::fill(unit.begin(),unit.end(),0.0);
-            if (source.indexInfo.posIndex_) { unit[*source.indexInfo.posIndex_] -= 1.0; }
-            if (source.indexInfo.negIndex_) { unit[*source.indexInfo.negIndex_] += 1.0; }
+            if (source.positive >= 0) { unit[source.positive] -= 1.0; }
+            if (source.negative >= 0) { unit[source.negative] += 1.0; }
             driven_.project(unit,known);
             for (size_t row=0;row<n;++row) {
-                if (driven_.rhs[row]!=0.0) { addInjection(row,source.sourceIndex_,driven_.rhs[row]); }
+                if (driven_.rhs[row]!=0.0) { addInjection(row,source.source,driven_.rhs[row]); }
             }
         }
     } else {
         // A current source touches only its two terminals when no driven
         // branch is eliminated. Avoid scanning the whole matrix per source.
-        for (const auto& source:c.currentsources) {
-            const auto& positive=source.indexInfo.posIndex_;
-            const auto& negative=source.indexInfo.negIndex_;
-            if (positive==negative) { continue; }
-            if (positive) { addInjection(reduced[*positive],source.sourceIndex_,-1.0); }
-            if (negative) { addInjection(reduced[*negative],source.sourceIndex_,1.0); }
+        for (const auto& source:sourceSetup) {
+            if (source.positive == source.negative) { continue; }
+            if (source.positive >= 0) { addInjection(reduced[source.positive],source.source,-1.0); }
+            if (source.negative >= 0) { addInjection(reduced[source.negative],source.source,1.0); }
         }
     }
     if (longRunReference_) {
@@ -1235,6 +1319,15 @@ bool Simulation::run_blocks(Matrix& matrix) {
     for (const auto& history : results.phaseBefore) {
         const auto owner=group[reduced[history.first]];
         blocks[owner].before.push_back({static_cast<size_t>(history.first),index(history.first,owner),{}});
+    }
+    // Transmission-line setups still needed the generic component vector
+    // through the line setup above; release it now if the block path survived
+    // every fallback check. Thermal runs keep component-owned noise state.
+    if (options_.releaseComponentsAfterPrepare && !thermal && keepComponents) {
+        matrix.components = Components{};
+        std::vector<CompactJunction>().swap(compactJunctions_);
+        std::vector<CompactResistor>().swap(compactResistors_);
+        keepComponents = false;
     }
     for (auto& block : blocks) {
         block.x.resize(block.original.size()+1,0.0); block.rhs.resize(block.original.size()+1,0.0);
@@ -1319,37 +1412,41 @@ bool Simulation::run_blocks(Matrix& matrix) {
     x_.assign(matrix.branchIndex+1,0.0);
     for (const auto& block : blocks) {
         for (size_t k=0; k<block.original.size(); ++k) { x_[block.original[k]]=block.x[k]; }
-        for (const auto& junction : block.junctions) {
-            auto& d=compactJunctions_[junction.original]; const auto old=d; d=junction.d;
-            d.positive=old.positive; d.negative=old.negative; d.variable=old.variable; d.current=old.current;
-            if (d.variableResistance) {
-                auto& cold=std::get<JJ>(matrix.components.devices[d.device]); cold.update_value(d.predicted);
-                matrix.update_coefficient(d.device,cold.matrixInfo.nonZeros_.size()-1,cold.matrixInfo.nonZeros_.back());
+        if (keepComponents) {
+            for (const auto& junction : block.junctions) {
+                auto& d=compactJunctions_[junction.original]; const auto old=d; d=junction.d;
+                d.positive=old.positive; d.negative=old.negative; d.variable=old.variable; d.current=old.current;
+                if (d.variableResistance) {
+                    auto& cold=std::get<JJ>(matrix.components.devices[d.device]); cold.update_value(d.predicted);
+                    matrix.update_coefficient(d.device,cold.matrixInfo.nonZeros_.size()-1,cold.matrixInfo.nonZeros_.back());
+                }
+            }
+            for (const auto& resistor : block.resistors) {
+                auto& d=compactResistors_[resistor.original]; const auto old=d; d=resistor.d;
+                d.positive=old.positive; d.negative=old.negative; d.current=old.current;
             }
         }
-        for (const auto& resistor : block.resistors) {
-            auto& d=compactResistors_[resistor.original]; const auto old=d; d=resistor.d;
-            d.positive=old.positive; d.negative=old.negative; d.current=old.current;
-        }
-        for(const auto& capacitor:block.capacitors) {
-            auto& cold=std::get<Capacitor>(matrix.components.devices[capacitor.device]);
-            cold.pn1_=capacitor.pn1_;cold.pn2_=capacitor.pn2_;cold.pn3_=capacitor.pn3_;
-            cold.pn4_=capacitor.pn4_;cold.pn5_=capacitor.pn5_;cold.pn6_=capacitor.pn6_;cold.pn7_=capacitor.pn7_;
-        }
-        for (const auto& line : block.lines) {
-            auto& cold = std::get<TransmissionLine>(matrix.components.devices[line.device]);
-            cold.n1_1_ = line.n1_1_; cold.n1_2_ = line.n1_2_;
-            cold.n2_1_ = line.n2_1_; cold.n2_2_ = line.n2_2_;
-            cold.nk_1_ = line.nk_1_; cold.nk_2_ = line.nk_2_;
-            cold.nk1_1_ = line.nk1_1_; cold.nk1_2_ = line.nk1_2_;
-            cold.nk2_1_ = line.nk2_1_; cold.nk2_2_ = line.nk2_2_;
-        }
-        for (const auto& d : block.voltages) {
-            auto& cold=std::get<VoltageSource>(matrix.components.devices[d.device]);
-            cold.pn1_=d.pn1; cold.pn2_=d.pn2; cold.pn3_=d.pn3; cold.pn4_=d.pn4;
-        }
-        for (const auto& d : block.phases) {
-            auto& cold=std::get<PhaseSource>(matrix.components.devices[d.device]); cold.pn1_=d.pn1; cold.pn2_=d.pn2;
+        if (keepComponents) {
+            for(const auto& capacitor:block.capacitors) {
+                auto& cold=std::get<Capacitor>(matrix.components.devices[capacitor.device]);
+                cold.pn1_=capacitor.pn1_;cold.pn2_=capacitor.pn2_;cold.pn3_=capacitor.pn3_;
+                cold.pn4_=capacitor.pn4_;cold.pn5_=capacitor.pn5_;cold.pn6_=capacitor.pn6_;cold.pn7_=capacitor.pn7_;
+            }
+            for (const auto& line : block.lines) {
+                auto& cold = std::get<TransmissionLine>(matrix.components.devices[line.device]);
+                cold.n1_1_ = line.n1_1_; cold.n1_2_ = line.n1_2_;
+                cold.n2_1_ = line.n2_1_; cold.n2_2_ = line.n2_2_;
+                cold.nk_1_ = line.nk_1_; cold.nk_2_ = line.nk_2_;
+                cold.nk1_1_ = line.nk1_1_; cold.nk1_2_ = line.nk1_2_;
+                cold.nk2_1_ = line.nk2_1_; cold.nk2_2_ = line.nk2_2_;
+            }
+            for (const auto& d : block.voltages) {
+                auto& cold=std::get<VoltageSource>(matrix.components.devices[d.device]);
+                cold.pn1_=d.pn1; cold.pn2_=d.pn2; cold.pn3_=d.pn3; cold.pn4_=d.pn4;
+            }
+            for (const auto& d : block.phases) {
+                auto& cold=std::get<PhaseSource>(matrix.components.devices[d.device]); cold.pn1_=d.pn1; cold.pn2_=d.pn2;
+            }
         }
         for (const auto& capture : block.before) { results.phaseBefore.at(capture.original)=capture.history; }
     }

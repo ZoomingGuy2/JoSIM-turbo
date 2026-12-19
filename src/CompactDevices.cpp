@@ -11,6 +11,10 @@ void Simulation::prepare_compact(Matrix& matrix, bool thermal) {
     compactJunctions_.clear(); compactResistors_.clear();
     genericJunctions_.clear(); genericResistors_.clear();
     thermalJunctions_.clear();
+    compactJunctions_.reserve(matrix.components.junctionIndices.size());
+    compactResistors_.reserve(matrix.components.resistorIndices.size());
+    genericJunctions_.reserve(matrix.components.junctionIndices.size());
+    genericResistors_.reserve(matrix.components.resistorIndices.size());
     thermalJunctions_.reserve(matrix.components.junctionIndices.size());
     const auto ground = matrix.branchIndex;
     for (auto index : matrix.components.resistorIndices) {

@@ -36,6 +36,10 @@ void Matrix::create_matrix(Input& iObj) {
     validate_inductor_coupling();
     // Create the compressed storage row format required for simulation
     create_csr();
+    nodeConfig.clear();
+    nodeConfig.shrink_to_fit();
+    nodeConfig2.clear();
+    nodeConfig2.shrink_to_fit();
 }
 
 void Matrix::setup(Input& iObj) {

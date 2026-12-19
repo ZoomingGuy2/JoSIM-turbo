@@ -71,8 +71,8 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
     const auto nz=matrix.nz;matrix.create_nz();require(matrix.nz==nz,"Stale public matrix stamp");
     return {std::move(simulation.results),simulation.statistics(),std::move(state),input.transSim.tstep(),Rng::normal01_noise(),std::move(thermalAmplitudes)};
 }
-void histories(const std::vector<std::optional<std::vector<double>>>& a,
-               const std::vector<std::optional<std::vector<double>>>& b,const std::string& label) {
+void histories(const std::vector<JoSIM::History>& a,
+               const std::vector<JoSIM::History>& b,const std::string& label) {
     require(a.size()==b.size(),label+" history count");
     for(size_t k=0;k<a.size();++k) {
         require(a[k].has_value()==b[k].has_value(),label+" capture selection");

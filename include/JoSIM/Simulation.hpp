@@ -13,6 +13,9 @@
 #include <cassert>
 #include <array>
 #include <limits>
+#include <functional>
+#include <memory>
+#include <stdexcept>
 #include <unordered_map>
 #include <suitesparse/klu.h>
 
@@ -24,12 +27,60 @@ namespace JoSIM {
 #define PHASE          3
 #define NONE_SPECIFIED 4
 
+// A requested history. The vector is heap-owned so an unused slot costs a
+// pointer rather than an inline std::vector object; most matrix unknowns are
+// not retained when explicit traces are selected.
+class History {
+    std::unique_ptr<std::vector<double>> data_;
+  public:
+    History() = default;
+    History(const History& other)
+        : data_(other.data_ ? std::make_unique<std::vector<double>>(*other.data_) : nullptr) {}
+    History& operator=(const History& other) {
+        if (this != &other) {
+            if (other.data_) {
+                if (data_) { *data_ = *other.data_; }
+                else { data_ = std::make_unique<std::vector<double>>(*other.data_); }
+            } else { data_.reset(); }
+        }
+        return *this;
+    }
+    History(History&&) noexcept = default;
+    History& operator=(History&&) noexcept = default;
+
+    bool has_value() const noexcept { return data_ != nullptr; }
+    explicit operator bool() const noexcept { return has_value(); }
+    std::vector<double>& value() {
+        if (!data_) { throw std::runtime_error("History is not engaged"); }
+        return *data_;
+    }
+    const std::vector<double>& value() const {
+        if (!data_) { throw std::runtime_error("History is not engaged"); }
+        return *data_;
+    }
+    std::vector<double>& operator*() { return value(); }
+    const std::vector<double>& operator*() const { return value(); }
+    std::vector<double>* operator->() { return data_.get(); }
+    const std::vector<double>* operator->() const { return data_.get(); }
+    template <class... Args>
+    std::vector<double>& emplace(Args&&... args) {
+        data_ = std::make_unique<std::vector<double>>(std::forward<Args>(args)...);
+        return *data_;
+    }
+    void reset() noexcept { data_.reset(); }
+    friend bool operator==(const History& a, const History& b) {
+        if (a.has_value() != b.has_value()) { return false; }
+        return !a.data_ || *a.data_ == *b.data_;
+    }
+    friend bool operator!=(const History& a, const History& b) { return !(a == b); }
+};
+
 class Results {
   public:
-    std::vector<std::optional<std::vector<double>>> xVector;
-    std::vector<double>                             timeAxis;
+    std::vector<History> xVector;
+    std::vector<double>  timeAxis;
     // Requested applied current-source samples, indexed by sourcegen index.
-    std::vector<std::optional<std::vector<double>>> sourceCurrents;
+    std::vector<History> sourceCurrents;
     // Nodal phase at -h and -2h for BDF2 output conversion in either mode.
     std::unordered_map<int64_t, std::array<double, 2>> phaseBefore;
 };
@@ -57,6 +108,11 @@ struct SimulationOptions {
     double coupledReductionHorizon = std::numeric_limits<double>::infinity();
     // Use the full scalar reference path (no reduced block layout).
     bool referenceMode = false;
+    // CLI ownership: drop generic device objects after compact block setup.
+    bool releaseComponentsAfterPrepare = false;
+    // CLI ownership: reparse the original input if a timestep retry needs the
+    // expanded netlist after it has been released.
+    std::function<void(Input&)> reloadRetryData;
 };
 
 struct SimulationStatistics {
