@@ -67,6 +67,10 @@ with the default system allocator and no PGO. RSS is `ru_maxrss` in MiB.
 The complete per-run records are in [results.json](results.json). The MUX
 output is byte-identical to stock. The full-AQFP reduced path has a maximum
 current error of 3.70 × 10⁻⁶ A on this deck; the `-r` path is byte-identical to
-stock but still uses about 26 GiB. All 43 CTest targets pass. See the main
+stock but still uses about 26 GiB. The full-AQFP difference is dominated by
+transmission-line history retention: stock and `-r` keep all 7,517 lines'
+unrequested histories (roughly 30,000 histories at 114,796 samples), while the
+CLI block runtime keeps only requested traces and bounded delay buffers. All 43
+CTest targets pass. See the main
 [README](../../README.md#memory-wins) for the implemented memory tricks and
 limits.

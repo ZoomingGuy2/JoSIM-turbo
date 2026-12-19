@@ -179,14 +179,28 @@ The full 3.587 ns AQFP stock run took 723.883 s and peaked at 27,184,084 KiB;
 Turbo used the default reduced path and took 78.395 s (median of three). Its
 maximum current error on this deck is 3.70 × 10⁻⁶ A; use `-r` for stock-matching
 arithmetic. The `-r` run took 463.702 s with a byte-identical CSV but still
-peaked at 26,030 MiB, so the large memory win comes from the reduced path. The
-AQFP KSA stock peak is a single archived run because rerunning it requires about
-26 GiB of RAM. The MUX output remained byte-identical. All 43
+peaked at 26,030 MiB because `-r` disables the reduced block runtime. Stock and
+`-r` retain unrequested internal histories for all 7,517 transmission lines;
+that is roughly 30,000 line histories at 114,796 samples, or about 26 GiB. The
+CLI block runtime keeps only requested traces and bounded delay buffers, which
+is the main source of the full-AQFP memory drop. The other benchmarked
+circuits have 0–241 transmission lines, so their peaks are dominated by
+requested histories and solver/component storage instead. The AQFP KSA stock
+peak is a single archived run because rerunning it requires about 26 GiB of
+RAM. The MUX output remained byte-identical. All 43
 CTest targets pass, including the reference-mode and noise regressions. The
 full measurement data and the reproduction harness are in
 [benchmarks/memory](benchmarks/memory/README.md).
 
 Where the savings come from:
+
+- **Unrequested transmission-line histories are dropped.** The CLI block
+  runtime sets `retainLineHistories=false`, keeping requested traces and
+  bounded delay buffers rather than every line's internal port/current history.
+  Stock and the scalar `-r` path retain those histories for all lines. This is
+  the dominant full-AQFP effect and is much smaller on circuits with few or no
+  lines; it is a pre-existing block-runtime behavior rather than one of the new
+  component-storage changes below.
 
 - **Out-of-line colored-noise state.** `Function` no longer embeds its
   200-byte `PNoiseState` inside every waveform object; the state is allocated

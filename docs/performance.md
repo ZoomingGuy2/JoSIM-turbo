@@ -216,8 +216,13 @@ The full 3.587 ns AQFP stock run took 723.883 s and peaked at 27,184,084 KiB;
 Turbo used the default reduced path and took 78.395 s (median of three). Its
 maximum current error on this deck is 3.70 × 10⁻⁶ A; use `-r` for stock-matching
 arithmetic. The `-r` run took 463.702 s with a byte-identical CSV but still
-peaked at 26,030 MiB, so the large memory win comes from the reduced path. The
-transient still retains its complete internal history while it
+peaked at 26,030 MiB because `-r` disables the reduced block runtime. Stock and
+`-r` retain unrequested internal histories for all 7,517 transmission lines;
+that is roughly 30,000 line histories at 114,796 samples, or about 26 GiB. The
+CLI block runtime keeps only requested traces and bounded delay buffers, which
+is the main source of the full-AQFP memory drop; the other benchmarked circuits
+have 0–241 lines and are dominated by requested histories and solver/component
+storage. The transient still retains its complete internal history while it
 runs, so a decimated print grid does not reduce that working set yet. The
 output and cold-state releases above reduce peak around and after the solve.
 The memory tricks are detailed in the
