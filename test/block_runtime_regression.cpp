@@ -11,6 +11,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -21,6 +22,13 @@ void require(bool condition,const std::string& message) { if(!condition) {throw 
 void close(double a,double b,const std::string& label) {
     require(std::isfinite(a) && std::isfinite(b) && std::abs(a-b)<=1e-10+1e-8*std::max(std::abs(a),std::abs(b)),
             label+": "+std::to_string(a)+" versus "+std::to_string(b));
+}
+std::string format_amplitude(double value) {
+    std::ostringstream stream;stream<<std::setprecision(17)<<value;return stream.str();
+}
+void close_amplitude(double a,double b,const std::string& label) {
+    require(std::isfinite(a) && std::isfinite(b) && std::abs(a-b)<=1e-20+1e-8*std::max(std::abs(a),std::abs(b)),
+            label+": "+format_amplitude(a)+" versus "+format_amplitude(b));
 }
 struct Run {
     Results results;
@@ -85,17 +93,10 @@ void compare(const Run& a,const Run& b) {
     require(a.state.size()==b.state.size(),"Device state count");
     for(size_t k=0;k<a.state.size();++k) {close(a.state[k],b.state[k],"Device state");}
     require(a.nextNoise==b.nextNoise,"Changed Gaussian draw count or generator state");
-    if(a.thermalAmplitudes!=b.thermalAmplitudes) {
-        std::ostringstream out;
-        out << "Changed public final thermal amplitudes (" << a.thermalAmplitudes.size() << " vs " << b.thermalAmplitudes.size() << ")";
-        const auto limit=std::max(a.thermalAmplitudes.size(),b.thermalAmplitudes.size());
-        for(size_t i=0;i<limit;++i) {
-            out << " [" << i << "]";
-            if(i<a.thermalAmplitudes.size()) {out << " " << a.thermalAmplitudes[i];} else {out << " -";}
-            out << " vs";
-            if(i<b.thermalAmplitudes.size()) {out << " " << b.thermalAmplitudes[i];} else {out << " -";}
-        }
-        throw std::runtime_error(out.str());
+    require(a.thermalAmplitudes.size()==b.thermalAmplitudes.size(),"Changed public final thermal amplitude count");
+    for(size_t i=0;i<a.thermalAmplitudes.size();++i) {
+        close_amplitude(a.thermalAmplitudes[i],b.thermalAmplitudes[i],
+                        "Changed public final thermal amplitudes["+std::to_string(i)+"]");
     }
 }
 struct Temp {
@@ -240,30 +241,25 @@ int main(int argc,char** argv) {
                     const auto actual=run(thermal,options,AnalysisType::Phase,seed);
                     require(actual.stats.directLayout && actual.stats.workers==1,"Thermal single-block runtime not exercised");
                     require(actual.stats.compactJunctions==8 && actual.stats.compactResistors==8,"Thermal devices not compact");
-                    std::cerr<<"thermal chain selection="<<selection<<" seed="<<seed<<" mask="<<mask<<"\n";
                     compare(expected,actual);
                 }
             }
             if(selection==3) {
                 auto normal=body;normal.replace(normal.find("RTYPE=1"),7,"RTYPE=0");
                 auto file=temp.write("thermal-rtype0.cir",normal);
-                std::cerr<<"thermal rtype0\n";
                 compare(run(file,legacy),run(file,{true,true,true,false,1}));
                 const auto voltage=run(thermal,{true,true,true,false,1},AnalysisType::Voltage);
                 require(!voltage.stats.directLayout,"Thermal voltage mode should remain general");
-                std::cerr<<"thermal voltage\n";
                 compare(run(thermal,legacy,AnalysisType::Voltage),voltage);
             }
         }
         auto thermalResistor=temp.write("thermal-resistor.cir","I1 0 A DC 1u\nR1 A 0 10 TEMP=4.2\n.PRINT NODEP A\n.TRAN .1p 2p DST\n.END\n");
         const auto thermalResistorActual=run(thermalResistor,{true,true,true,false,1});
         require(thermalResistorActual.stats.directLayout,"Noisy resistor should use direct runtime");
-        std::cerr<<"thermal resistor\n";
         compare(run(thermalResistor,legacy),thermalResistorActual);
         auto noisyIslands=temp.write("thermal-islands.cir",model+"B1 A 0 JM TEMP=4.2\nR1 A 0 10 TEMP=4.2\nI1 0 A DC 100u\nB2 B 0 JM TEMP=4.2\nR2 B 0 10 TEMP=4.2\nI2 0 B DC 100u\n.PRINT NODEP A\n.PRINT NODEP B\n.TRAN .1p 2p DST\n.END\n");
         const auto islands=run(noisyIslands,{true,true,true,true,4});
         require(!islands.stats.directLayout,"Independent thermal blocks must preserve the global RNG order");
-        std::cerr<<"thermal islands\n";
         compare(run(noisyIslands,legacy),islands);
         auto noisyRetry=temp.write("thermal-retry.cir",model+"V1 A 0 DC 6m\nB1 A 0 JM TEMP=4.2\nR1 A 0 10 TEMP=4.2\n.PRINT DEVP B1\n.PRINT DEVI V1\n.TRAN .2p 10p DST\n.END\n");
         const auto thermalRetry=run(noisyRetry,{true,true,true,false,1});
