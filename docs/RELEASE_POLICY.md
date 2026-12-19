@@ -56,7 +56,9 @@ builds and tests all targets before publishing their archives; hyphenated tags
 are published as GitHub pre-releases. Coverage-policy failures are advisory for
 pre-release tags and still block stable releases. It then downloads the
 published files and runs the CLI, numerical and feature tests on each platform.
-Existing release files are not overwritten on a rerun.
+Existing release files are not overwritten on a stable-release rerun. A
+pre-release may replace its files when a pre-release verification fix requires
+republishing the same tag.
 
 To repeat the download checks locally, use `python3 -B tools/verify_release.py --help`. Linux can download the files first and execute them separately inside
 the appropriate container.

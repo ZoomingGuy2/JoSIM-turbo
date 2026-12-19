@@ -363,7 +363,7 @@ jobs:
           files: artifacts/JoSIM-*
           fail_on_unmatched_files: true
           body_path: docs/releases/${{ github.ref_name }}.md
-          overwrite_files: false
+          overwrite_files: ${{ contains(github.ref_name, '-') }}
           prerelease: ${{ contains(github.ref_name, '-') }}
 
   verify_public_release:
