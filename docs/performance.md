@@ -29,6 +29,19 @@ JoSIM reserves storage for the known sample count and avoids storing
 unrequested histories. Allocation failures produce an error with the requested
 size. An operating-system out-of-memory termination cannot be caught by JoSIM.
 
+Peak memory is not just the transient working set. The CLI releases cold
+parse-time layout before matrix construction, releases retry-only netlist and
+model data after the transient, and drops matrix/component and solver state
+before formatting. During output conversion, each requested matrix and
+source-current history is reference-counted and freed after the last trace that
+uses it. This prevents all input histories and all output traces from being
+live at the same time. Library callers keep the default history-retention
+behavior unless they opt into the `Output(..., true)`/`write_output(..., true)`
+overloads. These changes preserve double arithmetic and output values; there is
+no lossy compression. See [Memory wins](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins)
+and [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md)
+for the measurements and the full list of storage tricks.
+
 Nonlinear inductors require additional sparse solves and numerical
 factorizations during Newton correction. The cost depends on current excursion,
 timestep and matrix sparsity. Source samples and full waveform histories are
@@ -94,9 +107,10 @@ checking the values that were produced rather than rescanning the complete RHS.
 CSV and DAT output use
 buffered scientific notation where the C++ library supports it.
 
-When the system has `libjemalloc`, CMake links it into the CLI and worker by
-default (`-DJOSIM_USE_JEMALLOC=OFF` disables this). It changes allocation
-behavior only; numerical results are unchanged. Input parsing normalizes
+The default build uses the system allocator to minimize peak RSS. Optional
+jemalloc linking (`-DJOSIM_USE_JEMALLOC=ON`) can reduce allocation overhead for
+speed-first builds, but retains more dirty pages in the measured workloads. It
+changes allocation behavior only; numerical results are unchanged. Input parsing normalizes
 whitespace without per-line regular-expression passes, scans `CUS(...)` paths
 directly, parses bare numeric literals without the general parameter lookup or
 RPN path, constructs components in place, and reserves exact capacity for the
@@ -115,7 +129,8 @@ repetitions to reduce drift. Repeat counts were five for KSA and JTL, three for
 MUX and gen_pp_ipht, two for MAC MCM, and one for the 500 ps AQFP case. Timings
 include startup, parsing, transient simulation and CSV writing. The full-AQFP
 baseline and reference timings are separate single runs, listed separately
-below.
+below. The performance table used the optional jemalloc build; the memory
+benchmark below uses the default system-allocator build.
 The benchmarked Turbo binary was built from this checkout with GCC 16.2.1 in
 Release mode, linked with jemalloc, and optimized with `-march=native`,
 profile-guided optimization (`-fprofile-generate` training on the six workloads
@@ -173,6 +188,25 @@ and the MUX testbench retained 1,028 of 12,278 unknowns in four condensed
 blocks. The 500 ps AQFP case retained 40,565 of 111,769 unknowns with 8,908 SIMD
 junction updates. The full AQFP reference path retained all 111,769 unknowns
 and matched stock's complete CSV, including its SHA-256 digest.
+
+### Memory benchmark
+
+End-to-end peak RSS on the same host, measured with the stock JoSIM 3.1.0
+binary and the default system-allocator Turbo build (`-m -V 1`, one worker,
+median of three paired runs pinned to one logical CPU). The full records and
+harness are in [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
+
+| Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup |
+|---|---:|---:|---:|---:|
+| 1,060-junction MUX testbench | 37.19 MiB | 28.50 MiB | 23.4% | 15.51× |
+| 4-bit Kogge–Stone adder | 66.64 MiB | 49.02 MiB | 26.4% | 8.74× |
+| JTL string | 48.03 MiB | 45.86 MiB | 4.5% | 10.43× |
+| 5,672-junction MAC MCM | 140.93 MiB | 125.02 MiB | 11.3% | 10.54× |
+
+The transient still retains its complete internal history while it runs, so a
+decimated print grid does not reduce that working set yet. The output and
+cold-state releases above reduce peak around and after the solve. The memory
+tricks are detailed in the [README memory section](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins).
 
 ### Standalone example benchmarks
 

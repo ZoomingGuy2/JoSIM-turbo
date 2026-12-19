@@ -48,8 +48,9 @@ and retains the upstream history and [MIT license](LICENSE).
   bias stamps. Merge deterministic parallel capacitors with identical terminals
   when their labels are not requested, and normalize whitespace without per-line
   regular expressions. Compute each outgoing transmission-line wave once and
-  store it in a bounded delay buffer. When libjemalloc is available, CMake links
-  it into the CLI by default to reduce setup allocation overhead. Use flat
+  store it in a bounded delay buffer. Optional jemalloc linking can reduce
+  setup allocation overhead for speed-first builds; it is off by default
+  because the system allocator has lower peak RSS here. Use flat
   sorted sparse rows and affine expressions, in-place component construction,
   exact capacity reservations, and a fast path for bare numeric literals. CUS
   path normalization scans each line directly rather than running a regular
@@ -58,6 +59,11 @@ and retains the upstream history and [MIT license](LICENSE).
   run eligible single-block junction and resistor thermal noise through the
   compact device path. Preserve seeded draw order and the junction’s
   conductance-dependent noise amplitude during switching.
+- **Lower peak memory.** Store rare colored-noise state and per-device noise
+  functions out of line, avoid retaining subcircuit node-name strings, consume
+  histories as output traces are built, and release cold netlist, matrix and
+  solver state before formatting. The default build uses the system allocator;
+  jemalloc is optional. See [Memory wins](#memory-wins).
 - **Optional independent-block workers.** Run disconnected equation blocks
   with worker-local state and no per-timestep synchronization. Schedule larger
   blocks first. The CLI defaults to one worker, and `--threads` enables
@@ -78,15 +84,18 @@ and retains the upstream history and [MIT license](LICENSE).
 
 See [runtime and memory](docs/performance.md) for eligibility and measured results.
 
-## Performance goal
+## Performance and memory goal
 
 JoSIM Turbo aims to run the same transient simulation faster while keeping every
 saved trace sample within `1e-9` absolute of stock JoSIM when transmission-line
-delays are rounded to the timestep (the default). In the benchmarks below, the
-fast paths differ by at most `1e-10` V and `1e-13` A. The MUX power traces are
-byte-identical. The stock-matching full 32-bit AQFP regression uses the scalar
-reference path (`-r`) so its nonlinear trajectory stays stock-matched rather
-than relying on reduced arithmetic. Use `-A`/`--accuracy` when physical fractional
+delays are rounded to the timestep (the default). It also treats lower peak
+memory as a first-class goal: the storage changes below preserve the same
+double-precision arithmetic and output semantics rather than trading accuracy
+for a smaller footprint. In the benchmarks below, the fast paths differ by at
+most `1e-10` V and `1e-13` A. The MUX power traces are byte-identical. The
+stock-matching full 32-bit AQFP regression uses the scalar reference path
+(`-r`) so its nonlinear trajectory stays stock-matched rather than relying on
+reduced arithmetic. Use `-A`/`--accuracy` when physical fractional
 line delays matter more than compatibility with stock rounding; see
 [Accuracy](#accuracy).
 
@@ -126,7 +135,9 @@ Where runs were repeated, the table reports the medians. The measured Turbo
 binary was built with GCC 16.2.1 in Release mode, linked with jemalloc, and optimized
 with `-march=native`, profile-guided optimization, and `-ffp-contract=off`. The
 contraction setting keeps the scalar reference path's floating-point operations
-stock-matching; the algorithmic changes do not require profile data. See the
+stock-matching; the algorithmic changes do not require profile data. That table
+predates the memory-default allocator change; the [memory benchmark](#memory-wins)
+uses the default system-allocator build. See the
 [benchmark methodology](docs/performance.md#measured-results) for repeat counts,
 solver sizes, row counts, and the full-AQFP regression baseline.
 
@@ -139,6 +150,69 @@ line delays, took 75.988 s (about 8.31×) but raised the maximum current error t
 3.70 × 10⁻⁶ A, so the full deck does not satisfy the 10⁻⁹ trace tolerance on
 the reduced path. Use `-r` when stock-matching arithmetic is required. The
 500 ps AQFP entry above uses the same automatic reduced path.
+
+## Memory wins
+
+Peak resident memory is measured end to end, including parsing, the transient,
+and output conversion. These are medians of three paired runs on one logical
+CPU with the official JoSIM 3.1.0 Linux x86-64 binary and this checkout's
+default build (system allocator, one Turbo worker, `-m -V 1`). RSS is
+`ru_maxrss` in MiB from `wait4`; the speedup is from the same runs.
+
+| Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup |
+|---|---:|---:|---:|---:|
+| 1,060-junction MUX testbench | 37.19 MiB | 28.50 MiB | 23.4% | 15.51× |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 66.64 MiB | 49.02 MiB | 26.4% | 8.74× |
+| [JTL string](test/ex_jtl_string.cir) | 48.03 MiB | 45.86 MiB | 4.5% | 10.43× |
+| 5,672-junction MAC MCM | 140.93 MiB | 125.02 MiB | 11.3% | 10.54× |
+
+The MUX output remained byte-identical. All 43 CTest targets pass, including
+the reference-mode and noise regressions. The full measurement data and the
+reproduction harness are in [benchmarks/memory](benchmarks/memory/README.md).
+
+Where the savings come from:
+
+- **Out-of-line colored-noise state.** `Function` no longer embeds its
+  200-byte `PNoiseState` inside every waveform object; the state is allocated
+  only for `PNOISE`, `FNOISE`, and `ICNOISE`. This shrinks every source and
+  device noise function, including the many functions that are never stochastic.
+- **Indirect per-device noise functions.** `JJ` and `Resistor` store their rare
+  thermal/IC noise functions through a small deep-copying handle
+  (`IndirectFunction`) instead of inline `std::optional<Function>` members.
+  On this GCC build the component variant drops from 1,272 to 680 bytes. That
+  fixed cost matters for large hierarchical netlists with tens of thousands of
+  devices.
+- **Subcircuit node names are not copied into component storage.** Interned
+  subcircuit instances are identified by labels containing `|`; the optional
+  sanity check uses the subcircuit definitions instead. Top-level node names
+  remain for `-s`.
+- **The optional sanity check no longer copies the whole circuit.** Its
+  argument is a `const Components&`; the previous by-value signature copied the
+  complete device vector even when the check was disabled.
+- **Cold parse-time storage is released early.** After IV and expansion the CLI
+  drops the original main design, old model-token table, subcircuit lookup and
+  expanded-origin map. Once the transient finishes it releases the remaining
+  retry-only expanded netlist, model table and node aliases before output.
+- **Output consumes histories instead of stacking on them.** The CLI tracks
+  the last use of each retained matrix and source-current history. After the
+  final trace that needs a history is built, that history is freed; output
+  conversion therefore does not coexist with every solver history at peak.
+  Library callers keep the default behavior and can opt in with the
+  `Output(..., true)` / `write_output(..., true)` overloads.
+- **Solver and matrix state are released before formatting.** After the
+  transient, the CLI frees KLU numeric/symbolic state, block and compact-device
+  buffers, matrix/component storage, and sparse rows; only the requested result
+  histories and trace metadata remain for output.
+- **The default allocator is the system allocator.** jemalloc can reduce
+  allocation overhead for allocation-heavy workloads, but it retains more dirty
+  pages and increased measured RSS by several MiB. It remains available with
+  `-DJOSIM_USE_JEMALLOC=ON` for speed-first builds.
+
+The transient still retains the full internal history during simulation, so
+decimated `.PRINT` grids do not yet reduce that working set; the storage
+estimate in [runtime and memory](docs/performance.md) remains the bound for
+that phase. The output and cold-state releases above reduce the peak around and
+after the solve without changing arithmetic.
 
 ## Accuracy
 
@@ -215,9 +289,9 @@ generator. See the [build instructions](docs/DEVELOPMENT.md) for dependencies
 and installed-library consumers, and [compatibility guidance](docs/compatibility.md)
 for changes affecting existing circuits and C++ applications.
 
-If libjemalloc is installed, CMake links it into the CLI and worker by default
-to reduce allocation overhead. Configure with `-DJOSIM_USE_JEMALLOC=OFF` to
-build against the system allocator only; numerical results are unchanged.
+The default build uses the system allocator to keep peak RSS low. Configure
+with `-DJOSIM_USE_JEMALLOC=ON` to link jemalloc into the CLI and worker for
+allocation-heavy, speed-first builds; numerical results are unchanged.
 
 The CLI defaults to one simulator worker. Use `-V 1` to display the effective
 timestep, solver size, and the fast paths selected for a given netlist.

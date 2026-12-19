@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- Reduced peak memory without changing floating-point arithmetic or output
+  semantics. Colored-noise state and per-component thermal/IC noise functions
+  are stored out of line; subcircuit node-name strings, whole-circuit sanity
+  copies, and cold parse-time netlist data are avoided or released; solver,
+  matrix, and consumed output histories are freed as soon as they are no longer
+  needed. The CLI now frees history after output conversion; library callers
+  can opt in with the `Output(..., true)` overload.
+- The default build uses the system allocator; jemalloc remains available with
+  `-DJOSIM_USE_JEMALLOC=ON` for speed-first builds.
+- The shared library ABI is now version 12 because the component and waveform
+  layouts changed. Rebuild C++ consumers against these headers.
+- Added the peak-RSS benchmark in `benchmarks/memory` and documented the
+  memory goal, tricks, and stock comparisons in the README. Measured peak RSS
+  is 23–27% lower on the MUX and 4-bit KSA cases and 4–11% lower on the JTL
+  string and MAC MCM cases, while runtime remains 8.7–15.5× faster than stock.
+
+
 ## 0.0.1-alpha.1
 
 - Added an optimized runtime for eligible phase-mode circuits, including

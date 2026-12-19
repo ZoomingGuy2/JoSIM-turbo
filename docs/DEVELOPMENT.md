@@ -16,10 +16,10 @@ ctest --test-dir build/dev -C Release --output-on-failure --timeout 90
 The executable is `build/dev/josim-cli`. With a multi-configuration generator on
 Windows, use `build/dev/Release/josim-cli.exe`.
 
-When `libjemalloc` is installed, CMake links it into `josim-cli` and
-`josim-worker` by default to reduce allocation overhead. Configure with
-`-DJOSIM_USE_JEMALLOC=OFF` to use only the system allocator; numerical results
-are unchanged.
+The default build uses the system allocator to keep peak RSS low. Configure
+with `-DJOSIM_USE_JEMALLOC=ON` to link jemalloc into `josim-cli` and
+`josim-worker` for allocation-heavy, speed-first builds when available;
+numerical results are unchanged.
 
 ### Profile-guided build
 

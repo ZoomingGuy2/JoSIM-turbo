@@ -12,7 +12,7 @@ target_link_libraries(my_simulator PRIVATE josim::josim)
 
 Use headers and libraries from the same installation. Applications using an
 older release, including upstream 3.1, must be rebuilt for this 0.0.1 beta.
-Shared libraries use ABI version 11 on this branch (upstream 3.1 uses 4).
+Shared libraries use ABI version 12 on this branch (upstream 3.1 uses 4).
 
 ## Running a circuit
 
@@ -76,6 +76,13 @@ A timestep restart reconstructs the circuit and clears the previous results.
 For direct component users, `Inductor::update_timestep` changes its component
 stamps only; it does not rebuild the global matrix or integration histories.
 Use the normal reconstruction path to change a simulation's timestep.
+
+`Output` can consume result histories while it builds traces. The CLI uses
+`Output(iObj, mObj, sObj, true)` (equivalently `write_output(..., true)`), so
+each requested matrix and source-current history is released after its last
+trace is built. `Output::traces` still contains the completed output. The
+three-argument constructor and `write_output` keep the default library behavior
+and retain `Simulation::results` for post-processing.
 
 Model-IV helpers generate a single-junction test circuit. Each point starts
 with fresh device histories. See [IV curves](sweeps.md#circuit-iv-versus-model-iv)
@@ -208,7 +215,7 @@ clock branches, compact device counts, `directLayout`, `independentBlocks`,
 `nodalFallbacks` and `vectorizedJunctions`. Counts describe the final timestep
 attempt. A fully prescribed block may require no sparse solve at all.
 
-This checkout uses ABI 11. Rebuild C++ consumers against matching headers and
+This checkout uses ABI 12. Rebuild C++ consumers against matching headers and
 libraries. The existing restriction on concurrently running independent public
 `Simulation` objects still applies because random engines are process-global;
 internal deterministic block workers use independent state and no random draws.
