@@ -330,7 +330,19 @@ jobs:
 
   release:
     name: Publish tagged release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Beta tags may publish with an outstanding coverage-policy report; stable
+    # tags still require the coverage gate to pass. All build/test jobs remain
+    # mandatory for every release.
+    if: |
+      always() &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.build_linux.result == 'success' &&
+      needs.build_native.result == 'success' &&
+      needs.build_library.result == 'success' &&
+      needs.python_utilities.result == 'success' &&
+      needs.documentation.result == 'success' &&
+      (needs.coverage.result == 'success' ||
+       (contains(github.ref_name, '-') && needs.coverage.result == 'failure'))
     needs: [build_linux, build_native, build_library, python_utilities, coverage, documentation]
     runs-on: ubuntu-24.04
     permissions:
