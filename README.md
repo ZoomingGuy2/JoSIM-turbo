@@ -7,6 +7,78 @@ Delport. This project is based on upstream commit
 [`febd56f`](https://github.com/JoeyDelp/JoSIM/commit/febd56f6fc97773c14d6ff02267cb6d9c851bbb4)
 and retains the upstream history and [MIT license](LICENSE).
 
+## Install
+
+Download the archive for your platform from the
+[v0.0.2 release](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.2).
+There is no installer to run. The command-line simulator is a single
+self-contained executable: `bin/josim-cli.exe` on Windows and `bin/josim-cli`
+on macOS and Linux. The archives also include documentation, development
+headers/libraries, and the optional `josim-worker` helper. Every archive has a
+matching `.sha256` file and a `MANIFEST.json`.
+
+### Windows (x64)
+
+1. Download
+   [JoSIM-v0.0.2-windows-x64.zip](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.2/JoSIM-v0.0.2-windows-x64.zip).
+2. Extract the ZIP.
+3. In PowerShell, from the extracted directory, run:
+
+   ```powershell
+   .\bin\josim-cli.exe --version
+   .\bin\josim-cli.exe -m -V 1 -o output.csv your-circuit.cir
+   ```
+
+For normal use, `bin\josim-cli.exe` is the only file you need. It is a single
+self-contained executable with no extra DLLs or Visual C++ runtime to install.
+To run it from any terminal, copy it to a folder on your user `PATH` (for
+example `%LOCALAPPDATA%\Programs\JoSIM`) and add that folder to `PATH`.
+`josim-worker.exe` is optional; it is only needed if you use the persistent
+local trial-worker interface. If SmartScreen warns about the downloaded
+executable, choose **More info → Run anyway**.
+
+### macOS
+
+Choose the archive for your Mac:
+
+- **Apple Silicon:** [JoSIM-v0.0.2-macos-arm64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.2/JoSIM-v0.0.2-macos-arm64.tar.gz)
+- **Intel:** [JoSIM-v0.0.2-macos-x86_64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.2/JoSIM-v0.0.2-macos-x86_64.tar.gz)
+
+Extract it and try the binary:
+
+```sh
+tar -xzf JoSIM-v0.0.2-macos-arm64.tar.gz   # or the x86_64 archive
+./bin/josim-cli --version
+```
+
+To make `josim-cli` available system-wide:
+
+```sh
+sudo install -m 0755 bin/josim-cli /usr/local/bin/josim-cli
+```
+
+Only `josim-cli` is needed for normal runs. `josim-worker` is the optional
+persistent-worker helper. If macOS refuses to run the downloaded binary because
+it cannot verify the developer, clear its quarantine attribute:
+
+```sh
+xattr -dr com.apple.quarantine bin/josim-cli
+```
+
+### Linux
+
+Choose `JoSIM-v0.0.2-linux-x64-rhel6.tar.gz` for x86_64 or
+`JoSIM-v0.0.2-linux-arm64-rhel7.tar.gz` for AArch64 from the
+[release page](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.2),
+then extract and install:
+
+```sh
+tar -xzf JoSIM-v0.0.2-linux-x64-rhel6.tar.gz
+sudo install -m 0755 bin/josim-cli /usr/local/bin/josim-cli
+```
+
+## Features
+
 - **Smaller transient systems.** For eligible current-driven inductive trees,
   infer branch currents from Kirchhoff’s current law and stamp their mutual
   coupling into the remaining equations. Schur-complement reduction removes
