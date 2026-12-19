@@ -304,7 +304,8 @@ def main():
                  "-DJOSIM_SOURCE_REVISION=" + identity["revision"],
                  "-DJOSIM_USE_JEMALLOC=ON", "-DJEMALLOC_LIBRARY=" + str(jemalloc_library)]
     if jemalloc_runtime is not None:
-        configure += ["-DJOSIM_BUNDLE_JEMALLOC=ON"]
+        configure += ["-DJOSIM_BUNDLE_JEMALLOC=ON",
+                      "-DJOSIM_JEMALLOC_RUNTIME_LIBRARY=" + str(jemalloc_runtime)]
     if release_version is not None:
         configure += ["-DJOSIM_VERSION_LABEL=" + release_version]
     if args.generator:
@@ -327,10 +328,6 @@ def main():
     if stage.exists():
         shutil.rmtree(stage)
     command([cmake, "--install", build, "--config", "Release", "--prefix", stage], log=build / "install.log")
-    if jemalloc_runtime is not None:
-        bundled_lib = stage / "lib" / jemalloc_runtime.name
-        bundled_lib.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(jemalloc_runtime, bundled_lib)
     cache = {}
     for line in (build / "CMakeCache.txt").read_text().splitlines():
         match = re.fullmatch(r"([^/#:=][^:=]*):[^=]*=(.*)", line)
