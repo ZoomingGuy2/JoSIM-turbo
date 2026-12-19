@@ -5,24 +5,30 @@
 - Reduced peak memory without changing floating-point arithmetic or output
   semantics. Colored-noise state and per-component thermal/IC noise functions
   are stored out of line; subcircuit node-name strings, whole-circuit sanity
-  copies, and cold parse-time netlist data are avoided or released; solver,
-  matrix, and consumed output histories are freed as soon as they are no longer
-  needed. The CLI now frees history after output conversion; library callers
-  can opt in with the `Output(..., true)` overload.
+  copies, and cold parse-time netlist data are avoided or released; generic
+  devices and setup metadata are released once block state owns their data;
+  solver, matrix, and consumed output histories are freed as soon as they are
+  no longer needed. Retry-only netlist data is dropped during the transient and
+  reparsed on demand by the CLI. Result histories use pointer-sized handles,
+  transient graph maps use 32-bit indices, and state arrays reserve exact
+  capacities. The CLI now frees history after output conversion; library
+  callers can opt in with the `Output(..., true)` overload.
 - The default build uses the system allocator; jemalloc remains available with
   `-DJOSIM_USE_JEMALLOC=ON` for speed-first builds.
 - The shared library ABI is now version 12 because the component and waveform
   layouts changed. Rebuild C++ consumers against these headers.
 - Added the peak-RSS benchmark in `benchmarks/memory` and documented the
-  memory goal, tricks, and stock comparisons in the README. Measured peak RSS
-  is 23–27% lower on the MUX and 4-bit KSA cases, 20.8% lower on the 8-bit KSA,
-  4–11% lower on the JTL string, gen_pp_ipht and MAC MCM cases, and 98.6% lower
-  on the full 3.587 ns AQFP KSA reduced path, primarily because the CLI runtime
-  drops unrequested transmission-line histories that stock and `-r` retain. The
-  stock-matching `-r` path remains byte-identical but uses 26,030 MiB versus
-  stock's 26,547 MiB. Runtime
-  remains 8.7–15.5× faster than stock on the reduced path. The 500 ps AQFP
-  prefix was removed from the benchmark set in favor of the full transient.
+  memory goal, tricks, accuracy and stock comparisons in the README. Measured
+  peak RSS is 38.3% lower on the MUX, 27.0% lower on the 8-bit KSA, 50.9% lower
+  on the 4-bit KSA, 42.1% lower on the JTL string, 48.5% lower on gen_pp_ipht,
+  50.5% lower on MAC MCM, and 99.0% lower on the full 3.587 ns AQFP KSA reduced
+  path. The full-AQFP figure is dominated by stock JoSIM retaining unrequested
+  histories for its 7,517 ideal transmission lines, not by the new compact
+  component-storage changes. The stock-matching full-AQFP `-r` path remains
+  byte-identical but uses 26,030 MiB versus stock's 26,547 MiB. Runtime remains
+  8.8–15.5× faster than stock on the small reduced-path cases and 9.34× on full
+  AQFP. The 500 ps AQFP prefix was removed from the benchmark set in favor of
+  the full transient.
 
 
 ## 0.0.1-alpha.1

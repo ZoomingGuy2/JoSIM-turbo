@@ -72,6 +72,12 @@ retains all matrix unknowns. `Results::sourceCurrents` stores requested source
 samples as they were applied during simulation. `phaseBefore` stores the two
 preceding phase values used when converting the first output samples.
 
+`Results::xVector` and `Results::sourceCurrents` contain `History` values. A
+`History` is a pointer-sized optional owning a `std::vector<double>`; it
+provides `has_value()`, boolean conversion, `value()`, `*`, `->`, `emplace()`,
+`reset()`, and equality. This replaces the inline `std::optional` storage used
+by earlier builds and requires matching headers.
+
 A timestep restart reconstructs the circuit and clears the previous results.
 For direct component users, `Inductor::update_timestep` changes its component
 stamps only; it does not rebuild the global matrix or integration histories.
@@ -140,7 +146,14 @@ delays this reference follows stock arithmetic.
 Library worker defaults remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
 respecting Linux CPU affinity. The CLI defaults to **one worker**; `-j N` or
 `--threads N` requests up to N independent-block workers. Worker count never
-exceeds the block count. For the preceding runtime use:
+exceeds the block count.
+
+The trailing CLI ownership fields are `releaseComponentsAfterPrepare` and
+`reloadRetryData`. The CLI releases cold device/setup storage after block
+preparation and drops retry-only netlist data during the transient; if a
+timestep retry occurs it reparses the original input through the callback.
+Library callers should leave these defaults (false and empty) to retain full
+device state and retry data. For the preceding runtime use:
 
 ```cpp
 SimulationOptions previous{true,true,true,false,1,false,false,false,false};

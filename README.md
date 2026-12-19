@@ -150,7 +150,7 @@ line delays, took 75.988 s (about 8.31×) but raised the maximum current error t
 the reduced path. Use `-r` when stock-matching arithmetic is required. The
 archived stock run used for the memory comparison below took 723.883 s and
 peaked at 27,184,084 KiB; the 631.309 s figure is a separate clean stock run.
-The current memory-default build measured 78.395 s (median of three) on the
+The current memory-default build measured 77.521 s (median of three) on the
 reduced path and 463.702 s on the byte-identical `-r` path.
 
 ## Memory wins
@@ -160,37 +160,38 @@ and output conversion, with the official JoSIM 3.1.0 Linux x86-64 binary and
 this checkout's default build (system allocator, one Turbo worker, `-m -V 1`).
 Rows are paired stock/Turbo runs on one logical CPU, using medians of three
 repetitions unless noted. RSS is `ru_maxrss` in MiB from `wait4`; the speedup is
-from the same runs. The 8-bit KSA stock figure is one current run; the full AQFP
+from the same runs. The 8-bit KSA rows use the voltage-output validation deck;
+stock there is one archived run and Turbo is the median of three. The full AQFP
 stock figures are one archived run because stock peaks near 26 GiB there, and
-the full AQFP reference-path Turbo figure is one run.
+the full AQFP reference-path Turbo figure is one earlier run.
 
-| Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup |
-|---|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | 37.19 MiB | 28.50 MiB | 23.4% | 15.51× |
-| 8-bit PCL Kogge–Stone adder | 140.45 MiB | 111.29 MiB | 20.8% | 14.44× |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 66.64 MiB | 49.02 MiB | 26.4% | 8.74× |
-| [JTL string](test/ex_jtl_string.cir) | 48.03 MiB | 45.86 MiB | 4.5% | 10.43× |
-| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | 87.67 MiB | 79.57 MiB | 9.2% | 9.52× |
-| 5,672-junction MAC MCM | 140.93 MiB | 125.02 MiB | 11.3% | 10.54× |
-| 32-bit AQFP KSA, 3.587 ns (reduced) | 26,546.96 MiB | 379.20 MiB | 98.6% | 9.23× |
-| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× |
+| Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup | Accuracy vs stock |
+|---|---:|---:|---:|---:|---|
+| 1,060-junction MUX testbench | 36.97 MiB | 22.80 MiB | 38.3% | 15.47× | byte-identical |
+| 8-bit PCL Kogge–Stone adder | 140.86 MiB | 102.87 MiB | 27.0% | 14.93× | 1 × 10⁻¹⁰ V |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 65.15 MiB | 31.96 MiB | 50.9% | 8.86× | 1 × 10⁻¹² V |
+| [JTL string](test/ex_jtl_string.cir) | 47.61 MiB | 27.55 MiB | 42.1% | 10.29× | 1 × 10⁻¹⁶ V |
+| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | 87.30 MiB | 45.00 MiB | 48.5% | 8.77× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | 141.08 MiB | 69.85 MiB | 50.5% | 10.59× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 274.40 MiB | 99.0% | 9.34× | 3.70 × 10⁻⁶ A |
+| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× | byte-identical |
 
-The full 3.587 ns AQFP stock run took 723.883 s and peaked at 27,184,084 KiB;
-Turbo used the default reduced path and took 78.395 s (median of three). Its
-maximum current error on this deck is 3.70 × 10⁻⁶ A; use `-r` for stock-matching
-arithmetic. The `-r` run took 463.702 s with a byte-identical CSV but still
-peaked at 26,030 MiB because `-r` disables the reduced block runtime. Stock and
-`-r` retain unrequested internal histories for all 7,517 transmission lines;
-that is roughly 30,000 line histories at 114,796 samples, or about 26 GiB. The
-CLI block runtime keeps only requested traces and bounded delay buffers, which
-is the main source of the full-AQFP memory drop. The other benchmarked
-circuits have 0–241 transmission lines, so their peaks are dominated by
-requested histories and solver/component storage instead. The AQFP KSA stock
-peak is a single archived run because rerunning it requires about 26 GiB of
-RAM. The MUX output remained byte-identical. All 43
-CTest targets pass, including the reference-mode and noise regressions. The
-full measurement data and the reproduction harness are in
-[benchmarks/memory](benchmarks/memory/README.md).
+\* The full-AQFP reduction is dominated by stock JoSIM retaining unrequested
+internal histories for all 7,517 ideal transmission lines; stock and the scalar
+`-r` path keep roughly 30,000 line histories at 114,796 samples, or about 26 GiB.
+The CLI block runtime keeps only requested traces and bounded delay buffers, so
+this is primarily stock JoSIM's unoptimized handling of ideal transmission
+lines, not the new compact component-storage changes. The full 3.587 ns AQFP stock run took
+723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path and
+took 77.521 s (median of three). Its maximum current error on this deck is
+3.70 × 10⁻⁶ A; use `-r` for stock-matching arithmetic. The `-r` run took
+463.702 s with a byte-identical CSV but still peaked at 26,030 MiB. The other
+benchmarked circuits have 0–241 transmission lines, so their peaks are
+dominated by requested histories and solver/component storage instead. The AQFP
+KSA stock peak is a single archived run because rerunning it requires about
+26 GiB of RAM. The MUX output remained byte-identical. All 43 CTest targets pass,
+including the reference-mode and noise regressions. The full measurement data
+and the reproduction harness are in [benchmarks/memory](benchmarks/memory/README.md).
 
 Where the savings come from:
 
@@ -221,18 +222,27 @@ Where the savings come from:
   complete device vector even when the check was disabled.
 - **Cold parse-time storage is released early.** After IV and expansion the CLI
   drops the original main design, old model-token table, subcircuit lookup and
-  expanded-origin map. Once the transient finishes it releases the remaining
-  retry-only expanded netlist, model table and node aliases before output.
+  expanded-origin map. It also releases the retry-only expanded netlist, model
+  table and node aliases during the transient; if a timestep retry occurs, the
+  CLI reparses the original input on demand.
+- **Generic components and setup metadata are released at block setup.**
+  Once block state has copied the compact devices and current controls, the
+  large generic component variant, node map, connectivity map and (after their
+  last use) compact device arrays are freed. Transmission-line circuits keep the
+  generic devices until their line setup is complete. This is what takes MAC
+  MCM below 70 MiB without changing its output.
 - **Output consumes histories instead of stacking on them.** The CLI tracks
   the last use of each retained matrix and source-current history. After the
   final trace that needs a history is built, that history is freed; output
   conversion therefore does not coexist with every solver history at peak.
   Library callers keep the default behavior and can opt in with the
   `Output(..., true)` / `write_output(..., true)` overloads.
-- **Solver and matrix state are released before formatting.** After the
-  transient, the CLI frees KLU numeric/symbolic state, block and compact-device
-  buffers, matrix/component storage, and sparse rows; only the requested result
-  histories and trace metadata remain for output.
+- **Result histories and solver scratch are compact.** The per-unknown result
+  history uses a pointer-sized handle instead of an inline optional vector, and
+  the transient graph uses 32-bit scratch indices with exact capacity
+  reservations. After the transient, the CLI frees KLU numeric/symbolic state,
+  block and compact-device buffers, matrix/component storage, and sparse rows;
+  only the requested result histories and trace metadata remain for output.
 - **The default allocator is the system allocator.** jemalloc can reduce
   allocation overhead for allocation-heavy workloads, but it retains more dirty
   pages and increased measured RSS by several MiB. It remains available with

@@ -30,15 +30,18 @@ unrequested histories. Allocation failures produce an error with the requested
 size. An operating-system out-of-memory termination cannot be caught by JoSIM.
 
 Peak memory is not just the transient working set. The CLI releases cold
-parse-time layout before matrix construction, releases retry-only netlist and
-model data after the transient, and drops matrix/component and solver state
+parse-time layout before matrix construction, releases the retry-only expanded
+netlist, model table and node aliases during the transient (and reparses the
+original input only if a timestep retry needs them), releases generic devices
+and setup metadata once block state has copied them, and drops solver state
 before formatting. During output conversion, each requested matrix and
 source-current history is reference-counted and freed after the last trace that
-uses it. This prevents all input histories and all output traces from being
-live at the same time. Library callers keep the default history-retention
-behavior unless they opt into the `Output(..., true)`/`write_output(..., true)`
-overloads. These changes preserve double arithmetic and output values; there is
-no lossy compression. See [Memory wins](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins)
+uses it. Result histories use pointer-sized slots rather than inline optionals.
+This prevents all input histories and all output traces from being live at the
+same time. Library callers keep the default history-retention behavior unless
+they opt into the `Output(..., true)`/`write_output(..., true)` overloads.
+These changes preserve double arithmetic and output values; there is no lossy
+compression. See [Memory wins](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins)
 and [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md)
 for the measurements and the full list of storage tricks.
 
@@ -169,7 +172,7 @@ rounded line delays, took 75.988 s (about 8.31× stock), but its maximum current
 error was 3.70 × 10⁻⁶ A. Use `-r` when stock-matching arithmetic is required.
 The archived stock run used for the memory comparison took 723.883 s and peaked
 at 27,184,084 KiB; the 631.309 s figure is a separate clean stock run. The
-current memory-default build measured 78.395 s (median of three) on the reduced
+current memory-default build measured 77.521 s (median of three) on the reduced
 path and 463.702 s on the byte-identical `-r` path.
 The optional fractional line-delay comparison is described in
 [Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy) and the
@@ -196,36 +199,36 @@ unknowns and matched stock's complete CSV, including its SHA-256 digest.
 End-to-end peak RSS on the same host, measured with the stock JoSIM 3.1.0
 binary and the default system-allocator Turbo build (`-m -V 1`, one worker)
 pinned to one logical CPU. Rows are medians of three paired runs, except the
-8-bit KSA stock row (one current run), the full-AQFP stock rows (one archived
-run, because stock peaks near 26 GiB), and the full-AQFP reference-path Turbo
-row (one run). The full records and harness are in
+8-bit KSA stock row (one archived voltage-deck run), the full-AQFP stock rows
+(one archived run, because stock peaks near 26 GiB), and the full-AQFP
+reference-path Turbo row (one earlier run). The full records and harness are in
 [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
 
-| Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup |
-|---|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | 37.19 MiB | 28.50 MiB | 23.4% | 15.51× |
-| 8-bit PCL Kogge–Stone adder | 140.45 MiB | 111.29 MiB | 20.8% | 14.44× |
-| 4-bit Kogge–Stone adder | 66.64 MiB | 49.02 MiB | 26.4% | 8.74× |
-| JTL string | 48.03 MiB | 45.86 MiB | 4.5% | 10.43× |
-| gen_pp_ipht | 87.67 MiB | 79.57 MiB | 9.2% | 9.52× |
-| 5,672-junction MAC MCM | 140.93 MiB | 125.02 MiB | 11.3% | 10.54× |
-| 32-bit AQFP KSA, 3.587 ns (reduced) | 26,546.96 MiB | 379.20 MiB | 98.6% | 9.23× |
-| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× |
+| Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup | Accuracy vs stock |
+|---|---:|---:|---:|---:|---|
+| 1,060-junction MUX testbench | 36.97 MiB | 22.80 MiB | 38.3% | 15.47× | byte-identical |
+| 8-bit PCL Kogge–Stone adder | 140.86 MiB | 102.87 MiB | 27.0% | 14.93× | 1 × 10⁻¹⁰ V |
+| 4-bit Kogge–Stone adder | 65.15 MiB | 31.96 MiB | 50.9% | 8.86× | 1 × 10⁻¹² V |
+| JTL string | 47.61 MiB | 27.55 MiB | 42.1% | 10.29× | 1 × 10⁻¹⁶ V |
+| gen_pp_ipht | 87.30 MiB | 45.00 MiB | 48.5% | 8.77× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | 141.08 MiB | 69.85 MiB | 50.5% | 10.59× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 274.40 MiB | 99.0% | 9.34× | 3.70 × 10⁻⁶ A |
+| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× | byte-identical |
 
-The full 3.587 ns AQFP stock run took 723.883 s and peaked at 27,184,084 KiB;
-Turbo used the default reduced path and took 78.395 s (median of three). Its
-maximum current error on this deck is 3.70 × 10⁻⁶ A; use `-r` for stock-matching
-arithmetic. The `-r` run took 463.702 s with a byte-identical CSV but still
-peaked at 26,030 MiB because `-r` disables the reduced block runtime. Stock and
-`-r` retain unrequested internal histories for all 7,517 transmission lines;
-that is roughly 30,000 line histories at 114,796 samples, or about 26 GiB. The
-CLI block runtime keeps only requested traces and bounded delay buffers, which
-is the main source of the full-AQFP memory drop; the other benchmarked circuits
-have 0–241 lines and are dominated by requested histories and solver/component
-storage. The transient still retains its complete internal history while it
-runs, so a decimated print grid does not reduce that working set yet. The
-output and cold-state releases above reduce peak around and after the solve.
-The memory tricks are detailed in the
+\* The huge full-AQFP reduction is dominated by stock JoSIM retaining
+unrequested internal histories for all 7,517 ideal transmission lines; stock
+and the scalar `-r` path keep roughly 30,000 line histories at 114,796 samples,
+or about 26 GiB. The CLI block runtime keeps only requested traces and bounded
+delay buffers, so this is primarily stock JoSIM's unoptimized handling of ideal
+transmission lines, not the new compact component-storage changes. The full 3.587 ns AQFP stock run
+took 723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path
+and took 77.521 s (median of three). Its maximum current error on this deck is
+3.70 × 10⁻⁶ A; use `-r` for stock-matching arithmetic. The `-r` run took
+463.702 s with a byte-identical CSV but still peaked at 26,030 MiB. The
+transient still retains its complete internal history while it runs, so a
+decimated print grid does not reduce that working set yet. The output and
+cold-state releases above reduce peak around and after the solve. The memory
+tricks are detailed in the
 [README memory section](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins).
 
 ### Standalone example benchmarks
