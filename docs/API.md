@@ -17,7 +17,7 @@ Shared libraries use ABI version 11 on this branch (upstream 3.1 uses 4).
 ## Running a circuit
 
 The command-line entry point in
-[src/josim.cpp](../src/josim.cpp)
+[src/josim.cpp](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/src/josim.cpp)
 shows the complete sequence: parse input, expand the main design, identify the
 transient settings, create the matrix and run the simulation.
 

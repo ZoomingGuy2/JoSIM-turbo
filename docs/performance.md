@@ -107,7 +107,7 @@ and affine-expression plans use flat sorted sparse storage.
 
 The baseline is the official Linux x86-64 binary from the
 [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0).
-The [runtime table](../README.md#benchmarks) and the six-circuit table below use
+The [runtime table](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#benchmarks) and the six-circuit table below use
 medians of repeated paired end-to-end runs pinned to logical CPU 0 of an Intel
 Core i9-12900K, with one Turbo worker. Stock and Turbo ran the same deck,
 requested timestep and output grid, and their run order alternated between
@@ -155,8 +155,8 @@ The reduced fast path, previously selected with `-c` and using the default
 rounded line delays, took 75.988 s (about 8.31× stock), but its maximum current
 error was 3.70 × 10⁻⁶ A. Use `-r` when stock-matching arithmetic is required.
 The optional fractional line-delay comparison is described in
-[Accuracy](../README.md#accuracy) and the
-[accuracy benchmark](../benchmarks/accuracy/README.md).
+[Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy) and the
+[accuracy benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md).
 
 The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
 its published SHA-256. Its executable has SHA-256
@@ -182,11 +182,11 @@ output) are repeated here for convenience.
 
 | Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max absolute error |
 |---|---:|---:|---:|---:|
-| [ex_gen_pp_ipht.cir](../test/ex_gen_pp_ipht.cir) | 5,680.6 | 605.6 | 9.38× | 1 × 10⁻¹² V |
-| [ex_jtl_string.cir](../test/ex_jtl_string.cir) | 4,705.0 | 429.5 | 10.96× | 1 × 10⁻¹⁶ V |
-| [ex_ksa4bit.cir](../test/ex_ksa4bit.cir) | 2,602.4 | 278.4 | 9.35× | 1 × 10⁻¹² V |
+| [ex_gen_pp_ipht.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir) | 5,680.6 | 605.6 | 9.38× | 1 × 10⁻¹² V |
+| [ex_jtl_string.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir) | 4,705.0 | 429.5 | 10.96× | 1 × 10⁻¹⁶ V |
+| [ex_ksa4bit.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) | 2,602.4 | 278.4 | 9.35× | 1 × 10⁻¹² V |
 
-[`ex_jtl_basic.cir`](../test/ex_jtl_basic.cir) includes a 480-point model I–V
+[`ex_jtl_basic.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_basic.cir) includes a 480-point model I–V
 sweep before its two-junction transient. To time only the transient, remove the
 `.IV` directive from a scratch copy.
 
@@ -196,17 +196,17 @@ Lossless-line delays are rounded to the nearest internal timestep by default.
 The optional `-A`/`--accuracy` flag keeps fractional delays, using accepted
 history interpolation and implicit current-sample coupling for sub-step
 delays. On the
-[AQFP Sum 11 four-junction benchmark](../benchmarks/accuracy/README.md),
+[AQFP Sum 11 four-junction benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md),
 enabling the flag reduced the 3339 ps current error against the WRspice
 physical-delay reference from 1.626582 µA to 0.183397 µA. It is intentionally
-off by default; see [Accuracy](../README.md#accuracy) for the comparison table
+off by default; see [Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy) for the comparison table
 and the benchmark runner.
 
 ## Reproducing a comparison
 
 Run both binaries on the same netlist with the same requested transient and
 print settings, and pin each run to the same core. For example, the public
-[4-bit Kogge–Stone adder](../test/ex_ksa4bit.cir) can be run as follows using
+[4-bit Kogge–Stone adder](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) can be run as follows using
 absolute paths to the binaries:
 
 ```sh
