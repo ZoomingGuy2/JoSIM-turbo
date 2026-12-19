@@ -247,7 +247,7 @@ def main():
     mode.add_argument("--download-only", action="store_true")
     mode.add_argument("--execute-only", action="store_true")
     args = parser.parse_args()
-    if not re.fullmatch(r"v\d+\.\d+(?:\.\d+)?", args.tag) or not re.fullmatch(r"[0-9a-f]{40}", args.revision):
+    if not re.fullmatch(r"v\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?", args.tag) or not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("Use an existing v<version> tag and its full lowercase source revision")
     work, output = args.work_dir.resolve(), args.output.resolve()
     result = {"status": "running", "tag": args.tag, "revision": args.revision, "target": args.target,
