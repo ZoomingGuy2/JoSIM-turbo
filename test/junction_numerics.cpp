@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 #include <JoSIM/Constants.hpp>
 #include <JoSIM/Input.hpp>
+#include <JoSIM/JJ.hpp>
 #include <JoSIM/Matrix.hpp>
 #include <JoSIM/Simulation.hpp>
 
@@ -137,10 +138,38 @@ static double rsj_current_bias(AnalysisType mode, double h, double bias) {
     return periodError;
 }
 
+static void legacy_jj_api() {
+    Input input(AnalysisType::Phase, 0, true);
+    input.transSim.tstep(1e-12);
+    input.transSim.tstop(5e-12);
+    input.transSim.startup(false);
+    Model model;
+    model.modelName("JM");
+    model.rtype(0);
+    model.ic(1e-4);
+    model.rn(10);
+    model.c(1e-13);
+    input.netlist.models_new.emplace_back(model, std::nullopt);
+    input.netlist.expNetlist = {{{"V1", "N", "0", "DC", "0"}, std::nullopt},
+                               {{"B1", "N", "0", "JM"}, std::nullopt}};
+    Matrix matrix;
+    matrix.create_matrix(input);
+    tokens_t tokens{"B2", "N", "0", "JM"};
+    std::pair<tokens_t, string_o> line{tokens, std::nullopt};
+    std::unordered_set<std::string> labels;
+    nodeconnections connections = matrix.nc;
+    Spread spread = matrix.spread;
+    int64_t branch = 0;
+    JJ legacy(line, NodeConfig::POSGND, matrix.nm, labels, connections, input, spread, branch);
+    legacy.set_model(tokens_t{"JM"}, input.netlist.models_new, std::nullopt);
+    require(legacy.model_.ic() == model.ic(), "Legacy JJ model setter did not select the model");
+}
+
 int main(int argc, char** argv) {
     try {
         const std::string selected = argc == 1 ? "all" : argv[1];
         require(argc <= 2 && (selected == "all" || selected == "constant" || selected == "rsj"), "Unknown junction test selection");
+        legacy_jj_api();
         std::cout << std::setprecision(17);
         if (selected == "all" || selected == "constant") {
             std::cout << "mode,voltage_V,h_s,steps,phase_drift_rad,tolerance_rad,current_residual_A,KCL_A,voltage_error_V\n";
