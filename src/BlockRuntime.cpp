@@ -24,6 +24,12 @@
 #include <sched.h>
 #endif
 
+#ifdef _MSC_VER
+#define JOSIM_BLOCK_NOINLINE __declspec(noinline)
+#else
+#define JOSIM_BLOCK_NOINLINE __attribute__((noinline))
+#endif
+
 using namespace JoSIM;
 
 namespace {
@@ -92,6 +98,7 @@ struct CapacitorState {
     size_t device, positive, negative, current;
     double pn1_, pn2_, pn3_, pn4_, pn5_, pn6_, pn7_;
 };
+#ifdef JOSIM_AVX2_DEVICES
 struct CapacitorPacket {
     std::array<int32_t,4> positive,negative,current;
     std::array<double,4> pn1,pn2,pn3,pn4,pn5,pn6,pn7;
@@ -131,6 +138,7 @@ struct CapacitorPacket {
         }
     }
 };
+#endif
 struct LinePort {
     size_t row,positiveNode,negativeNode;
 
@@ -341,6 +349,7 @@ struct Voltage {
     size_t device, positive, negative, current, source;
     double pn1, pn2, pn3, pn4, nextPhase=0.0;
 };
+#ifdef JOSIM_AVX2_DEVICES
 struct VoltagePacket {
     std::array<int32_t,4> positive,negative,current,sourceIndex;
     std::array<double,4> pn1,pn2,pn3,pn4,nextPhase;
@@ -372,6 +381,7 @@ struct VoltagePacket {
         }
     }
 };
+#endif
 #ifdef JOSIM_AVX2_DEVICES
 __attribute__((target("avx2")))
 inline void advance_resistor_packets(ResistorPacket* packets,size_t count,const double* x,double* rhs,bool keepCold) {
@@ -441,7 +451,7 @@ struct Block {
             && std::all_of(phases.begin(),phases.end(),[&](const Phase& d) { return zero({d.pn1,d.pn2}); });
     }
 
-    __attribute__((noinline))
+    JOSIM_BLOCK_NOINLINE
     static bool prepare_junction_scalar(detail::Junction& junction,
                                         const double* x,double* rhs,double* nz,
                                         double advance,bool checkAdvance,bool keepColdHistory,
