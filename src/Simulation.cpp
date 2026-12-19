@@ -119,6 +119,26 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
     }
 }
 
+void Simulation::release_runtime_storage() {
+    if (Numeric_) { klu_l_free_numeric(&Numeric_, &Common_); Numeric_ = nullptr; }
+    if (Symbolic_) { klu_l_free_symbolic(&Symbolic_, &Common_); Symbolic_ = nullptr; }
+    driven_ = DrivenInductors{};
+    std::vector<double>().swap(x_);
+    std::vector<double>().swap(b_);
+    std::vector<double>().swap(trial_);
+    std::vector<double>().swap(candidate_);
+    std::vector<double>().swap(next_);
+    std::vector<double>().swap(residuals_);
+    std::vector<double>().swap(tolerances_);
+    std::vector<double>().swap(nextResiduals_);
+    std::vector<CompactJunction>().swap(compactJunctions_);
+    std::vector<CompactResistor>().swap(compactResistors_);
+    std::vector<ThermalJunction>().swap(thermalJunctions_);
+    std::vector<int64_t>().swap(genericJunctions_);
+    std::vector<int64_t>().swap(genericResistors_);
+    std::vector<int64_t>().swap(nonlinearInductors_);
+}
+
 void Simulation::factorize(Matrix& mObj) {
     if (driven_.active()) { driven_.refresh(mObj); }
     auto& rp = driven_.active() ? driven_.rp : mObj.rp;

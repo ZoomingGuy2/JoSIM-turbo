@@ -554,3 +554,12 @@ void Matrix::create_rp() {
         }
     }
 }
+
+void Matrix::release_simulation_storage() {
+    components = Components{};
+    std::vector<Function>().swap(sourcegen);
+    std::vector<double>().swap(nz);
+    std::vector<int64_t>().swap(ci);
+    std::vector<int64_t>().swap(rp);
+    std::vector<std::vector<std::pair<double, int64_t>>>().swap(nc);
+}

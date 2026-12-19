@@ -36,6 +36,9 @@ int main(int argc, const char** argv) {
         IV ivObj(iObj);
         // Identify the simulation parameters
         Transient::identify_simulation(iObj.controls, iObj.transSim, iObj.parameters);
+        // Drop cold parse-time layout before the matrix and transient histories
+        // are allocated. The expanded netlist and model table remain for retry.
+        iObj.netlist.release_layout();
         // Create matrix object
         Matrix mObj;
         // Create the matrix in csr format
@@ -68,8 +71,13 @@ int main(int argc, const char** argv) {
             std::cout << "Effective timestep (s): " << Misc::precise_to_string(iObj.transSim.tstep())
                       << "\nComputed samples: " << sObj.results.timeAxis.size() << "\n";
         }
+        // The transient result already owns the requested histories; release
+        // solver and matrix/component storage before output buffers grow.
+        sObj.release_runtime_storage();
+        mObj.release_simulation_storage();
+        iObj.netlist.release_retry_data();
         // Create an output object
-        Output     oObj(iObj, mObj, sObj);
+        Output     oObj(iObj, mObj, sObj, true);
         // Finish
         return 0;
     } catch (std::runtime_error& formattedMessage) {

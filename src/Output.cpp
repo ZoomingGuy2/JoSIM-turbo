@@ -28,11 +28,13 @@
 
 using namespace JoSIM;
 
-Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj) {
+Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj) : Output(iObj, mObj, sObj, false) {}
+
+Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj, bool releaseHistory) {
     if (iObj.cli_output_file) { iObj.ensure_safe_output(iObj.cli_output_file.value().name()); }
     for (auto& output : iObj.output_files) { iObj.ensure_safe_output(output.name()); }
     // Write the output in type agnostic format
-    write_output(iObj, mObj, sObj);
+    write_output(iObj, mObj, sObj, releaseHistory);
     // Format the output into the relevant type
     if (iObj.cli_output_file) {
         if (iObj.cli_output_file.value().type() == FileOutputType::Csv) {
@@ -58,11 +60,20 @@ Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj) {
 }
 
 void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj) {
+    write_output(iObj, mObj, sObj, false);
+}
+
+void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, bool releaseHistory) {
     // Shorthand
     auto&   x           = sObj.results.xVector;
     auto&   t           = sObj.results.timeAxis;
     auto&   tran        = iObj.transSim;
     tran.validate_output();
+    const auto visit_indices = [&](const RelevantTrace& trace, auto&& visit) {
+        if (trace.index1 && *trace.index1 >= 0) { visit(*trace.index1); }
+        if (trace.index2 && *trace.index2 >= 0) { visit(*trace.index2); }
+        if (trace.variableIndex && *trace.variableIndex >= 0) { visit(*trace.variableIndex); }
+    };
     if (t.empty()) { Errors::control_errors(ControlErrors::TRANS_ERROR, "Output contains no simulation samples"); }
     const auto phase_at = [&](int64_t index, int64_t sample) {
         if (index < 0) { return 0.0; }
@@ -125,6 +136,27 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj) {
         for (const auto& trace : mObj.relevantTraces) {
             requests.emplace_back(trace, false);
             if (trace.subtract) { requests.emplace_back(*trace.subtract, true); }
+        }
+        std::vector<size_t> usage, sourceUsage;
+        const auto count_trace = [&](const RelevantTrace& trace) {
+            visit_indices(trace, [&](int64_t index) { ++usage[static_cast<size_t>(index)]; });
+            if (trace.sourceIndex) { ++sourceUsage[static_cast<size_t>(*trace.sourceIndex)]; }
+        };
+        if (releaseHistory) {
+            usage.assign(x.size(), 0);
+            sourceUsage.assign(sObj.results.sourceCurrents.size(), 0);
+            for (const auto& trace : mObj.relevantTraces) {
+                count_trace(trace);
+                if (trace.subtract) { count_trace(*trace.subtract); }
+            }
+            for (size_t index = 0; index < x.size(); ++index) {
+                if (x[index] && usage[index] == 0) { x[index].reset(); }
+            }
+            for (size_t index = 0; index < sObj.results.sourceCurrents.size(); ++index) {
+                if (sObj.results.sourceCurrents[index] && sourceUsage[index] == 0) {
+                    sObj.results.sourceCurrents[index].reset();
+                }
+            }
         }
         // Create progress bar
         ProgressBar bar;
@@ -316,6 +348,18 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj) {
                 for (size_t sample = 0; sample < first.size(); ++sample) { first.at(sample) -= second.at(sample); }
                 traces.pop_back();
             }
+            if (releaseHistory) {
+                visit_indices(i, [&](int64_t index) {
+                    auto& count = usage[static_cast<size_t>(index)];
+                    if (count > 0 && --count == 0) { x[static_cast<size_t>(index)].reset(); }
+                });
+                if (i.sourceIndex) {
+                    auto& count = sourceUsage[static_cast<size_t>(*i.sourceIndex)];
+                    if (count > 0 && --count == 0) {
+                        sObj.results.sourceCurrents[static_cast<size_t>(*i.sourceIndex)].reset();
+                    }
+                }
+            }
             ++cc;
         }
         if (!iObj.argMin) {
@@ -323,6 +367,14 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj) {
             std::cout << "\n";
         }
     } else {
+        std::vector<size_t> usage;
+        if (releaseHistory) {
+            usage.assign(x.size(), 0);
+            for (const auto& node : mObj.nm) { ++usage[static_cast<size_t>(node.second)]; }
+            for (size_t index = 0; index < x.size(); ++index) {
+                if (x[index] && usage[index] == 0) { x[index].reset(); }
+            }
+        }
         ProgressBar bar;
         if (!iObj.argMin) {
             bar.set_bar_width(30);
@@ -357,6 +409,10 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj) {
                     accumulator += firwindow.at(k) * x.at(i.second).value().at(jk);
                 }
                 traces.back().data_.emplace_back(accumulator);
+            }
+            if (releaseHistory) {
+                auto& count = usage[static_cast<size_t>(i.second)];
+                if (count > 0 && --count == 0) { x[static_cast<size_t>(i.second)].reset(); }
             }
             ++cc;
         }

@@ -141,6 +141,7 @@ void Netlist::expand_maindesign(param_map& parameters) {
 }
 
 void Netlist::expand_design(param_map& parameters, bool scoped) {
+    maindesignLines = static_cast<int64_t>(maindesign.size());
     expand_subcircuits();
     std::unordered_map<std::string, std::vector<std::pair<std::string, Parameter>>> definitions;
     std::vector<ParameterName> globals;
@@ -319,7 +320,22 @@ void Netlist::sanity_check_subcircuits() {
     }
 }
 
-void Netlist::sanity_check(Components components) {
+void Netlist::release_layout() {
+    std::vector<tokens_t>().swap(maindesign);
+    std::unordered_map<std::string, Subcircuit>().swap(subcircuits);
+    std::unordered_map<std::string, int64_t>().swap(subcktLookup);
+    std::unordered_map<std::pair<std::string, string_o>, tokens_t, pair_hash>().swap(models);
+    std::vector<std::pair<std::string, std::string>>().swap(expandedOrigins);
+    tokens_t().swap(subckts);
+}
+
+void Netlist::release_retry_data() {
+    std::vector<std::pair<tokens_t, string_o>>().swap(expNetlist);
+    std::vector<std::pair<Model, string_o>>().swap(models_new);
+    s_map().swap(nodeAliases);
+}
+
+void Netlist::sanity_check(const Components& components) {
     if (!sanityCheck) { return; }
 
     // Update node counts in main design

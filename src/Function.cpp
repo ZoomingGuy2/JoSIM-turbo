@@ -17,6 +17,24 @@
 
 using namespace JoSIM;
 
+Function::Function(const Function& other)
+    : fType_(other.fType_), timeValues_(other.timeValues_), ampValues_(other.ampValues_),
+      miscValues_(other.miscValues_), segment_(other.segment_) {
+    if (other.pnoise_) { pnoise_ = std::make_unique<PNoiseState>(*other.pnoise_); }
+}
+
+Function& Function::operator=(const Function& other) {
+    if (this != &other) {
+        fType_ = other.fType_;
+        timeValues_ = other.timeValues_;
+        ampValues_ = other.ampValues_;
+        miscValues_ = other.miscValues_;
+        segment_ = other.segment_;
+        pnoise_ = other.pnoise_ ? std::make_unique<PNoiseState>(*other.pnoise_) : nullptr;
+    }
+    return *this;
+}
+
 static int noise_process_count(double value) {
     if (!std::isfinite(value) || std::floor(value) != value || value < 4.0 || value > 512.0) {
         Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "N must be an integer from 4 to 512");
@@ -474,7 +492,7 @@ void Function::initialize_pnoise(PNoiseState& st) {
         y2 += st.y[k];
     }
     miscValues_ = {y1, y2, st.td, st.td + st.dt};
-    pnoise_ = std::move(st);
+    pnoise_ = std::make_unique<PNoiseState>(std::move(st));
 }
 
 void Function::parse_pnoise(const tokens_t& t, const Input& iObj, const string_o& s) {

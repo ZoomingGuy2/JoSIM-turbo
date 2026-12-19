@@ -46,6 +46,9 @@ class Matrix {
     void reduce_step(Input& iObj);
     void create_csr();
     void create_nz();
+    // Drop solver/component storage after a CLI simulation has finished. The
+    // output stage needs only the trace metadata and node map.
+    void release_simulation_storage();
     // Synchronize one coefficient after a device changes its numeric stamp.
     void update_coefficient(size_t device, size_t localIndex, double value);
     void create_ci();

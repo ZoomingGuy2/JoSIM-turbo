@@ -5,6 +5,7 @@
 
 #include "Input.hpp"
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -51,6 +52,12 @@ struct PNoiseState {
 
 class Function {
   public:
+    Function(const Function& other);
+    Function& operator=(const Function& other);
+    Function(Function&&) noexcept = default;
+    Function& operator=(Function&&) noexcept = default;
+    ~Function() = default;
+
     struct NoiseInterpolation {
         double time,begin=0.0,end=0.0,fraction=0.0;
         bool valid=false;
@@ -61,7 +68,7 @@ class Function {
     std::vector<double>        timeValues_;
     std::vector<double>        ampValues_;
     std::vector<double>        miscValues_;
-    std::optional<PNoiseState> pnoise_;
+    std::unique_ptr<PNoiseState> pnoise_;
     size_t                    segment_ = 0;
     size_t                    find_segment(double x);
 

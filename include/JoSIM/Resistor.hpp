@@ -6,6 +6,7 @@
 #include "JoSIM/AnalysisType.hpp"
 #include "JoSIM/BasicComponent.hpp"
 #include "JoSIM/Function.hpp"
+#include "JoSIM/IndirectFunction.hpp"
 #include "JoSIM/Input.hpp"
 #include "JoSIM/ParameterName.hpp"
 #include "JoSIM/Parameters.hpp"
@@ -42,7 +43,7 @@ class Resistor : public BasicComponent {
 
   public:
     double                  pn1_ = 0.0, pn2_ = 0.0, pn3_ = 0.0, pn4_ = 0.0;
-    std::optional<Function> thermalNoise;
+    IndirectFunction thermalNoise;
 
     Resistor(const std::pair<tokens_t, string_o>& s,
              const NodeConfig&                    ncon,

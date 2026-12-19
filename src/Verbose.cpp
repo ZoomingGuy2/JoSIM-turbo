@@ -30,7 +30,7 @@ void Verbose::handle_verbosity(const int64_t& vl, const Input& iObj, const Matri
 void Verbose::print_circuit_stats(const Input& iObj, const Matrix& mObj) {
     std::cout << "Printing circuit statistics:" << std::endl;
     // Print the total main design lines
-    std::cout << std::left << std::setw(26) << "Main design lines:" << iObj.netlist.maindesign.size() << "\n";
+    std::cout << std::left << std::setw(26) << "Main design lines:" << iObj.netlist.maindesignLines << "\n";
     // Print the total number of subcircuits lines
     std::cout << std::left << std::setw(26) << "Subcircuit count:" << iObj.netlist.subcktTotal << "\n";
     // Print the total component count

@@ -4,6 +4,7 @@
 #include <JoSIM/Constants.hpp>
 #include <JoSIM/IV.hpp>
 #include <JoSIM/Input.hpp>
+#include <JoSIM/Function.hpp>
 #include <JoSIM/Matrix.hpp>
 #include <JoSIM/Model.hpp>
 #include <JoSIM/Output.hpp>
@@ -483,6 +484,45 @@ void scoped_and_legacy_expansion() {
     JoSIM::create_parameter({".PARAM", "RES=UNKNOWN"}, run.parameters, "CELL");
     must_throw([&] { run.netlist.expand_maindesign(run.parameters); }, "RES |X1");
 }
+void function_deep_copy() {
+    auto run = input();
+    run.transSim.tstop(100e-12);
+    JoSIM::Function original;
+    original.parse_function("PNOISE(1 1 0 1p 100p 8)", run, std::nullopt);
+    JoSIM::Function copied(original);
+    JoSIM::Function assigned;
+    assigned = original;
+    for (double time : {2e-12, 6e-12}) {
+        JoSIM::Rng::start_run(123);
+        const double first = copied.value(time);
+        JoSIM::Rng::start_run(123);
+        const double second = assigned.value(time);
+        if (std::abs(first - second) > 1e-12 * (1 + std::abs(first))) {
+            throw std::runtime_error("Function copy does not preserve independent PNOISE state");
+        }
+    }
+}
+
+void release_output_history() {
+    auto run = input();
+    run.argAnal = JoSIM::AnalysisType::Phase;
+    run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
+                             {{"R1", "N", "0", "10"}, std::nullopt}};
+    JoSIM::Matrix matrix;
+    matrix.create_matrix(run);
+    JoSIM::Simulation simulation(run, matrix);
+    run.controls = {{"PRINT", "V(N)"}};
+    JoSIM::find_relevant_traces(run, matrix);
+    JoSIM::Output output;
+    output.write_output(run, matrix, simulation, true);
+    if (output.traces.size() != 2 || output.traces.at(1).data_.empty()) {
+        throw std::runtime_error("Released output history lost its trace");
+    }
+    if (simulation.results.xVector.at(matrix.nm.at("N"))) {
+        throw std::runtime_error("Consumed output history was retained");
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -501,6 +541,8 @@ int main(int argc, char** argv) {
             if (selected == "all" || selected == "cli") { cli_values(); }
             if (selected == "all" || selected == "output") { output_flush_failure(); }
             if (selected == "all" || selected == "output") { nonfinite_derived_output(); }
+            if (selected == "all" || selected == "output") { release_output_history(); }
+            if (selected == "all" || selected == "noise") { function_deep_copy(); }
             if (selected == "all" || selected == "progress") { progress_worker_lifetime(); }
             if (selected == "all" || selected == "inductor") { inductor_timestep_stamp(); }
             if (selected == "all" || selected == "transient") { invalid_transient(); }

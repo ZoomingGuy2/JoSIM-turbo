@@ -170,7 +170,7 @@ endif()
 
 # Properties
 set_target_properties(josim PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
-set(JOSIM_ABI_VERSION 11) # Delay-accuracy options change public Input/transmission-line layouts.
+set(JOSIM_ABI_VERSION 12) # Out-of-line noise state and compact component layouts change public headers.
 set_target_properties(josim PROPERTIES VERSION ${JOSIM_ABI_VERSION}.0.0 SOVERSION ${JOSIM_ABI_VERSION})
 make_target_static(josim)
 target_add_warnings(josim)
@@ -203,9 +203,11 @@ make_target_static(josim-cli)
 target_add_warnings(josim-cli)
 josim_instrument_target(josim-cli)
 
-# Optional allocator: jemalloc reduces setup/allocation overhead for large
-# netlists while leaving arithmetic unchanged.
-option(JOSIM_USE_JEMALLOC "Link jemalloc when available" ON)
+# Optional allocator: jemalloc can reduce setup/allocation overhead for large
+# netlists, at the cost of retaining more dirty pages. The default glibc
+# allocator gives the lowest peak RSS in the memory benchmark; opt in to
+# jemalloc for allocation-heavy, speed-first builds.
+option(JOSIM_USE_JEMALLOC "Link jemalloc when available" OFF)
 if(JOSIM_USE_JEMALLOC)
   find_library(JEMALLOC_LIBRARY NAMES jemalloc)
   if(JEMALLOC_LIBRARY)

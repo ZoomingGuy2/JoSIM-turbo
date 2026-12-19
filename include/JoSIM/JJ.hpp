@@ -6,6 +6,7 @@
 #include "JoSIM/AnalysisType.hpp"
 #include "JoSIM/BasicComponent.hpp"
 #include "JoSIM/Function.hpp"
+#include "JoSIM/IndirectFunction.hpp"
 #include "JoSIM/Input.hpp"
 #include "JoSIM/Model.hpp"
 #include "JoSIM/ParameterName.hpp"
@@ -67,8 +68,8 @@ class JJ : public BasicComponent {
     double                  vn1_ = 0.0, vn2_ = vn1_, vn3_ = vn2_, vn4_ = vn3_, vn5_ = vn4_, vn6_ = vn5_;
     double                  it_ = 0.0;
     JoSIM::AnalysisType     at_;
-    std::optional<Function> thermalNoise;
-    std::optional<Function> icNoise;
+    IndirectFunction thermalNoise;
+    IndirectFunction icNoise;
 
     JJ(const std::pair<tokens_t, string_o>& s,
        const NodeConfig&                    ncon,

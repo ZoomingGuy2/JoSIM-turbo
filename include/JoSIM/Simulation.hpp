@@ -129,6 +129,9 @@ class Simulation {
 
     Simulation(Input& iObj, Matrix& mObj, SimulationOptions options = {});
     const SimulationStatistics& statistics() const { return statistics_; }
+    // The CLI calls this once output histories are the only state it needs.
+    // Library callers can continue to inspect solver-adjacent internals.
+    void release_runtime_storage();
 };
 } // namespace JoSIM
 #endif // JOSIM_SIMULATION_HPP

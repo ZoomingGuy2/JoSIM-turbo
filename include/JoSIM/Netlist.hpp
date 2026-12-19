@@ -74,13 +74,19 @@ class Netlist {
     // Definition scope/component for each expanded line; numeric-only jobs
     // use these bindings without rebuilding connectivity or instance names.
     std::vector<std::pair<std::string,std::string>> expandedOrigins;
+    int64_t maindesignLines = 0;
     int64_t jjCount, compCount, subcktCounter, nestedSubcktCount, subcktTotal = 0;
     bool    containsSubckt, argMin = false;
     Netlist() : jjCount(0), compCount(0), subcktCounter(0), nestedSubcktCount(0), containsSubckt(false) {};
     void expand_subcircuits();
     void expand_maindesign();
     void expand_maindesign(param_map& parameters);
-    void sanity_check(Components components);
+    void sanity_check(const Components& components);
+    // After a CLI build has materialized components and output traces, the
+    // original subcircuit definitions are cold. Keep only the expanded lines,
+    // model table and node aliases needed by timestep retries and trace lookup.
+    void release_layout();
+    void release_retry_data();
 };
 
 } // namespace JoSIM

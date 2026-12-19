@@ -43,7 +43,10 @@ class BasicComponent {
     tokens_t    nodes;
 
     void        set_node_indices(const tokens_t& t, const nodemap& nm, nodeconnections& nc) {
-        nodes = t;
+        // Subcircuit instance labels carry a '|'. Their internal node names are
+        // not needed after matrix construction; the optional sanity check uses
+        // the subcircuit definitions instead. Keep top-level names for it.
+        if (netlistInfo.label_.find('|') == std::string::npos) { nodes = t; }
         switch (indexInfo.nodeConfig_) {
             case NodeConfig::POSGND:
                 indexInfo.posIndex_ = nm.at(t.at(0));
