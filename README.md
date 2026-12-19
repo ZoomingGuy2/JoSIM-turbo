@@ -91,11 +91,10 @@ saved trace sample within `1e-9` absolute of stock JoSIM when transmission-line
 delays are rounded to the timestep (the default). It also treats lower peak
 memory as a first-class goal: the storage changes below preserve the same
 double-precision arithmetic and output semantics rather than trading accuracy
-for a smaller footprint. In the benchmarks below, the fast paths differ by at
-most `1e-10` V and `1e-13` A. The MUX power traces are byte-identical. The
-stock-matching full 32-bit AQFP regression uses the scalar reference path
-(`-r`) so its nonlinear trajectory stays stock-matched rather than relying on
-reduced arithmetic. Use `-A`/`--accuracy` when physical fractional
+for a smaller footprint. In the benchmarks below, the small-circuit fast paths
+differ by at most `1e-10` V and `1e-13` A; the full 32-bit AQFP reduced path has
+a larger current error, shown in its row. The MUX power traces are byte-identical.
+Use `-A`/`--accuracy` when physical fractional
 line delays matter more than compatibility with stock rounding; see
 [Accuracy](#accuracy).
 
@@ -109,49 +108,41 @@ runtime and maximum absolute trace error for the reference suite.
 ## Benchmarks
 
 Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K.
+The Turbo figures below use the final memory-default build: GCC 16.2.1, Release,
+system allocator, no PGO.
 
 | Circuit | Technology | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
 |---|---|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 7.017 s | 0.442 s | 15.86× | byte-identical |
-| 8-bit Kogge–Stone adder | PCL | 195.201 s | 12.975 s | 15.04× | 1 × 10⁻¹⁰ V |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.602 s | 0.278 s | 9.35× | 1 × 10⁻¹² V |
-| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.705 s | 0.429 s | 10.96× | 1 × 10⁻¹⁶ V |
-| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | RSFQ-style | 5.681 s | 0.606 s | 9.38× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | RSFQ | 57.623 s | 5.254 s | 10.97× | 1 × 10⁻¹³ V |
+| 1,060-junction MUX testbench | PCL | 7.004 s | 0.453 s | 15.47× | byte-identical |
+| 8-bit Kogge–Stone adder | PCL | 195.201 s | 13.076 s | 14.93× | 1 × 10⁻¹⁰ V |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.602 s | 0.294 s | 8.86× | 1 × 10⁻¹² V |
+| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.710 s | 0.458 s | 10.29× | 1 × 10⁻¹⁶ V |
+| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | RSFQ-style | 5.669 s | 0.646 s | 8.77× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | RSFQ | 57.805 s | 5.458 s | 10.59× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced) | AQFP | 723.883 s | 77.521 s | 9.34× | 3.70 × 10⁻⁶ A |
 
 Unless noted, this table uses the default rounded transmission-line delays and
-the reduced path for short runs.
+the reduced path.
 
-The 8-bit PCL adder result is from one pair of runs on logical CPU 0 using a
-Release build of Turbo commit `0eff8d5` with jemalloc, `-march=native`, and
-`-ffp-contract=off`. Both simulators ran the full 13.162 ns transient with a
-0.02 ps effective timestep and a 0.1 ps output grid. Across the 16 saved node
-voltage traces, 128 of 2,105,920 values differed.
+The 8-bit PCL adder result uses the voltage-output validation deck. Both
+simulators ran the full 13.162 ns transient with a 0.02 ps effective timestep
+and a 0.1 ps output grid; 128 of 2,105,920 values differed. Its stock figure is
+one archived run and its Turbo figure is the median of three current runs.
 
-The other five circuits use paired end-to-end runs on logical CPU 0, with one
-Turbo worker and the same requested timestep and output grid for both binaries.
-Where runs were repeated, the table reports the medians. The measured Turbo
-binary was built with GCC 16.2.1 in Release mode, linked with jemalloc, and optimized
-with `-march=native`, profile-guided optimization, and `-ffp-contract=off`. The
-contraction setting keeps the scalar reference path's floating-point operations
-stock-matching; the algorithmic changes do not require profile data. That table
-predates the memory-default allocator change; the [memory benchmark](#memory-wins)
-uses the default system-allocator build. See the
+The other circuits use paired end-to-end runs on logical CPU 0, with one Turbo
+worker and the same requested timestep and output grid for both binaries. The
+full AQFP stock baseline is an archived single run; its Turbo figure is the
+median of three current runs. Where runs were repeated, the table reports
+medians. The measured Turbo build uses GCC 16.2.1 in Release mode with the
+default system allocator and no PGO; `-ffp-contract=off` keeps the scalar
+reference path's floating-point operations stock-matching. This is the same
+build used for the [memory benchmark](#memory-wins). See the
 [benchmark methodology](docs/performance.md#measured-results) for repeat counts,
-solver sizes, row counts, and the full-AQFP regression baseline.
+solver sizes, row counts, and the full-AQFP baseline.
 
-The full 3.587 ns AQFP KSA deck (3,588 output rows from 114,796 internal samples)
-is the long-run regression case. The stock baseline took 631.309 s; the final
-stock-matching scalar reference path (`-r`) took 495.981 s with a byte-identical
-CSV (about 1.27×). Coupled-inductor reduction is now automatic by default. The
-reduced fast path, previously selected with `-c` and using the default rounded
-line delays, took 75.988 s (about 8.31×) but raised the maximum current error to
-3.70 × 10⁻⁶ A, so the full deck does not satisfy the 10⁻⁹ trace tolerance on
-the reduced path. Use `-r` when stock-matching arithmetic is required. The
-archived stock run used for the memory comparison below took 723.883 s and
-peaked at 27,184,084 KiB; the 631.309 s figure is a separate clean stock run.
-The current memory-default build measured 77.521 s (median of three) on the
-reduced path and 463.702 s on the byte-identical `-r` path.
+The full 3.587 ns AQFP KSA reduced path has a maximum current error of
+3.70 × 10⁻⁶ A on this deck. Its stock baseline and memory comparison are in
+the next section.
 
 ## Memory wins
 
@@ -162,8 +153,7 @@ Rows are paired stock/Turbo runs on one logical CPU, using medians of three
 repetitions unless noted. RSS is `ru_maxrss` in MiB from `wait4`; the speedup is
 from the same runs. The 8-bit KSA rows use the voltage-output validation deck;
 stock there is one archived run and Turbo is the median of three. The full AQFP
-stock figures are one archived run because stock peaks near 26 GiB there, and
-the full AQFP reference-path Turbo figure is one earlier run.
+stock figures are one archived run because stock peaks near 26 GiB there.
 
 | Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup | Accuracy vs stock |
 |---|---:|---:|---:|---:|---|
@@ -174,23 +164,20 @@ the full AQFP reference-path Turbo figure is one earlier run.
 | [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | 87.30 MiB | 45.00 MiB | 48.5% | 8.77× | 1 × 10⁻¹² V |
 | 5,672-junction MAC MCM | 141.08 MiB | 69.85 MiB | 50.5% | 10.59× | 1 × 10⁻¹³ V |
 | 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 274.40 MiB | 99.0% | 9.34× | 3.70 × 10⁻⁶ A |
-| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× | byte-identical |
 
 \* The full-AQFP reduction is dominated by stock JoSIM retaining unrequested
-internal histories for all 7,517 ideal transmission lines; stock and the scalar
-`-r` path keep roughly 30,000 line histories at 114,796 samples, or about 26 GiB.
-The CLI block runtime keeps only requested traces and bounded delay buffers, so
-this is primarily stock JoSIM's unoptimized handling of ideal transmission
-lines, not the new compact component-storage changes. The full 3.587 ns AQFP stock run took
+internal histories for all 7,517 ideal transmission lines; stock keeps roughly
+30,000 line histories at 114,796 samples, or about 26 GiB. The CLI block runtime
+keeps only requested traces and bounded delay buffers, so this is primarily
+stock JoSIM's unoptimized handling of ideal transmission lines, not the new
+compact component-storage changes. The full 3.587 ns AQFP stock run took
 723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path and
 took 77.521 s (median of three). Its maximum current error on this deck is
-3.70 × 10⁻⁶ A; use `-r` for stock-matching arithmetic. The `-r` run took
-463.702 s with a byte-identical CSV but still peaked at 26,030 MiB. The other
-benchmarked circuits have 0–241 transmission lines, so their peaks are
-dominated by requested histories and solver/component storage instead. The AQFP
-KSA stock peak is a single archived run because rerunning it requires about
-26 GiB of RAM. The MUX output remained byte-identical. All 43 CTest targets pass,
-including the reference-mode and noise regressions. The full measurement data
+3.70 × 10⁻⁶ A. The other benchmarked circuits have 0–241 transmission lines,
+so their peaks are dominated by requested histories and solver/component storage
+instead. The AQFP KSA stock peak is a single archived run because rerunning it
+requires about 26 GiB of RAM. The MUX output remained byte-identical. All 43
+CTest targets pass, including the noise regressions. The full measurement data
 and the reproduction harness are in [benchmarks/memory](benchmarks/memory/README.md).
 
 Where the savings come from:
@@ -198,7 +185,7 @@ Where the savings come from:
 - **Unrequested transmission-line histories are dropped.** The CLI block
   runtime sets `retainLineHistories=false`, keeping requested traces and
   bounded delay buffers rather than every line's internal port/current history.
-  Stock and the scalar `-r` path retain those histories for all lines. This is
+  Stock retains those histories for all lines. This is
   the dominant full-AQFP effect and is much smaller on circuits with few or no
   lines; it is a pre-existing block-runtime behavior rather than one of the new
   component-storage changes below.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.2
 
 - Reduced peak memory without changing floating-point arithmetic or output
   semantics. Colored-noise state and per-component thermal/IC noise functions
@@ -24,11 +24,9 @@
   50.5% lower on MAC MCM, and 99.0% lower on the full 3.587 ns AQFP KSA reduced
   path. The full-AQFP figure is dominated by stock JoSIM retaining unrequested
   histories for its 7,517 ideal transmission lines, not by the new compact
-  component-storage changes. The stock-matching full-AQFP `-r` path remains
-  byte-identical but uses 26,030 MiB versus stock's 26,547 MiB. Runtime remains
-  8.8–15.5× faster than stock on the small reduced-path cases and 9.34× on full
-  AQFP. The 500 ps AQFP prefix was removed from the benchmark set in favor of
-  the full transient.
+  component-storage changes. Runtime remains 8.8–15.5× faster than stock on the
+  small reduced-path cases and 9.34× on full AQFP. The 500 ps AQFP prefix was
+  removed from the benchmark set in favor of the full transient.
 
 
 ## 0.0.1-alpha.1

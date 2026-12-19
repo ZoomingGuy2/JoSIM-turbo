@@ -262,29 +262,5 @@
     },
     "rss_reduction_percent": 98.96635104570748,
     "speedup": 9.337854191045318
-  },
-  "aqfp_full_reference": {
-    "stock": {
-      "seconds": 723.883,
-      "rss_kb": 27184084,
-      "runs": [
-        {
-          "seconds": 723.883,
-          "rss_kb": 27184084
-        }
-      ]
-    },
-    "turbo": {
-      "seconds": 463.7024381910451,
-      "rss_kb": 26655272,
-      "runs": [
-        {
-          "seconds": 463.7024381910451,
-          "rss_kb": 26655272
-        }
-      ]
-    },
-    "rss_reduction_percent": 1.9453000513094398,
-    "speedup": 1.5610937971858598
   }
 }

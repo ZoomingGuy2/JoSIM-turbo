@@ -124,22 +124,16 @@ and affine-expression plans use flat sorted sparse storage.
 
 The baseline is the official Linux x86-64 binary from the
 [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0).
-The [runtime table](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#benchmarks) and the five-circuit table below use
+The [runtime table](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#benchmarks) and the table below use
 medians of repeated paired end-to-end runs pinned to logical CPU 0 of an Intel
 Core i9-12900K, with one Turbo worker. Stock and Turbo ran the same deck,
 requested timestep and output grid, and their run order alternated between
-repetitions to reduce drift. Repeat counts were five for KSA and JTL, three for
-MUX and gen_pp_ipht, and two for MAC MCM. Timings include startup, parsing,
-transient simulation and CSV writing. The full-AQFP baseline and reference
-timings are separate single runs, listed separately below. The performance table used the optional jemalloc build; the memory
-benchmark below uses the default system-allocator build.
-The benchmarked Turbo binary was built from this checkout with GCC 16.2.1 in
-Release mode, linked with jemalloc, and optimized with `-march=native`,
-profile-guided optimization (`-fprofile-generate` training on the timed workloads
-and an AQFP reference run, then `-fprofile-use`), and
-`-ffp-contract=off`. The contraction setting keeps the scalar reference path's
-floating-point operations stock-matching; the algorithmic changes do not
-require profile data. These measurements use the default rounded
+repetitions to reduce drift. Timings include startup, parsing, transient
+simulation and CSV writing. The 8-bit KSA stock baseline is one archived run;
+the full-AQFP stock baseline is one archived run; the other rows use three
+paired runs. The memory and runtime tables use the same final Turbo build:
+GCC 16.2.1 in Release mode, the default system allocator, no PGO, and
+`-ffp-contract=off`. These measurements use the default rounded
 transmission-line delays.
 
 Maximum absolute error is the largest difference across saved trace samples
@@ -148,32 +142,22 @@ appear. `byte-identical` means the complete CSV file has the same SHA-256 digest
 
 | Circuit | Technology | Effective timestep | CSV rows | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 | 7.017 s | 0.442 s | 15.86× | byte-identical |
-| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 | 2.602 s | 0.278 s | 9.35× | 1 × 10⁻¹² V |
-| JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.705 s | 0.429 s | 10.96× | 1 × 10⁻¹⁶ V |
-| gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.681 s | 0.606 s | 9.38× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 57.623 s | 5.254 s | 10.97× | 1 × 10⁻¹³ V |
+| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 | 7.004 s | 0.453 s | 15.47× | byte-identical |
+| 8-bit PCL Kogge–Stone adder | PCL | 0.02 ps | 131,620 | 195.201 s | 13.076 s | 14.93× | 1 × 10⁻¹⁰ V |
+| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 | 2.602 s | 0.294 s | 8.86× | 1 × 10⁻¹² V |
+| JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.710 s | 0.458 s | 10.29× | 1 × 10⁻¹⁶ V |
+| gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.669 s | 0.646 s | 8.77× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 57.805 s | 5.458 s | 10.59× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced) | AQFP | 0.03125 ps | 3,588 | 723.883 s | 77.521 s | 9.34× | 3.70 × 10⁻⁶ A |
 
 The MUX timing deck prints power traces; its complete output is byte-identical.
 The separate MUX voltage-source validation deck has a maximum error of
-1 × 10⁻¹⁶ V.
-The full 3.587 ns AQFP deck is reduced by default; the scalar reference path
-(`-r`) retains
-its 114,796 internal samples and is printed on a 1 ps grid to produce 3,588 CSV
-rows. Its stock baseline and reference timings are from separate single runs,
-not part of the paired five-circuit table:
-
-| Full AQFP reference regression | Stock baseline | Reference path (`-r`) | Speedup | Output |
-|---|---:|---:|---:|---|
-| 32-bit AQFP KSA, 3.587 ns | 631.309 s | 495.981 s | ≈1.27× | byte-identical |
-
-The reduced fast path, previously selected with `-c` and using the default
-rounded line delays, took 75.988 s (about 8.31× stock), but its maximum current
-error was 3.70 × 10⁻⁶ A. Use `-r` when stock-matching arithmetic is required.
-The archived stock run used for the memory comparison took 723.883 s and peaked
-at 27,184,084 KiB; the 631.309 s figure is a separate clean stock run. The
-current memory-default build measured 77.521 s (median of three) on the reduced
-path and 463.702 s on the byte-identical `-r` path.
+1 × 10⁻¹⁶ V. The 8-bit KSA row uses the voltage-output validation deck; its
+stock baseline is one archived run and Turbo is the median of three current
+runs. The full 3.587 ns AQFP deck is reduced by default and printed on a 1 ps
+grid to produce 3,588 CSV rows from 114,796 internal samples; its stock baseline
+is one archived run and Turbo is the median of three current runs. The full
+reduced path has a maximum current error of 3.70 × 10⁻⁶ A.
 The optional fractional line-delay comparison is described in
 [Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy) and the
 [accuracy benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md).
@@ -191,8 +175,7 @@ block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The JTL
 string retained 2,005 of 24,070 unknowns, gen_pp_ipht retained 3,782 of 46,384,
 and the MUX testbench retained 1,028 of 12,278 unknowns in four condensed
 blocks. The full AQFP reduced path retained 40,565 of 111,769 unknowns with
-8,908 SIMD junction updates. The full AQFP reference path retained all 111,769
-unknowns and matched stock's complete CSV, including its SHA-256 digest.
+8,908 SIMD junction updates.
 
 ### Memory benchmark
 
@@ -213,19 +196,16 @@ reference-path Turbo row (one earlier run). The full records and harness are in
 | gen_pp_ipht | 87.30 MiB | 45.00 MiB | 48.5% | 8.77× | 1 × 10⁻¹² V |
 | 5,672-junction MAC MCM | 141.08 MiB | 69.85 MiB | 50.5% | 10.59× | 1 × 10⁻¹³ V |
 | 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 274.40 MiB | 99.0% | 9.34× | 3.70 × 10⁻⁶ A |
-| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× | byte-identical |
 
 \* The huge full-AQFP reduction is dominated by stock JoSIM retaining
 unrequested internal histories for all 7,517 ideal transmission lines; stock
-and the scalar `-r` path keep roughly 30,000 line histories at 114,796 samples,
-or about 26 GiB. The CLI block runtime keeps only requested traces and bounded
-delay buffers, so this is primarily stock JoSIM's unoptimized handling of ideal
-transmission lines, not the new compact component-storage changes. The full 3.587 ns AQFP stock run
+keeps roughly 30,000 line histories at 114,796 samples, or about 26 GiB. The CLI
+block runtime keeps only requested traces and bounded delay buffers, so this is
+primarily stock JoSIM's unoptimized handling of ideal transmission lines, not
+the new compact component-storage changes. The full 3.587 ns AQFP stock run
 took 723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path
 and took 77.521 s (median of three). Its maximum current error on this deck is
-3.70 × 10⁻⁶ A; use `-r` for stock-matching arithmetic. The `-r` run took
-463.702 s with a byte-identical CSV but still peaked at 26,030 MiB. The
-transient still retains its complete internal history while it runs, so a
+3.70 × 10⁻⁶ A. The transient still retains its complete internal history while it runs, so a
 decimated print grid does not reduce that working set yet. The output and
 cold-state releases above reduce peak around and after the solve. The memory
 tricks are detailed in the
@@ -239,9 +219,9 @@ output) are repeated here for convenience.
 
 | Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max absolute error |
 |---|---:|---:|---:|---:|
-| [ex_gen_pp_ipht.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir) | 5,680.6 | 605.6 | 9.38× | 1 × 10⁻¹² V |
-| [ex_jtl_string.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir) | 4,705.0 | 429.5 | 10.96× | 1 × 10⁻¹⁶ V |
-| [ex_ksa4bit.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) | 2,602.4 | 278.4 | 9.35× | 1 × 10⁻¹² V |
+| [ex_gen_pp_ipht.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir) | 5,669.0 | 646.4 | 8.77× | 1 × 10⁻¹² V |
+| [ex_jtl_string.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir) | 4,709.8 | 457.7 | 10.29× | 1 × 10⁻¹⁶ V |
+| [ex_ksa4bit.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) | 2,601.9 | 293.6 | 8.86× | 1 × 10⁻¹² V |
 
 [`ex_jtl_basic.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_basic.cir) includes a 480-point model I–V
 sweep before its two-junction transient. To time only the transient, remove the
@@ -272,9 +252,8 @@ taskset -c 0 "$JOSIM_TURBO" -m -V 1 --threads 1 -o turbo.csv test/ex_ksa4bit.cir
 ```
 
 Compare matching trace columns at matching timestamps; the fast paths target an
-absolute error at or below `1e-9`. Some outputs, including MUX and the full AQFP
-reference path, are byte-identical and can be checked with `cmp original.csv
-turbo.csv`.
+absolute error at or below `1e-9`. The MUX output is byte-identical and can be
+checked with `cmp original.csv turbo.csv`.
 
 Use the same seed for stochastic runs supported by both executables. Record
 the effective step and output row count when they are available, since release

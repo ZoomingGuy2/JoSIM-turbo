@@ -5,14 +5,14 @@ JoSIM provides a C++17 library. Install it as described in the
 target `josim::josim`:
 
 ```cmake
-find_package(josim 0.0.1 CONFIG REQUIRED)
+find_package(josim 0.0.2 CONFIG REQUIRED)
 add_executable(my_simulator main.cpp)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
 Use headers and libraries from the same installation. Applications using an
-older release, including upstream 3.1, must be rebuilt for this 0.0.1 beta.
-Shared libraries use ABI version 12 on this branch (upstream 3.1 uses 4).
+older release, including upstream 3.1, must be rebuilt for this 0.0.2 release.
+Shared libraries use ABI version 12 in this release (upstream 3.1 uses 4).
 
 ## Running a circuit
 
