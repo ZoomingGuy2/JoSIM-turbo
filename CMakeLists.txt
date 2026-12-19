@@ -203,16 +203,22 @@ make_target_static(josim-cli)
 target_add_warnings(josim-cli)
 josim_instrument_target(josim-cli)
 
-# Optional allocator: jemalloc can reduce setup/allocation overhead for large
-# netlists, at the cost of retaining more dirty pages. The default glibc
-# allocator gives the lowest peak RSS in the memory benchmark; opt in to
-# jemalloc for allocation-heavy, speed-first builds.
-option(JOSIM_USE_JEMALLOC "Link jemalloc when available" OFF)
+# Default allocator: jemalloc reduces setup/allocation overhead for large
+# netlists. The CLI and worker set a short dirty-page decay and zero muzzy decay
+# so freed pages are returned promptly instead of inflating peak RSS. Set OFF
+# to use the system allocator.
+option(JOSIM_USE_JEMALLOC "Link jemalloc when available" ON)
 if(JOSIM_USE_JEMALLOC)
   find_library(JEMALLOC_LIBRARY NAMES jemalloc)
   if(JEMALLOC_LIBRARY)
     target_link_libraries(josim-cli PRIVATE ${JEMALLOC_LIBRARY})
     target_link_libraries(josim-worker PRIVATE ${JEMALLOC_LIBRARY})
+    target_compile_definitions(josim-cli PRIVATE JOSIM_HAS_JEMALLOC=1)
+    target_compile_definitions(josim-worker PRIVATE JOSIM_HAS_JEMALLOC=1)
+    target_sources(josim-cli PRIVATE src/JemallocConf.cpp)
+    target_sources(josim-worker PRIVATE src/JemallocConf.cpp)
+  else()
+    message(WARNING "JOSIM_USE_JEMALLOC is ON but libjemalloc was not found; using the system allocator")
   endif()
 endif()
 

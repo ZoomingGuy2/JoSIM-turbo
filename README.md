@@ -15,7 +15,9 @@ There is no installer to run. The command-line simulator is a single
 self-contained executable: `bin/josim-cli.exe` on Windows and `bin/josim-cli`
 on macOS and Linux. The archives also include documentation, development
 headers/libraries, and the optional `josim-worker` helper. Every archive has a
-matching `.sha256` file and a `MANIFEST.json`.
+matching `.sha256` file and a `MANIFEST.json`. The v0.0.2 release archives were
+built with the system allocator; the current source tree defaults to jemalloc
+(see [Building and current changes](#building-and-current-changes)).
 
 ### Windows (x64)
 
@@ -120,9 +122,9 @@ sudo install -m 0755 bin/josim-cli /usr/local/bin/josim-cli
   bias stamps. Merge deterministic parallel capacitors with identical terminals
   when their labels are not requested, and normalize whitespace without per-line
   regular expressions. Compute each outgoing transmission-line wave once and
-  store it in a bounded delay buffer. Optional jemalloc linking can reduce
-  setup allocation overhead for speed-first builds; it is off by default
-  because the system allocator has lower peak RSS here. Use flat
+  store it in a bounded delay buffer. The default build links jemalloc and
+  keeps a short dirty-page decay so freed pages are returned promptly.
+  Configure with `-DJOSIM_USE_JEMALLOC=OFF` for the system allocator. Use flat
   sorted sparse rows and affine expressions, in-place component construction,
   exact capacity reservations, and a fast path for bare numeric literals. CUS
   path normalization scans each line directly rather than running a regular
@@ -134,8 +136,9 @@ sudo install -m 0755 bin/josim-cli /usr/local/bin/josim-cli
 - **Lower peak memory.** Store rare colored-noise state and per-device noise
   functions out of line, avoid retaining subcircuit node-name strings, consume
   histories as output traces are built, and release cold netlist, matrix and
-  solver state before formatting. The default build uses the system allocator;
-  jemalloc is optional. See [Memory wins](#memory-wins).
+  solver state before formatting. The default build uses jemalloc when available
+  with bounded page decay; the system allocator remains available with
+  `-DJOSIM_USE_JEMALLOC=OFF`. See [Memory wins](#memory-wins).
 - **Optional independent-block workers.** Run disconnected equation blocks
   with worker-local state and no per-timestep synchronization. Schedule larger
   blocks first. The CLI defaults to one worker, and `--threads` enables
@@ -180,18 +183,18 @@ runtime and maximum absolute trace error for the reference suite.
 ## Benchmarks
 
 Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K.
-The Turbo figures below use the final memory-default build: GCC 16.2.1, Release,
-system allocator, no PGO.
+The Turbo figures below use the default build: GCC 16.2.1, Release, jemalloc
+with a 50 ms dirty-page decay, no PGO.
 
 | Circuit | Technology | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
 |---|---|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 7.004 s | 0.453 s | 15.47× | byte-identical |
-| 8-bit Kogge–Stone adder | PCL | 195.201 s | 13.076 s | 14.93× | 1 × 10⁻¹⁰ V |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.602 s | 0.294 s | 8.86× | 1 × 10⁻¹² V |
-| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.710 s | 0.458 s | 10.29× | 1 × 10⁻¹⁶ V |
-| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | RSFQ-style | 5.669 s | 0.646 s | 8.77× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | RSFQ | 57.805 s | 5.458 s | 10.59× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 3.587 ns (reduced) | AQFP | 723.883 s | 77.521 s | 9.34× | 3.70 × 10⁻⁶ A |
+| 1,060-junction MUX testbench | PCL | 7.005 s | 0.445 s | 15.74× | byte-identical |
+| 8-bit Kogge–Stone adder | PCL | 195.201 s | 13.179 s | 14.81× | 1 × 10⁻¹⁰ V |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2.610 s | 0.286 s | 9.12× | 1 × 10⁻¹² V |
+| [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.700 s | 0.444 s | 10.58× | 1 × 10⁻¹⁶ V |
+| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | RSFQ-style | 5.762 s | 0.627 s | 9.18× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | RSFQ | 58.438 s | 5.443 s | 10.74× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced) | AQFP | 723.883 s | 77.911 s | 9.29× | 3.70 × 10⁻⁶ A |
 
 Unless noted, this table uses the default rounded transmission-line delays and
 the reduced path.
@@ -206,7 +209,7 @@ worker and the same requested timestep and output grid for both binaries. The
 full AQFP stock baseline is an archived single run; its Turbo figure is the
 median of three current runs. Where runs were repeated, the table reports
 medians. The measured Turbo build uses GCC 16.2.1 in Release mode with the
-default system allocator and no PGO; `-ffp-contract=off` keeps the scalar
+default jemalloc allocator, a 50 ms dirty-page decay and no PGO; `-ffp-contract=off` keeps the scalar
 reference path's floating-point operations stock-matching. This is the same
 build used for the [memory benchmark](#memory-wins). See the
 [benchmark methodology](docs/performance.md#measured-results) for repeat counts,
@@ -220,8 +223,8 @@ the next section.
 
 Peak resident memory is measured end to end, including parsing, the transient,
 and output conversion, with the official JoSIM 3.1.0 Linux x86-64 binary and
-this checkout's default build (system allocator, one Turbo worker, `-m -V 1`).
-Rows are paired stock/Turbo runs on one logical CPU, using medians of three
+this checkout's default build (jemalloc with bounded page decay, one Turbo
+worker, `-m -V 1`). Rows are paired stock/Turbo runs on one logical CPU, using medians of three
 repetitions unless noted. RSS is `ru_maxrss` in MiB from `wait4`; the speedup is
 from the same runs. The 8-bit KSA rows use the voltage-output validation deck;
 stock there is one archived run and Turbo is the median of three. The full AQFP
@@ -229,13 +232,13 @@ stock figures are one archived run because stock peaks near 26 GiB there.
 
 | Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup | Accuracy vs stock |
 |---|---:|---:|---:|---:|---|
-| 1,060-junction MUX testbench | 36.97 MiB | 22.80 MiB | 38.3% | 15.47× | byte-identical |
-| 8-bit PCL Kogge–Stone adder | 140.86 MiB | 102.87 MiB | 27.0% | 14.93× | 1 × 10⁻¹⁰ V |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 65.15 MiB | 31.96 MiB | 50.9% | 8.86× | 1 × 10⁻¹² V |
-| [JTL string](test/ex_jtl_string.cir) | 47.61 MiB | 27.55 MiB | 42.1% | 10.29× | 1 × 10⁻¹⁶ V |
-| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | 87.30 MiB | 45.00 MiB | 48.5% | 8.77× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | 141.08 MiB | 69.85 MiB | 50.5% | 10.59× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 274.40 MiB | 99.0% | 9.34× | 3.70 × 10⁻⁶ A |
+| 1,060-junction MUX testbench | 36.68 MiB | 23.97 MiB | 34.6% | 15.74× | byte-identical |
+| 8-bit PCL Kogge–Stone adder | 140.86 MiB | 103.64 MiB | 26.4% | 14.81× | 1 × 10⁻¹⁰ V |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 65.05 MiB | 29.98 MiB | 53.9% | 9.12× | 1 × 10⁻¹² V |
+| [JTL string](test/ex_jtl_string.cir) | 47.42 MiB | 30.60 MiB | 35.5% | 10.58× | 1 × 10⁻¹⁶ V |
+| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | 86.81 MiB | 46.89 MiB | 46.0% | 9.18× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | 139.27 MiB | 68.12 MiB | 51.1% | 10.74× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 253.77 MiB | 99.0% | 9.29× | 3.70 × 10⁻⁶ A |
 
 \* The full-AQFP reduction is dominated by stock JoSIM retaining unrequested
 internal histories for all 7,517 ideal transmission lines; stock keeps roughly
@@ -244,7 +247,7 @@ keeps only requested traces and bounded delay buffers, so this is primarily
 stock JoSIM's unoptimized handling of ideal transmission lines, not the new
 compact component-storage changes. The full 3.587 ns AQFP stock run took
 723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path and
-took 77.521 s (median of three). Its maximum current error on this deck is
+took 77.911 s (median of three). Its maximum current error on this deck is
 3.70 × 10⁻⁶ A. The other benchmarked circuits have 0–241 transmission lines,
 so their peaks are dominated by requested histories and solver/component storage
 instead. The AQFP KSA stock peak is a single archived run because rerunning it
@@ -302,10 +305,10 @@ Where the savings come from:
   reservations. After the transient, the CLI frees KLU numeric/symbolic state,
   block and compact-device buffers, matrix/component storage, and sparse rows;
   only the requested result histories and trace metadata remain for output.
-- **The default allocator is the system allocator.** jemalloc can reduce
-  allocation overhead for allocation-heavy workloads, but it retains more dirty
-  pages and increased measured RSS by several MiB. It remains available with
-  `-DJOSIM_USE_JEMALLOC=ON` for speed-first builds.
+- **The default allocator is jemalloc.** The CLI and worker set a 50 ms
+  dirty-page decay and zero muzzy decay, keeping jemalloc's allocation speed
+  while returning freed pages instead of retaining them. The system allocator
+  remains available with `-DJOSIM_USE_JEMALLOC=OFF`.
 
 The transient still retains the full internal history during simulation, so
 decimated `.PRINT` grids do not yet reduce that working set; the storage
@@ -388,9 +391,9 @@ generator. See the [build instructions](docs/DEVELOPMENT.md) for dependencies
 and installed-library consumers, and [compatibility guidance](docs/compatibility.md)
 for changes affecting existing circuits and C++ applications.
 
-The default build uses the system allocator to keep peak RSS low. Configure
-with `-DJOSIM_USE_JEMALLOC=ON` to link jemalloc into the CLI and worker for
-allocation-heavy, speed-first builds; numerical results are unchanged.
+The default build links jemalloc when available and tunes its page decay for
+lower peak RSS. Configure with `-DJOSIM_USE_JEMALLOC=OFF` to use the system
+allocator; numerical results are unchanged.
 
 The CLI defaults to one simulator worker. Use `-V 1` to display the effective
 timestep, solver size, and the fast paths selected for a given netlist.

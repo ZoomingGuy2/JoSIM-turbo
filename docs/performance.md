@@ -110,10 +110,11 @@ checking the values that were produced rather than rescanning the complete RHS.
 CSV and DAT output use
 buffered scientific notation where the C++ library supports it.
 
-The default build uses the system allocator to minimize peak RSS. Optional
-jemalloc linking (`-DJOSIM_USE_JEMALLOC=ON`) can reduce allocation overhead for
-speed-first builds, but retains more dirty pages in the measured workloads. It
-changes allocation behavior only; numerical results are unchanged. Input parsing normalizes
+The default build links jemalloc when available. The CLI and worker configure
+a 50 ms dirty-page decay and zero muzzy decay, keeping allocation throughput
+while returning freed pages promptly instead of retaining them. Configure with
+`-DJOSIM_USE_JEMALLOC=OFF` for the system allocator. Allocation behavior only
+changes peak memory; numerical results are unchanged. Input parsing normalizes
 whitespace without per-line regular-expression passes, scans `CUS(...)` paths
 directly, parses bare numeric literals without the general parameter lookup or
 RPN path, constructs components in place, and reserves exact capacity for the
@@ -132,7 +133,7 @@ repetitions to reduce drift. Timings include startup, parsing, transient
 simulation and CSV writing. The 8-bit KSA stock baseline is one archived run;
 the full-AQFP stock baseline is one archived run; the other rows use three
 paired runs. The memory and runtime tables use the same final Turbo build:
-GCC 16.2.1 in Release mode, the default system allocator, no PGO, and
+GCC 16.2.1 in Release mode, jemalloc with a 50 ms dirty-page decay, no PGO, and
 `-ffp-contract=off`. These measurements use the default rounded
 transmission-line delays.
 
@@ -142,13 +143,13 @@ appear. `byte-identical` means the complete CSV file has the same SHA-256 digest
 
 | Circuit | Technology | Effective timestep | CSV rows | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 | 7.004 s | 0.453 s | 15.47× | byte-identical |
-| 8-bit PCL Kogge–Stone adder | PCL | 0.02 ps | 131,620 | 195.201 s | 13.076 s | 14.93× | 1 × 10⁻¹⁰ V |
-| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 | 2.602 s | 0.294 s | 8.86× | 1 × 10⁻¹² V |
-| JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.710 s | 0.458 s | 10.29× | 1 × 10⁻¹⁶ V |
-| gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.669 s | 0.646 s | 8.77× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 57.805 s | 5.458 s | 10.59× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 3.587 ns (reduced) | AQFP | 0.03125 ps | 3,588 | 723.883 s | 77.521 s | 9.34× | 3.70 × 10⁻⁶ A |
+| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 | 7.005 s | 0.445 s | 15.74× | byte-identical |
+| 8-bit PCL Kogge–Stone adder | PCL | 0.02 ps | 131,620 | 195.201 s | 13.179 s | 14.81× | 1 × 10⁻¹⁰ V |
+| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 | 2.610 s | 0.286 s | 9.12× | 1 × 10⁻¹² V |
+| JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.700 s | 0.444 s | 10.58× | 1 × 10⁻¹⁶ V |
+| gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.762 s | 0.627 s | 9.18× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 58.438 s | 5.443 s | 10.74× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced) | AQFP | 0.03125 ps | 3,588 | 723.883 s | 77.911 s | 9.29× | 3.70 × 10⁻⁶ A |
 
 The MUX timing deck prints power traces; its complete output is byte-identical.
 The separate MUX voltage-source validation deck has a maximum error of
@@ -182,20 +183,19 @@ blocks. The full AQFP reduced path retained 40,565 of 111,769 unknowns with
 End-to-end peak RSS on the same host, measured with the stock JoSIM 3.1.0
 binary and the default system-allocator Turbo build (`-m -V 1`, one worker)
 pinned to one logical CPU. Rows are medians of three paired runs, except the
-8-bit KSA stock row (one archived voltage-deck run), the full-AQFP stock rows
-(one archived run, because stock peaks near 26 GiB), and the full-AQFP
-reference-path Turbo row (one earlier run). The full records and harness are in
+8-bit KSA stock row (one archived voltage-deck run) and the full-AQFP stock
+row (one archived run, because stock peaks near 26 GiB). The full records and harness are in
 [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
 
 | Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup | Accuracy vs stock |
 |---|---:|---:|---:|---:|---|
-| 1,060-junction MUX testbench | 36.97 MiB | 22.80 MiB | 38.3% | 15.47× | byte-identical |
-| 8-bit PCL Kogge–Stone adder | 140.86 MiB | 102.87 MiB | 27.0% | 14.93× | 1 × 10⁻¹⁰ V |
-| 4-bit Kogge–Stone adder | 65.15 MiB | 31.96 MiB | 50.9% | 8.86× | 1 × 10⁻¹² V |
-| JTL string | 47.61 MiB | 27.55 MiB | 42.1% | 10.29× | 1 × 10⁻¹⁶ V |
-| gen_pp_ipht | 87.30 MiB | 45.00 MiB | 48.5% | 8.77× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | 141.08 MiB | 69.85 MiB | 50.5% | 10.59× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 274.40 MiB | 99.0% | 9.34× | 3.70 × 10⁻⁶ A |
+| 1,060-junction MUX testbench | 36.68 MiB | 23.97 MiB | 34.6% | 15.74× | byte-identical |
+| 8-bit PCL Kogge–Stone adder | 140.86 MiB | 103.64 MiB | 26.4% | 14.81× | 1 × 10⁻¹⁰ V |
+| 4-bit Kogge–Stone adder | 65.05 MiB | 29.98 MiB | 53.9% | 9.12× | 1 × 10⁻¹² V |
+| JTL string | 47.42 MiB | 30.60 MiB | 35.5% | 10.58× | 1 × 10⁻¹⁶ V |
+| gen_pp_ipht | 86.81 MiB | 46.89 MiB | 46.0% | 9.18× | 1 × 10⁻¹² V |
+| 5,672-junction MAC MCM | 139.27 MiB | 68.12 MiB | 51.1% | 10.74× | 1 × 10⁻¹³ V |
+| 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 253.77 MiB | 99.0% | 9.29× | 3.70 × 10⁻⁶ A |
 
 \* The huge full-AQFP reduction is dominated by stock JoSIM retaining
 unrequested internal histories for all 7,517 ideal transmission lines; stock
@@ -204,7 +204,7 @@ block runtime keeps only requested traces and bounded delay buffers, so this is
 primarily stock JoSIM's unoptimized handling of ideal transmission lines, not
 the new compact component-storage changes. The full 3.587 ns AQFP stock run
 took 723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path
-and took 77.521 s (median of three). Its maximum current error on this deck is
+and took 77.911 s (median of three). Its maximum current error on this deck is
 3.70 × 10⁻⁶ A. The transient still retains its complete internal history while it runs, so a
 decimated print grid does not reduce that working set yet. The output and
 cold-state releases above reduce peak around and after the solve. The memory
@@ -219,9 +219,9 @@ output) are repeated here for convenience.
 
 | Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max absolute error |
 |---|---:|---:|---:|---:|
-| [ex_gen_pp_ipht.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir) | 5,669.0 | 646.4 | 8.77× | 1 × 10⁻¹² V |
-| [ex_jtl_string.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir) | 4,709.8 | 457.7 | 10.29× | 1 × 10⁻¹⁶ V |
-| [ex_ksa4bit.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) | 2,601.9 | 293.6 | 8.86× | 1 × 10⁻¹² V |
+| [ex_gen_pp_ipht.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir) | 5,762.0 | 627.0 | 9.18× | 1 × 10⁻¹² V |
+| [ex_jtl_string.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir) | 4,700.0 | 444.0 | 10.58× | 1 × 10⁻¹⁶ V |
+| [ex_ksa4bit.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) | 2,610.0 | 286.0 | 9.12× | 1 × 10⁻¹² V |
 
 [`ex_jtl_basic.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_basic.cir) includes a 480-point model I–V
 sweep before its two-junction transient. To time only the transient, remove the

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Restored jemalloc as the default allocator for maximum speed. The CLI and
+  worker use a 50 ms dirty-page decay and zero muzzy decay so freed pages are
+  returned promptly instead of inflating peak RSS. Configure with
+  `-DJOSIM_USE_JEMALLOC=OFF` to use the system allocator; arithmetic and output
+  values are unchanged.
+- Refreshed the runtime and memory benchmarks with the default jemalloc build.
+  Peak RSS is 34.6% lower on the MUX, 26.4% lower on the 8-bit KSA, 53.9% lower
+  on the 4-bit KSA, 35.5% lower on the JTL string, 46.0% lower on gen_pp_ipht,
+  51.1% lower on MAC MCM, and 99.0% lower on the full 3.587 ns AQFP KSA reduced
+  path. End-to-end speedups are 9.12–15.74× on the small reduced-path cases and
+  9.29× on full AQFP. The full-AQFP memory reduction remains dominated by stock
+  JoSIM retaining unrequested ideal-transmission-line histories.
+
 ## 0.0.2
 
 - Reduced peak memory without changing floating-point arithmetic or output

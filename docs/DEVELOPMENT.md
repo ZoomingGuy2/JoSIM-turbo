@@ -16,24 +16,25 @@ ctest --test-dir build/dev -C Release --output-on-failure --timeout 90
 The executable is `build/dev/josim-cli`. With a multi-configuration generator on
 Windows, use `build/dev/Release/josim-cli.exe`.
 
-The default build uses the system allocator to keep peak RSS low. Configure
-with `-DJOSIM_USE_JEMALLOC=ON` to link jemalloc into `josim-cli` and
-`josim-worker` for allocation-heavy, speed-first builds when available;
-numerical results are unchanged.
+The default build links jemalloc when available. The CLI and worker keep
+jemalloc's allocation throughput but set a 50 ms dirty-page decay and zero
+muzzy decay so freed pages are returned promptly. Configure with
+`-DJOSIM_USE_JEMALLOC=OFF` to use the system allocator; numerical results are
+unchanged.
 
 ### Profile-guided build
 
-The measured benchmark binary in this workspace was additionally built with
-GCC's native tuning and profile-guided optimization: an instrumented
-`-march=native -fprofile-generate -ffp-contract=off` build was trained on the
-the timed benchmark workloads plus an AQFP reference run, then rebuilt
-with
+For a speed-first build, GCC's native tuning and profile-guided optimization
+can be layered on top: an instrumented
+`-march=native -fprofile-generate -ffp-contract=off` build can be trained on the
+timed benchmark workloads plus an AQFP reference run, then rebuilt with
 `-march=native -fprofile-use -fprofile-correction -ffp-contract=off`. Remove
 stale `.gcda` files before retraining. The contraction setting keeps the scalar
 reference path's floating-point operations stock-matching; without it, FMA
 contraction can change long reference trajectories beyond the trace tolerance.
 The algorithmic optimizations and correctness tests do not depend on profile
-data; a normal Release build uses the same code paths.
+data; a normal Release build uses the same code paths. The published
+runtime/memory benchmark uses the default non-PGO build.
 
 CMake downloads the solver sources and checks their SHA-256 hashes. For an
 offline build, download them beforehand:
