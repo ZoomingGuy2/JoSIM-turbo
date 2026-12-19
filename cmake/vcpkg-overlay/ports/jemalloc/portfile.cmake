@@ -15,7 +15,7 @@ file(WRITE "${SOURCE_PATH}/VERSION" "${VERSION}-0-g7a34f18502e7b222724097cdcd499
 if(VCPKG_TARGET_IS_WINDOWS)
     # Build with standard malloc/free/mallctl symbols so a statically linked
     # jemalloc replaces the CRT allocator and exports the mallctl entry point.
-    set(opts "ac_cv_search_log=none required" "--without-private-namespace" "--with-jemalloc-prefix=")
+    set(opts "ac_cv_search_log=none required" "--without-private-namespace" "--with-jemalloc-prefix=" "--without-export")
     message(STATUS "JoSIM jemalloc overlay: enabling standard allocator symbols")
 endif()
 
