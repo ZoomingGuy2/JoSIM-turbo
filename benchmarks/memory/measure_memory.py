@@ -14,6 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 DEFAULT_CASES = [
     ("ksa4bit", "test/ex_ksa4bit.cir"),
     ("jtl_string", "test/ex_jtl_string.cir"),
+    ("gen_pp_ipht", "test/ex_gen_pp_ipht.cir"),
 ]
 
 
@@ -57,7 +58,7 @@ def main():
     parser.add_argument("--turbo", type=Path, default=REPO / "build/release-beta-local/josim-cli",
                         help="JoSIM Turbo josim-cli (default: build/release-beta-local/josim-cli)")
     parser.add_argument("--case", action="append", default=[], metavar="NAME=NETLIST",
-                        help="case to measure; repeatable (default: ksa4bit and jtl_string)")
+                        help="case to measure; repeatable (default: ksa4bit, jtl_string and gen_pp_ipht)")
     parser.add_argument("--repeats", type=int, default=3, help="paired repetitions per case (default: 3)")
     parser.add_argument("--cpu", type=int, default=0,
                         help="logical CPU for both binaries, or -1 to leave affinity unchanged (default: 0)")

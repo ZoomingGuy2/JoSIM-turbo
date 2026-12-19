@@ -121,20 +121,19 @@ and affine-expression plans use flat sorted sparse storage.
 
 The baseline is the official Linux x86-64 binary from the
 [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0).
-The [runtime table](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#benchmarks) and the six-circuit table below use
+The [runtime table](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#benchmarks) and the five-circuit table below use
 medians of repeated paired end-to-end runs pinned to logical CPU 0 of an Intel
 Core i9-12900K, with one Turbo worker. Stock and Turbo ran the same deck,
 requested timestep and output grid, and their run order alternated between
 repetitions to reduce drift. Repeat counts were five for KSA and JTL, three for
-MUX and gen_pp_ipht, two for MAC MCM, and one for the 500 ps AQFP case. Timings
-include startup, parsing, transient simulation and CSV writing. The full-AQFP
-baseline and reference timings are separate single runs, listed separately
-below. The performance table used the optional jemalloc build; the memory
+MUX and gen_pp_ipht, and two for MAC MCM. Timings include startup, parsing,
+transient simulation and CSV writing. The full-AQFP baseline and reference
+timings are separate single runs, listed separately below. The performance table used the optional jemalloc build; the memory
 benchmark below uses the default system-allocator build.
 The benchmarked Turbo binary was built from this checkout with GCC 16.2.1 in
 Release mode, linked with jemalloc, and optimized with `-march=native`,
-profile-guided optimization (`-fprofile-generate` training on the six workloads
-and a 500 ps AQFP reference run, then `-fprofile-use`), and
+profile-guided optimization (`-fprofile-generate` training on the timed workloads
+and an AQFP reference run, then `-fprofile-use`), and
 `-ffp-contract=off`. The contraction setting keeps the scalar reference path's
 floating-point operations stock-matching; the algorithmic changes do not
 require profile data. These measurements use the default rounded
@@ -151,16 +150,15 @@ appear. `byte-identical` means the complete CSV file has the same SHA-256 digest
 | JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.705 s | 0.429 s | 10.96× | 1 × 10⁻¹⁶ V |
 | gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.681 s | 0.606 s | 9.38× | 1 × 10⁻¹² V |
 | 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 57.623 s | 5.254 s | 10.97× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 500 ps | AQFP | 0.03125 ps | 501 | 100.315 s | 10.925 s | 9.18× | 1 × 10⁻¹² V, 1 × 10⁻¹³ A |
 
 The MUX timing deck prints power traces; its complete output is byte-identical.
 The separate MUX voltage-source validation deck has a maximum error of
 1 × 10⁻¹⁶ V.
-The 500 ps AQFP deck uses the automatic reduced path. The full 3.587 ns AQFP
-deck is reduced by default as well; the scalar reference path (`-r`) retains
+The full 3.587 ns AQFP deck is reduced by default; the scalar reference path
+(`-r`) retains
 its 114,796 internal samples and is printed on a 1 ps grid to produce 3,588 CSV
 rows. Its stock baseline and reference timings are from separate single runs,
-not part of the paired six-circuit table:
+not part of the paired five-circuit table:
 
 | Full AQFP reference regression | Stock baseline | Reference path (`-r`) | Speedup | Output |
 |---|---:|---:|---:|---|
@@ -169,6 +167,10 @@ not part of the paired six-circuit table:
 The reduced fast path, previously selected with `-c` and using the default
 rounded line delays, took 75.988 s (about 8.31× stock), but its maximum current
 error was 3.70 × 10⁻⁶ A. Use `-r` when stock-matching arithmetic is required.
+The archived stock run used for the memory comparison took 723.883 s and peaked
+at 27,184,084 KiB; the 631.309 s figure is a separate clean stock run. The
+current memory-default build measured 78.395 s (median of three) on the reduced
+path and 463.702 s on the byte-identical `-r` path.
 The optional fractional line-delay comparison is described in
 [Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy) and the
 [accuracy benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md).
@@ -185,28 +187,41 @@ Turbo reduced the system from 24,410 to 2,159 unknowns with one symmetric solve
 block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The JTL
 string retained 2,005 of 24,070 unknowns, gen_pp_ipht retained 3,782 of 46,384,
 and the MUX testbench retained 1,028 of 12,278 unknowns in four condensed
-blocks. The 500 ps AQFP case retained 40,565 of 111,769 unknowns with 8,908 SIMD
-junction updates. The full AQFP reference path retained all 111,769 unknowns
-and matched stock's complete CSV, including its SHA-256 digest.
+blocks. The full AQFP reduced path retained 40,565 of 111,769 unknowns with
+8,908 SIMD junction updates. The full AQFP reference path retained all 111,769
+unknowns and matched stock's complete CSV, including its SHA-256 digest.
 
 ### Memory benchmark
 
 End-to-end peak RSS on the same host, measured with the stock JoSIM 3.1.0
-binary and the default system-allocator Turbo build (`-m -V 1`, one worker,
-median of three paired runs pinned to one logical CPU). The full records and
-harness are in [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
+binary and the default system-allocator Turbo build (`-m -V 1`, one worker)
+pinned to one logical CPU. Rows are medians of three paired runs, except the
+8-bit KSA stock row (one current run), the full-AQFP stock rows (one archived
+run, because stock peaks near 26 GiB), and the full-AQFP reference-path Turbo
+row (one run). The full records and harness are in
+[benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
 
 | Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup |
 |---|---:|---:|---:|---:|
 | 1,060-junction MUX testbench | 37.19 MiB | 28.50 MiB | 23.4% | 15.51× |
+| 8-bit PCL Kogge–Stone adder | 140.45 MiB | 111.29 MiB | 20.8% | 14.44× |
 | 4-bit Kogge–Stone adder | 66.64 MiB | 49.02 MiB | 26.4% | 8.74× |
 | JTL string | 48.03 MiB | 45.86 MiB | 4.5% | 10.43× |
+| gen_pp_ipht | 87.67 MiB | 79.57 MiB | 9.2% | 9.52× |
 | 5,672-junction MAC MCM | 140.93 MiB | 125.02 MiB | 11.3% | 10.54× |
+| 32-bit AQFP KSA, 3.587 ns (reduced) | 26,546.96 MiB | 379.20 MiB | 98.6% | 9.23× |
+| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× |
 
-The transient still retains its complete internal history while it runs, so a
-decimated print grid does not reduce that working set yet. The output and
-cold-state releases above reduce peak around and after the solve. The memory
-tricks are detailed in the [README memory section](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins).
+The full 3.587 ns AQFP stock run took 723.883 s and peaked at 27,184,084 KiB;
+Turbo used the default reduced path and took 78.395 s (median of three). Its
+maximum current error on this deck is 3.70 × 10⁻⁶ A; use `-r` for stock-matching
+arithmetic. The `-r` run took 463.702 s with a byte-identical CSV but still
+peaked at 26,030 MiB, so the large memory win comes from the reduced path. The
+transient still retains its complete internal history while it
+runs, so a decimated print grid does not reduce that working set yet. The
+output and cold-state releases above reduce peak around and after the solve.
+The memory tricks are detailed in the
+[README memory section](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins).
 
 ### Standalone example benchmarks
 

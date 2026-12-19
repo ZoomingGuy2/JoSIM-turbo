@@ -118,7 +118,6 @@ Single-core end-to-end runtime, including CSV output, on an Intel Core i9-12900K
 | [JTL string](test/ex_jtl_string.cir) | RSFQ-style | 4.705 s | 0.429 s | 10.96× | 1 × 10⁻¹⁶ V |
 | [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | RSFQ-style | 5.681 s | 0.606 s | 9.38× | 1 × 10⁻¹² V |
 | 5,672-junction MAC MCM | RSFQ | 57.623 s | 5.254 s | 10.97× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 500 ps | AQFP | 100.315 s | 10.925 s | 9.18× | 1 × 10⁻¹² V, 1 × 10⁻¹³ A |
 
 Unless noted, this table uses the default rounded transmission-line delays and
 the reduced path for short runs.
@@ -129,7 +128,7 @@ Release build of Turbo commit `0eff8d5` with jemalloc, `-march=native`, and
 0.02 ps effective timestep and a 0.1 ps output grid. Across the 16 saved node
 voltage traces, 128 of 2,105,920 values differed.
 
-The other six circuits use paired end-to-end runs on logical CPU 0, with one
+The other five circuits use paired end-to-end runs on logical CPU 0, with one
 Turbo worker and the same requested timestep and output grid for both binaries.
 Where runs were repeated, the table reports the medians. The measured Turbo
 binary was built with GCC 16.2.1 in Release mode, linked with jemalloc, and optimized
@@ -149,26 +148,43 @@ reduced fast path, previously selected with `-c` and using the default rounded
 line delays, took 75.988 s (about 8.31×) but raised the maximum current error to
 3.70 × 10⁻⁶ A, so the full deck does not satisfy the 10⁻⁹ trace tolerance on
 the reduced path. Use `-r` when stock-matching arithmetic is required. The
-500 ps AQFP entry above uses the same automatic reduced path.
+archived stock run used for the memory comparison below took 723.883 s and
+peaked at 27,184,084 KiB; the 631.309 s figure is a separate clean stock run.
+The current memory-default build measured 78.395 s (median of three) on the
+reduced path and 463.702 s on the byte-identical `-r` path.
 
 ## Memory wins
 
 Peak resident memory is measured end to end, including parsing, the transient,
-and output conversion. These are medians of three paired runs on one logical
-CPU with the official JoSIM 3.1.0 Linux x86-64 binary and this checkout's
-default build (system allocator, one Turbo worker, `-m -V 1`). RSS is
-`ru_maxrss` in MiB from `wait4`; the speedup is from the same runs.
+and output conversion, with the official JoSIM 3.1.0 Linux x86-64 binary and
+this checkout's default build (system allocator, one Turbo worker, `-m -V 1`).
+Rows are paired stock/Turbo runs on one logical CPU, using medians of three
+repetitions unless noted. RSS is `ru_maxrss` in MiB from `wait4`; the speedup is
+from the same runs. The 8-bit KSA stock figure is one current run; the full AQFP
+stock figures are one archived run because stock peaks near 26 GiB there, and
+the full AQFP reference-path Turbo figure is one run.
 
 | Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup |
 |---|---:|---:|---:|---:|
 | 1,060-junction MUX testbench | 37.19 MiB | 28.50 MiB | 23.4% | 15.51× |
+| 8-bit PCL Kogge–Stone adder | 140.45 MiB | 111.29 MiB | 20.8% | 14.44× |
 | [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | 66.64 MiB | 49.02 MiB | 26.4% | 8.74× |
 | [JTL string](test/ex_jtl_string.cir) | 48.03 MiB | 45.86 MiB | 4.5% | 10.43× |
+| [gen_pp_ipht](test/ex_gen_pp_ipht.cir) | 87.67 MiB | 79.57 MiB | 9.2% | 9.52× |
 | 5,672-junction MAC MCM | 140.93 MiB | 125.02 MiB | 11.3% | 10.54× |
+| 32-bit AQFP KSA, 3.587 ns (reduced) | 26,546.96 MiB | 379.20 MiB | 98.6% | 9.23× |
+| 32-bit AQFP KSA, 3.587 ns (`-r`) | 26,546.96 MiB | 26,030.54 MiB | 1.9% | 1.56× |
 
-The MUX output remained byte-identical. All 43 CTest targets pass, including
-the reference-mode and noise regressions. The full measurement data and the
-reproduction harness are in [benchmarks/memory](benchmarks/memory/README.md).
+The full 3.587 ns AQFP stock run took 723.883 s and peaked at 27,184,084 KiB;
+Turbo used the default reduced path and took 78.395 s (median of three). Its
+maximum current error on this deck is 3.70 × 10⁻⁶ A; use `-r` for stock-matching
+arithmetic. The `-r` run took 463.702 s with a byte-identical CSV but still
+peaked at 26,030 MiB, so the large memory win comes from the reduced path. The
+AQFP KSA stock peak is a single archived run because rerunning it requires about
+26 GiB of RAM. The MUX output remained byte-identical. All 43
+CTest targets pass, including the reference-mode and noise regressions. The
+full measurement data and the reproduction harness are in
+[benchmarks/memory](benchmarks/memory/README.md).
 
 Where the savings come from:
 

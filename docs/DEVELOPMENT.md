@@ -26,7 +26,7 @@ numerical results are unchanged.
 The measured benchmark binary in this workspace was additionally built with
 GCC's native tuning and profile-guided optimization: an instrumented
 `-march=native -fprofile-generate -ffp-contract=off` build was trained on the
-six timed benchmark workloads plus a 500 ps AQFP reference run, then rebuilt
+the timed benchmark workloads plus an AQFP reference run, then rebuilt
 with
 `-march=native -fprofile-use -fprofile-correction -ffp-contract=off`. Remove
 stale `.gcda` files before retraining. The contraction setting keeps the scalar

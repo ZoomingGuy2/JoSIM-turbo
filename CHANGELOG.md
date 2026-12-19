@@ -15,8 +15,12 @@
   layouts changed. Rebuild C++ consumers against these headers.
 - Added the peak-RSS benchmark in `benchmarks/memory` and documented the
   memory goal, tricks, and stock comparisons in the README. Measured peak RSS
-  is 23–27% lower on the MUX and 4-bit KSA cases and 4–11% lower on the JTL
-  string and MAC MCM cases, while runtime remains 8.7–15.5× faster than stock.
+  is 23–27% lower on the MUX and 4-bit KSA cases, 20.8% lower on the 8-bit KSA,
+  4–11% lower on the JTL string, gen_pp_ipht and MAC MCM cases, and 98.6% lower
+  on the full 3.587 ns AQFP KSA reduced path. The stock-matching `-r` path
+  remains byte-identical but uses 26,030 MiB versus stock's 26,547 MiB. Runtime
+  remains 8.7–15.5× faster than stock on the reduced path. The 500 ps AQFP
+  prefix was removed from the benchmark set in favor of the full transient.
 
 
 ## 0.0.1-alpha.1

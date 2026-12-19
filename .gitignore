@@ -341,6 +341,7 @@ test_internal
 
 # Reviewed first-party coverage requirements.
 !tools/coverage-policy.json
+!benchmarks/memory/results.json
 
 # Reviewed release notes, not generated release archives.
 !/docs/releases/
