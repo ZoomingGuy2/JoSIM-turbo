@@ -626,10 +626,10 @@ struct Block {
         }
 
         bool packetsActive=false;
+        std::vector<size_t> scalarJunctions;
 #ifdef JOSIM_AVX2_DEVICES
         std::vector<detail::JunctionPacket> packedJunctions;
         std::vector<detail::JunctionModel> junctionModels;
-        std::vector<size_t> scalarJunctions;
         std::vector<ResistorPacket> packedResistors;
         std::vector<CapacitorPacket> packedCapacitors;
         std::vector<VoltagePacket> packedVoltages;
