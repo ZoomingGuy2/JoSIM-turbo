@@ -71,18 +71,17 @@ struct ResistorState { size_t original; CompactResistor d; };
 #ifdef JOSIM_AVX2_DEVICES
 struct ResistorPacket {
     std::array<int32_t,4> positive,negative,current;
-    std::array<double,4> pn1,pn2,pn3,pn4;
+    std::array<double,4> pn2;
     detail::FourLaneRead positiveRead,negativeRead;
     bool currentContiguous=false;
 
     __attribute__((target("avx2")))
-    void stamp(const double* x,double* rhs,bool keepCold) {
+    void stamp(const double* x,double* rhs) {
         const auto phase=_mm256_sub_pd(detail::read_four(x,positive,positiveRead),
                                        detail::read_four(x,negative,negativeRead));
         const auto previous=_mm256_loadu_pd(pn2.data());
         const auto values=_mm256_sub_pd(_mm256_mul_pd(_mm256_set1_pd(4.0/3.0),phase),
                                        _mm256_mul_pd(_mm256_set1_pd(1.0/3.0),previous));
-        if (keepCold) { pn4=pn3; pn3=pn2; _mm256_storeu_pd(pn1.data(),phase); }
         _mm256_storeu_pd(pn2.data(),phase);
         if (currentContiguous) {
             _mm256_storeu_pd(rhs+current[0],values);
@@ -101,11 +100,11 @@ struct CapacitorState {
 #ifdef JOSIM_AVX2_DEVICES
 struct CapacitorPacket {
     std::array<int32_t,4> positive,negative,current;
-    std::array<double,4> pn1,pn2,pn3,pn4,pn5,pn6,pn7;
+    std::array<double,4> pn2,pn3,pn4;
     detail::FourLaneRead positiveRead,negativeRead;
     bool currentContiguous=false;
     __attribute__((target("avx2")))
-    void stamp(const double* x,double* rhs,bool keepCold) {
+    void stamp(const double* x,double* rhs) {
         const auto phase=_mm256_sub_pd(detail::read_four(x,positive,positiveRead),
                                        detail::read_four(x,negative,negativeRead));
         const auto old2=_mm256_loadu_pd(pn2.data());
@@ -118,14 +117,6 @@ struct CapacitorPacket {
         auto value=_mm256_sub_pd(_mm256_mul_pd(alpha,phase),_mm256_mul_pd(beta,old2));
         value=_mm256_add_pd(value,_mm256_mul_pd(gamma,old3));
         value=_mm256_sub_pd(value,_mm256_mul_pd(delta,old4));
-        if (keepCold) {
-            const auto old5=_mm256_loadu_pd(pn5.data());
-            const auto old6=_mm256_loadu_pd(pn6.data());
-            _mm256_storeu_pd(pn7.data(),old6);
-            _mm256_storeu_pd(pn6.data(),old5);
-            _mm256_storeu_pd(pn5.data(),old4);
-            _mm256_storeu_pd(pn1.data(),phase);
-        }
         _mm256_storeu_pd(pn4.data(),old3);
         _mm256_storeu_pd(pn3.data(),old2);
         _mm256_storeu_pd(pn2.data(),phase);
@@ -352,11 +343,11 @@ struct Voltage {
 #ifdef JOSIM_AVX2_DEVICES
 struct VoltagePacket {
     std::array<int32_t,4> positive,negative,current,sourceIndex;
-    std::array<double,4> pn1,pn2,pn3,pn4,nextPhase;
+    std::array<double,4> pn2,nextPhase;
     detail::FourLaneRead sourceRead;
     bool currentContiguous=false;
     __attribute__((target("avx2")))
-    void stamp(const double* x,const double* sourceValues,double* rhs,double scale,bool keepCold) {
+    void stamp(const double* x,const double* sourceValues,double* rhs,double scale) {
         (void)x;
         const auto phase=_mm256_loadu_pd(nextPhase.data());
         const auto source=detail::read_four(sourceValues,sourceIndex,sourceRead);
@@ -364,12 +355,6 @@ struct VoltagePacket {
         auto value=_mm256_add_pd(_mm256_mul_pd(_mm256_set1_pd(scale),source),
                                  _mm256_mul_pd(_mm256_set1_pd(4.0/3.0),phase));
         value=_mm256_sub_pd(value,_mm256_mul_pd(_mm256_set1_pd(1.0/3.0),prev2));
-        if (keepCold) {
-            const auto prev3=_mm256_loadu_pd(pn3.data());
-            _mm256_storeu_pd(pn4.data(),prev3);
-            _mm256_storeu_pd(pn3.data(),prev2);
-            _mm256_storeu_pd(pn1.data(),phase);
-        }
         _mm256_storeu_pd(nextPhase.data(),value);
         _mm256_storeu_pd(pn2.data(),phase);
         if (currentContiguous) {
@@ -384,17 +369,17 @@ struct VoltagePacket {
 #endif
 #ifdef JOSIM_AVX2_DEVICES
 __attribute__((target("avx2")))
-inline void advance_resistor_packets(ResistorPacket* packets,size_t count,const double* x,double* rhs,bool keepCold) {
-    for(size_t k=0;k<count;++k) { packets[k].stamp(x,rhs,keepCold); }
+inline void advance_resistor_packets(ResistorPacket* packets,size_t count,const double* x,double* rhs) {
+    for(size_t k=0;k<count;++k) { packets[k].stamp(x,rhs); }
 }
 __attribute__((target("avx2")))
-inline void advance_capacitor_packets(CapacitorPacket* packets,size_t count,const double* x,double* rhs,bool keepCold) {
-    for(size_t k=0;k<count;++k) { packets[k].stamp(x,rhs,keepCold); }
+inline void advance_capacitor_packets(CapacitorPacket* packets,size_t count,const double* x,double* rhs) {
+    for(size_t k=0;k<count;++k) { packets[k].stamp(x,rhs); }
 }
 __attribute__((target("avx2")))
 inline void advance_voltage_packets(VoltagePacket* packets,size_t count,const double* x,const double* sourceValues,
-                                    double* rhs,double scale,bool keepCold) {
-    for(size_t k=0;k<count;++k) { packets[k].stamp(x,sourceValues,rhs,scale,keepCold); }
+                                    double* rhs,double scale) {
+    for(size_t k=0;k<count;++k) { packets[k].stamp(x,sourceValues,rhs,scale); }
 }
 #endif
 struct Phase { size_t device, current, source; double pn1, pn2; };
@@ -633,6 +618,8 @@ struct Block {
             junction.cap1=(2.0*junction.d.capacitance)/h;
             junction.cap2=junction.d.capacitance/(2.0*h);
         }
+
+        bool packetsActive=false;
 #ifdef JOSIM_AVX2_DEVICES
         std::vector<detail::JunctionPacket> packedJunctions;
         std::vector<ResistorPacket> packedResistors;
@@ -651,7 +638,7 @@ struct Block {
                 for (size_t lane=0;lane<4;++lane) {
                     const auto& d=resistors[ownResistors[k+lane]].d;
                     packet.positive[lane]=d.positive; packet.negative[lane]=d.negative; packet.current[lane]=d.current;
-                    packet.pn1[lane]=d.pn1; packet.pn2[lane]=d.pn2; packet.pn3[lane]=d.pn3; packet.pn4[lane]=d.pn4;
+                    packet.pn2[lane]=d.pn2;
                 }
                 packet.positiveRead=detail::read_layout(packet.positive);
                 packet.negativeRead=detail::read_layout(packet.negative);
@@ -669,9 +656,7 @@ struct Block {
                     packet.positive[lane]=static_cast<int32_t>(c.positive);
                     packet.negative[lane]=static_cast<int32_t>(c.negative);
                     packet.current[lane]=static_cast<int32_t>(c.current);
-                    packet.pn1[lane]=c.pn1_; packet.pn2[lane]=c.pn2_; packet.pn3[lane]=c.pn3_;
-                    packet.pn4[lane]=c.pn4_; packet.pn5[lane]=c.pn5_; packet.pn6[lane]=c.pn6_;
-                    packet.pn7[lane]=c.pn7_;
+                    packet.pn2[lane]=c.pn2_; packet.pn3[lane]=c.pn3_; packet.pn4[lane]=c.pn4_;
                 }
                 packet.positiveRead=detail::read_layout(packet.positive);
                 packet.negativeRead=detail::read_layout(packet.negative);
@@ -690,8 +675,7 @@ struct Block {
                     packet.negative[lane]=static_cast<int32_t>(v.negative);
                     packet.current[lane]=static_cast<int32_t>(v.current);
                     packet.sourceIndex[lane]=static_cast<int32_t>(v.source);
-                    packet.pn1[lane]=v.pn1; packet.pn2[lane]=v.pn2;
-                    packet.pn3[lane]=v.pn3; packet.pn4[lane]=v.pn4;
+                    packet.pn2[lane]=v.pn2;
                     packet.nextPhase[lane]=v.nextPhase;
                 }
                 packet.sourceRead=detail::read_layout(packet.sourceIndex);
@@ -704,6 +688,8 @@ struct Block {
         const size_t packedResistorCount=packedResistors.size()*4;
         const size_t packedCapacitorCount=packedCapacitors.size()*4;
         const size_t packedVoltageCount=packedVoltages.size()*4;
+        packetsActive=samples>5 && (!packedJunctions.empty() || !packedResistors.empty()
+            || !packedCapacitors.empty() || !packedVoltages.empty());
 #else
         const size_t packedCount=0;
         const size_t packedResistorCount=0;
@@ -775,6 +761,38 @@ struct Block {
             // These older slots are public final-state diagnostics only. Five
             // final updates recover them exactly, including very short runs.
             const bool keepColdHistory=!lean || i>=samples-5;
+#ifdef JOSIM_AVX2_DEVICES
+            if (packetsActive && keepColdHistory) {
+                for (size_t packet=0;packet<packedJunctions.size();++packet) {
+                    packedJunctions[packet].unpack(junctions.data()+packet*4);
+                }
+                for (size_t packet=0;packet<packedResistors.size();++packet) {
+                    for (size_t lane=0;lane<4;++lane) {
+                        resistors[ownResistors[packet*4+lane]].d.pn2=packedResistors[packet].pn2[lane];
+                    }
+                }
+                for (size_t packet=0;packet<packedCapacitors.size();++packet) {
+                    for (size_t lane=0;lane<4;++lane) {
+                        auto& c=capacitors[packet*4+lane];
+                        c.pn2_=packedCapacitors[packet].pn2[lane];
+                        c.pn3_=packedCapacitors[packet].pn3[lane];
+                        c.pn4_=packedCapacitors[packet].pn4[lane];
+                    }
+                }
+                for (size_t packet=0;packet<packedVoltages.size();++packet) {
+                    for (size_t lane=0;lane<4;++lane) {
+                        auto& v=voltages[packet*4+lane];
+                        v.pn2=packedVoltages[packet].pn2[lane];
+                        v.nextPhase=packedVoltages[packet].nextPhase[lane];
+                    }
+                }
+                packetsActive=false;
+            }
+#endif
+            const size_t activePackedCount=packetsActive?packedCount:0;
+            const size_t activePackedResistorCount=packetsActive?packedResistorCount:0;
+            const size_t activePackedCapacitorCount=packetsActive?packedCapacitorCount:0;
+            const size_t activePackedVoltageCount=packetsActive?packedVoltageCount:0;
             const auto prepare=[&](detail::Junction& junction) {
                 return prepare_junction_scalar(junction,x.data(),rhs.data(),nz.data(),
                     advance,checkAdvance,keepColdHistory,condensed,original.size(),
@@ -790,20 +808,20 @@ struct Block {
             };
             if(lean) {
 #if defined(JOSIM_AVX2_DEVICES) && defined(JOSIM_HAVE_VECTOR_SINE)
-                if (packedCount && !detail::advance_junction_packets(packedJunctions.data(),packedJunctions.size(),
-                        x.data(),rhs.data(),nz.data(),advance,checkAdvance,keepColdHistory,changed,condensed)) {
+                if (activePackedCount && !detail::advance_junction_packets(packedJunctions.data(),packedJunctions.size(),
+                        x.data(),rhs.data(),nz.data(),advance,checkAdvance,changed,condensed)) {
                     retry=true;return;
                 }
 #endif
-                for(size_t k=packedCount;k<junctions.size();++k) {
+                for(size_t k=activePackedCount;k<junctions.size();++k) {
                     auto& junction=junctions[k];if(!prepare(junction)) { return; }
                     angles[k]=junction.d.phi0-junction.d.offset;
                 }
-                if (packedCount<junctions.size()) {
-                    detail::sine_batch(angles.data()+packedCount,sines.data()+packedCount,
-                                       junctions.size()-packedCount,vectors);
+                if (activePackedCount<junctions.size()) {
+                    detail::sine_batch(angles.data()+activePackedCount,sines.data()+activePackedCount,
+                                       junctions.size()-activePackedCount,vectors);
                 }
-                for(size_t k=packedCount;k<junctions.size();++k) { finish(junctions[k],sines[k]); }
+                for(size_t k=activePackedCount;k<junctions.size();++k) { finish(junctions[k],sines[k]); }
             } else {
                 for(auto& junction:junctions) {
                     if(!prepare(junction)) { return; }
@@ -823,9 +841,11 @@ struct Block {
                 --varyingInjections;
             }
 #ifdef JOSIM_AVX2_DEVICES
-            advance_resistor_packets(packedResistors.data(),packedResistors.size(),x.data(),rhs.data(),keepColdHistory);
+            if (packetsActive) {
+                advance_resistor_packets(packedResistors.data(),packedResistors.size(),x.data(),rhs.data());
+            }
 #endif
-            for(size_t k=packedResistorCount;k<ownResistors.size();++k) {
+            for(size_t k=activePackedResistorCount;k<ownResistors.size();++k) {
                 auto& d=resistors[ownResistors[k]].d;
                 if (d.thermal) {
                     const double noise=d.thermal->thermal_value(interpolation);
@@ -839,9 +859,11 @@ struct Block {
             }
             const auto ground=original.size();
 #ifdef JOSIM_AVX2_DEVICES
-            advance_capacitor_packets(packedCapacitors.data(),packedCapacitors.size(),x.data(),rhs.data(),keepColdHistory);
+            if (packetsActive) {
+                advance_capacitor_packets(packedCapacitors.data(),packedCapacitors.size(),x.data(),rhs.data());
+            }
 #endif
-            for(size_t capacitorIndex=packedCapacitorCount;capacitorIndex<capacitors.size();++capacitorIndex) {
+            for(size_t capacitorIndex=activePackedCapacitorCount;capacitorIndex<capacitors.size();++capacitorIndex) {
                 auto& capacitor=capacitors[capacitorIndex];
                 const auto positive=capacitor.positive;
                 const auto negative=capacitor.negative;
@@ -854,9 +876,11 @@ struct Block {
                 rhs[capacitor.current]=detail::stamp_phase_capacitor(capacitor,phase);
             }
 #ifdef JOSIM_AVX2_DEVICES
-            advance_voltage_packets(packedVoltages.data(),packedVoltages.size(),x.data(),sourceValues.data(),rhs.data(),voltageScale,keepColdHistory);
+            if (packetsActive) {
+                advance_voltage_packets(packedVoltages.data(),packedVoltages.size(),x.data(),sourceValues.data(),rhs.data(),voltageScale);
+            }
 #endif
-            for (size_t voltageIndex=packedVoltageCount;voltageIndex<voltages.size();++voltageIndex) {
+            for (size_t voltageIndex=activePackedVoltageCount;voltageIndex<voltages.size();++voltageIndex) {
                 auto& d=voltages[voltageIndex];
                 const double phase = d.nextPhase;
                 const double value = voltageScale * sourceValues[d.source]
@@ -957,32 +981,29 @@ struct Block {
             }
         }
 #ifdef JOSIM_AVX2_DEVICES
-        for (size_t k=0;k<packedResistors.size();++k) {
-            const auto& packet=packedResistors[k];
-            for (size_t lane=0;lane<4;++lane) {
-                auto& d=resistors[ownResistors[k*4+lane]].d;
-                d.pn1=packet.pn1[lane]; d.pn2=packet.pn2[lane]; d.pn3=packet.pn3[lane]; d.pn4=packet.pn4[lane];
+        if (packetsActive) {
+            for (size_t k=0;k<packedResistors.size();++k) {
+                const auto& packet=packedResistors[k];
+                for (size_t lane=0;lane<4;++lane) {
+                    resistors[ownResistors[k*4+lane]].d.pn2=packet.pn2[lane];
+                }
             }
-        }
-        for(size_t packet=0;packet<packedJunctions.size();++packet) {
-            packedJunctions[packet].unpack(junctions.data()+packet*4);
-        }
-        for(size_t packet=0;packet<packedCapacitors.size();++packet) {
-            const auto& state=packedCapacitors[packet];
-            for(size_t lane=0;lane<4;++lane) {
-                auto& c=capacitors[packet*4+lane];
-                c.pn1_=state.pn1[lane]; c.pn2_=state.pn2[lane]; c.pn3_=state.pn3[lane];
-                c.pn4_=state.pn4[lane]; c.pn5_=state.pn5[lane]; c.pn6_=state.pn6[lane];
-                c.pn7_=state.pn7[lane];
+            for(size_t packet=0;packet<packedJunctions.size();++packet) {
+                packedJunctions[packet].unpack(junctions.data()+packet*4);
             }
-        }
-        for(size_t packet=0;packet<packedVoltages.size();++packet) {
-            const auto& state=packedVoltages[packet];
-            for(size_t lane=0;lane<4;++lane) {
-                auto& v=voltages[packet*4+lane];
-                v.pn1=state.pn1[lane]; v.pn2=state.pn2[lane];
-                v.pn3=state.pn3[lane]; v.pn4=state.pn4[lane];
-                v.nextPhase=state.nextPhase[lane];
+            for(size_t packet=0;packet<packedCapacitors.size();++packet) {
+                const auto& state=packedCapacitors[packet];
+                for(size_t lane=0;lane<4;++lane) {
+                    auto& c=capacitors[packet*4+lane];
+                    c.pn2_=state.pn2[lane]; c.pn3_=state.pn3[lane]; c.pn4_=state.pn4[lane];
+                }
+            }
+            for(size_t packet=0;packet<packedVoltages.size();++packet) {
+                const auto& state=packedVoltages[packet];
+                for(size_t lane=0;lane<4;++lane) {
+                    auto& v=voltages[packet*4+lane];
+                    v.pn2=state.pn2[lane]; v.nextPhase=state.nextPhase[lane];
+                }
             }
         }
 #endif

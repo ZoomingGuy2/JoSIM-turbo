@@ -52,7 +52,7 @@ struct alignas(32) JunctionPacket {
     std::array<size_t,4> coefficient;
     Values resistance,critical,harmonic,offset,cap1,cap2;
     Values lower,upper,transitionCurrent,subgap,transition,normal,stamp,it;
-    Values pn1,pn2,pn3,pn4,phi0,vn1,vn2,vn3,vn4,vn5,vn6,predicted;
+    Values pn2,pn3,vn1,vn2,vn3;
     unsigned variableLanes=0;
     bool allSubgap=false;
     bool currentContiguous=false,variableContiguous=false;
@@ -82,18 +82,11 @@ struct alignas(32) JunctionPacket {
             normal[lane]=d.normal;
             stamp[lane]=d.stamp;
             it[lane]=d.it;
-            pn1[lane]=d.pn1;
             pn2[lane]=d.pn2;
             pn3[lane]=d.pn3;
-            pn4[lane]=d.pn4;
-            phi0[lane]=d.phi0;
-            predicted[lane]=d.predicted;
             vn1[lane]=d.vn1;
             vn2[lane]=d.vn2;
             vn3[lane]=d.vn3;
-            vn4[lane]=d.vn4;
-            vn5[lane]=d.vn5;
-            vn6[lane]=d.vn6;
         }
         allSubgap=variableLanes==15 && stamp==subgap;
         positiveRead=read_layout(positive);
@@ -108,18 +101,11 @@ struct alignas(32) JunctionPacket {
             auto& d=junctions[lane].d;
             d.stamp=stamp[lane];
             d.it=it[lane];
-            d.pn1=pn1[lane];
             d.pn2=pn2[lane];
             d.pn3=pn3[lane];
-            d.pn4=pn4[lane];
-            d.phi0=phi0[lane];
-            d.predicted=predicted[lane];
             d.vn1=vn1[lane];
             d.vn2=vn2[lane];
             d.vn3=vn3[lane];
-            d.vn4=vn4[lane];
-            d.vn5=vn5[lane];
-            d.vn6=vn6[lane];
         }
     }
 
@@ -128,7 +114,7 @@ struct alignas(32) JunctionPacket {
     template<bool DeriveVoltage>
     __attribute__((target("avx2")))
     bool prepare(const double* previous,double* rhs,double* nz,__m256d& angles,
-                 double advance,bool checkAdvance,bool keepColdHistory,bool& changed) {
+                 double advance,bool checkAdvance,bool& changed) {
         const auto newPn1=_mm256_sub_pd(read_four(previous,positive,positiveRead),
                                        read_four(previous,negative,negativeRead));
         const auto oldPn2=_mm256_loadu_pd(pn2.data());
@@ -157,23 +143,6 @@ struct alignas(32) JunctionPacket {
                _mm256_set1_pd(0.20*Constants::TWO_PI),_CMP_GT_OQ))) { return false; }
         if constexpr (DeriveVoltage) {
             _mm256_storeu_pd(pn3.data(),oldPn2);
-            if(keepColdHistory) {
-                _mm256_storeu_pd(pn4.data(),oldPn3);
-                vn6=vn5;
-                vn5=vn4;
-                vn4=vn3;
-                _mm256_storeu_pd(pn1.data(),newPn1);
-                _mm256_storeu_pd(predicted.data(),v0);
-                _mm256_storeu_pd(phi0.data(),phi);
-            }
-        } else if(keepColdHistory) {
-            pn4=pn3; pn3=pn2;
-            vn6=vn5;
-            vn5=vn4;
-            vn4=vn3;
-            _mm256_storeu_pd(pn1.data(),newPn1);
-            _mm256_storeu_pd(predicted.data(),v0);
-            _mm256_storeu_pd(phi0.data(),phi);
         }
         _mm256_storeu_pd(pn2.data(),newPn1);
         _mm256_storeu_pd(vn1.data(),newVn1);
@@ -252,12 +221,12 @@ template<bool DeriveVoltage>
 __attribute__((target("avx2"),noinline))
 inline bool advance_junction_packets_impl(JunctionPacket* packets,size_t count,const double* previous,
                                           double* rhs,double* nz,double advance,bool checkAdvance,
-                                          bool keepColdHistory,bool& changed) {
+                                          bool& changed) {
     const auto sign=_mm256_set1_pd(-0.0),limit=_mm256_set1_pd(1e6);
     for (size_t k=0;k<count;++k) {
         __m256d angles;
         auto& packet=packets[k];
-        if (!packet.template prepare<DeriveVoltage>(previous,rhs,nz,angles,advance,checkAdvance,keepColdHistory,changed)) { return false; }
+        if (!packet.template prepare<DeriveVoltage>(previous,rhs,nz,angles,advance,checkAdvance,changed)) { return false; }
         const auto ordinary=_mm256_cmp_pd(_mm256_andnot_pd(sign,angles),limit,_CMP_LT_OQ);
         __m256d values;
         if (_mm256_movemask_pd(ordinary)==15) { values=_ZGVdN4v_sin(angles); }
@@ -274,11 +243,11 @@ inline bool advance_junction_packets_impl(JunctionPacket* packets,size_t count,c
 __attribute__((target("avx2"),noinline))
 inline bool advance_junction_packets(JunctionPacket* packets,size_t count,const double* previous,
                                      double* rhs,double* nz,double advance,bool checkAdvance,
-                                     bool keepColdHistory,bool& changed,bool deriveVoltage) {
+                                     bool& changed,bool deriveVoltage) {
     if (deriveVoltage) {
-        return advance_junction_packets_impl<true>(packets,count,previous,rhs,nz,advance,checkAdvance,keepColdHistory,changed);
+        return advance_junction_packets_impl<true>(packets,count,previous,rhs,nz,advance,checkAdvance,changed);
     }
-    return advance_junction_packets_impl<false>(packets,count,previous,rhs,nz,advance,checkAdvance,keepColdHistory,changed);
+    return advance_junction_packets_impl<false>(packets,count,previous,rhs,nz,advance,checkAdvance,changed);
 }
 #endif
 #endif
