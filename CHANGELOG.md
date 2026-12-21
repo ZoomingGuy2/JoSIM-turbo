@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.0.4
+
+- Reduced SIMD device-packet state. Junction, resistor, capacitor and
+  voltage-source packets no longer carry final-five-step diagnostic history;
+  those steps run through the scalar kernels.
+- Shared static junction model data across packets. Grouping junctions by model
+  and restoring original junction locality reduced the hot junction packet from
+  960 to 352 bytes.
+- Matched scalar fallback retry-state commit rules and voltage-recurrence
+  rounding to the vector kernels, preserving retry behavior and accuracy.
+- Paired single-core measurements against 0.0.3 show 1.12× on MAC MCM, 1.17× on
+  the 4-bit KSA, 1.16× on the JTL string, 1.10× on `gen_pp_ipht`, 1.04× on the
+  full 3.587 ns AQFP KSA reduced path and 1.05× on its 500 ps deck. The MUX is
+  unchanged within run-to-run variation and the 8-bit KSA is about 1.5–2%
+  slower in those paired runs. All 43 CTest targets pass, and MAC MCM and full
+  AQFP outputs are bit-identical to 0.0.3.
+- Clarified the accuracy documentation, including why the four-junction AQFP
+  Sum 11 testbench is used to expose the worst line-rounding error from the
+  larger simulation.
+
 ## 0.0.3
 
 - Restored jemalloc as the default allocator for maximum speed. The CLI and

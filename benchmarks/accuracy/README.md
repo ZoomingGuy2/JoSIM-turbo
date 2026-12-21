@@ -1,9 +1,12 @@
 # AQFP Sum 11 transmission-line accuracy benchmark
 
 This benchmark shows the effect of the opt-in physical transmission-line delay
-mode on a circuit with ideal lossless `T` elements. It uses the four-junction
-AQFP Sum 11 output-buffer stress case from the accuracy handoff and compares
-JoSIM against a WRspice physical-delay reference.
+mode on a circuit with ideal lossless `T` elements. The four-junction AQFP
+Sum 11 output-buffer testbench is a deliberately small extraction from the much
+larger AQFP Sum 11 simulation. It preserves the point that produced the largest
+current error when transmission-line delays were rounded in the full run, so
+the worst-case line-rounding effect can be compared against a WRspice
+physical-delay reference without simulating the full deck.
 
 By default, JoSIM rounds each `T` line's `TD` to the nearest internal timestep.
 `-A`/`--accuracy` (alias `--accurate-delays`) keeps the fractional delay.
@@ -24,9 +27,9 @@ for legacy compatibility and the fast reduced runtime.
   interpolates the reference onto the JoSIM samples, and prints the metrics below.
 
 The WRspice reference was generated with WRspice 4.3.23 using adaptive Gear
-integration (maximum order 2) and the original line delays. In the handoff,
-halving the capture cap from 1.953125 fs to 0.9765625 fs changed the edge
-current by 0.000337 µA, so this reference is converged at the quoted precision.
+integration (maximum order 2) and the original line delays. Halving the
+capture cap from 1.953125 fs to 0.9765625 fs changed the edge current by
+0.000337 µA, so this reference is converged at the quoted precision.
 
 ## Reproduction
 
@@ -60,12 +63,12 @@ The benchmark evaluates the current at 3339 ps, the RMS difference over
 | WRspice physical delay | 3.314495 | 0.000000 | 0.000000 | 3340.0254 |
 
 The default row is the current fast reduced path with rounded delays. For
-context, the handoff stock JoSIM 3.1.0 rounded-delay result at this edge is
-5.353546 µA (2.039051 µA error). The rounded rows differ because JoSIM Turbo's
-reduced solver changes arithmetic (including coupled-inductor reduction); the
-accuracy flag addresses line-delay treatment, not that solver difference. The
-WRspice physical-delay result is the target, and the fractional mode removes
-most of the line-rounding error on this case.
+context, the stock JoSIM 3.1.0 rounded-delay result at this edge is 5.353546 µA
+(2.039051 µA error). The rounded rows differ because JoSIM Turbo's reduced
+solver changes arithmetic (including coupled-inductor reduction); the accuracy
+flag addresses line-delay treatment, not that solver difference. The WRspice
+physical-delay result is the target, and the fractional mode removes most of
+the line-rounding error on this case.
 
 Larger AQFP decks contain thousands of ideal line elements with non-integer
 `TD/h` values, which is why the accuracy option exists. Enabling it changes the

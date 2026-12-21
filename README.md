@@ -10,7 +10,7 @@ and retains the upstream history and [MIT license](LICENSE).
 ## Install
 
 Download the archive for your platform from the
-[v0.0.3 release](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.3).
+[v0.0.4 release](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.4).
 There is no installer to run. Each archive contains `bin/josim-cli`, the optional
 `josim-worker` helper, documentation, development headers/libraries, and a
 `MANIFEST.json`. Every archive also has a matching `.sha256` file.
@@ -23,7 +23,7 @@ and `lib/` together, or install both files as shown below.
 ### Windows (x64)
 
 1. Download
-   [JoSIM-v0.0.3-windows-x64.zip](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.3/JoSIM-v0.0.3-windows-x64.zip).
+   [JoSIM-v0.0.4-windows-x64.zip](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.4/JoSIM-v0.0.4-windows-x64.zip).
 2. Extract the ZIP.
 3. In PowerShell, from the extracted directory, run:
 
@@ -44,13 +44,13 @@ executable, choose **More info → Run anyway**.
 
 Choose the archive for your Mac:
 
-- **Apple Silicon:** [JoSIM-v0.0.3-macos-arm64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.3/JoSIM-v0.0.3-macos-arm64.tar.gz)
-- **Intel:** [JoSIM-v0.0.3-macos-x86_64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.3/JoSIM-v0.0.3-macos-x86_64.tar.gz)
+- **Apple Silicon:** [JoSIM-v0.0.4-macos-arm64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.4/JoSIM-v0.0.4-macos-arm64.tar.gz)
+- **Intel:** [JoSIM-v0.0.4-macos-x86_64.tar.gz](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/download/v0.0.4/JoSIM-v0.0.4-macos-x86_64.tar.gz)
 
 Extract it and try the binary:
 
 ```sh
-tar -xzf JoSIM-v0.0.3-macos-arm64.tar.gz   # or the x86_64 archive
+tar -xzf JoSIM-v0.0.4-macos-arm64.tar.gz   # or the x86_64 archive
 ./bin/josim-cli --version
 ```
 
@@ -70,13 +70,13 @@ xattr -dr com.apple.quarantine bin/josim-cli
 
 ### Linux
 
-Choose `JoSIM-v0.0.3-linux-x64-rhel6.tar.gz` for x86_64 or
-`JoSIM-v0.0.3-linux-arm64-rhel7.tar.gz` for AArch64 from the
-[release page](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.3),
+Choose `JoSIM-v0.0.4-linux-x64-rhel6.tar.gz` for x86_64 or
+`JoSIM-v0.0.4-linux-arm64-rhel7.tar.gz` for AArch64 from the
+[release page](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/tag/v0.0.4),
 then extract and run from the archive, or install both CLI and allocator:
 
 ```sh
-tar -xzf JoSIM-v0.0.3-linux-x64-rhel6.tar.gz
+tar -xzf JoSIM-v0.0.4-linux-x64-rhel6.tar.gz
 ./bin/josim-cli --version
 sudo install -m 0755 bin/josim-cli /usr/local/bin/josim-cli
 sudo install -m 0644 lib/libjemalloc.so.2 /usr/local/lib/libjemalloc.so.2
@@ -186,6 +186,10 @@ and random seed where applicable. We measure end-to-end time, including parsing
 and CSV writing, and check the effective timestep and maximum absolute trace
 error. The [benchmark results](docs/performance.md#measured-results) report
 runtime and maximum absolute trace error for the reference suite.
+
+The benchmark and memory tables below are the 0.0.3 reference-suite
+measurements. The [0.0.4 release notes](docs/releases/v0.0.4.md) report paired
+0.0.4 improvements against that release.
 
 ## Benchmarks
 
@@ -326,14 +330,20 @@ after the solve without changing arithmetic.
 ## Accuracy
 
 By default, each lossless transmission-line delay is rounded to the nearest
-internal timestep, preserving the legacy behavior and fast reduced path.
-`-A`/`--accuracy` (alias `--accurate-delays`) instead keeps the exact fractional
-delay: delays of one step or more interpolate accepted port history, and
-sub-step delays include the current-sample contribution implicitly. Integer
-multiples of the timestep keep the original arithmetic in either mode.
+internal timestep. This preserves compatibility with stock JoSIM and keeps the
+fast reduced path used for ordinary runs. `-A`/`--accuracy` (alias
+`--accurate-delays`) uses the exact fractional delay instead: delays of one
+timestep or more interpolate accepted port history, and sub-step delays include
+the current-sample contribution implicitly. Delays that are already integer
+multiples of the timestep use the same arithmetic in either mode.
 
-The [AQFP Sum 11 four-junction benchmark](benchmarks/accuracy/README.md) uses
-ideal transmission lines and a WRspice physical-delay reference. At 3339 ps:
+The accuracy test is a [four-junction AQFP Sum 11 output-buffer
+testbench](benchmarks/accuracy/README.md). It is a deliberately small extraction
+from the much larger AQFP Sum 11 simulation: the extracted circuit preserves
+the point that produced the largest current error when transmission-line delays
+were rounded in the full run. Testing that worst case against a WRspice
+physical-delay reference captures the largest observed line-rounding error
+without simulating the full deck. At 3339 ps:
 
 | Mode | Current at 3339 ps (µA) | Absolute error vs WRspice (µA) | RMS 3333–3344 ps (µA) | Descending crossing (ps) |
 |---|---:|---:|---:|---:|
@@ -341,8 +351,10 @@ ideal transmission lines and a WRspice physical-delay reference. At 3339 ps:
 | Fractional (`-A` / `--accuracy`) | 3.131098 | 0.183397 | 0.119333 | 3339.9759 |
 | WRspice physical delay | 3.314495 | 0 | 0 | 3340.0254 |
 
-The benchmark is included as `benchmarks/accuracy` and runs as
-`regression::accuracy` in CTest. Direct runs use:
+The rounded row uses the fast reduced path with rounded delays; the WRspice row
+uses the original fractional line delays. The testbench, reference data, and
+runner are in `benchmarks/accuracy`, and CTest runs the check as
+`regression::accuracy`. Direct runs use:
 
 ```sh
 josim-cli -m -o rounded.csv benchmarks/accuracy/near_time_dense.cir

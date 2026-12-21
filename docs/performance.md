@@ -125,6 +125,9 @@ and affine-expression plans use flat sorted sparse storage.
 
 The baseline is the official Linux x86-64 binary from the
 [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0).
+The tables in this document and the README are the 0.0.3 reference-suite
+measurements; the [0.0.4 release notes](releases/v0.0.4.md) report paired 0.0.4
+improvements against that release.
 The [runtime table](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#benchmarks) and the table below use
 medians of repeated paired end-to-end runs pinned to logical CPU 0 of an Intel
 Core i9-12900K, with one Turbo worker. Stock and Turbo ran the same deck,
@@ -232,12 +235,15 @@ sweep before its two-junction transient. To time only the transient, remove the
 Lossless-line delays are rounded to the nearest internal timestep by default.
 The optional `-A`/`--accuracy` flag keeps fractional delays, using accepted
 history interpolation and implicit current-sample coupling for sub-step
-delays. On the
-[AQFP Sum 11 four-junction benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md),
-enabling the flag reduced the 3339 ps current error against the WRspice
-physical-delay reference from 1.626582 µA to 0.183397 µA. It is intentionally
-off by default; see [Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy) for the comparison table
-and the benchmark runner.
+delays. The
+[AQFP Sum 11 four-junction benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md)
+is a small extraction from the larger AQFP Sum 11 run that preserves the point
+with the largest line-rounding error observed in the full simulation. On this
+testbench, enabling the flag reduced the 3339 ps current error against the
+WRspice physical-delay reference from 1.626582 µA to 0.183397 µA. It is
+intentionally off by default; see
+[Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy)
+for the comparison table and the benchmark runner.
 
 ## Reproducing a comparison
 
