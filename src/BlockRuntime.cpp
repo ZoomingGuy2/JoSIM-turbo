@@ -444,22 +444,28 @@ struct Block {
                                         Function::NoiseInterpolation& interpolation,
                                         bool& changed,bool& retry) {
         auto& d = junction.d;
-        d.pn1 = x[d.positive] - x[d.negative];
+        const double newPn1 = x[d.positive] - x[d.negative];
         // Reduced blocks do not retain the junction-voltage variable; form it
         // from the phase recurrence. Uncondensed blocks solve it directly,
         // keeping compact trajectories stock-matching on small circuits.
+        double newVn1;
         if(condensed) {
-            d.vn1 = (d.pn1 - ((4.0 / 3.0) * d.pn2 - (1.0 / 3.0) * d.pn3)) / advance;
+            newVn1 = (newPn1 - ((4.0 / 3.0) * d.pn2 - (1.0 / 3.0) * d.pn3)) * (1.0 / advance);
         } else {
-            d.vn1 = x[d.variable];
+            newVn1 = x[d.variable];
         }
-        const double v0 = (5.0 / 2.0) * d.vn1 - 2.0 * d.vn2 + (1.0 / 2.0) * d.vn3;
-        d.predicted = v0;
-        d.phi0 = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2 + advance * v0;
-        if (checkAdvance && std::abs(d.phi0 - d.pn1) > 0.20 * Constants::TWO_PI) {
+        const double v0 = (5.0 / 2.0) * newVn1 - 2.0 * d.vn2 + (1.0 / 2.0) * d.vn3;
+        const double phi0 = (4.0 / 3.0) * newPn1 - (1.0 / 3.0) * d.pn2 + advance * v0;
+        // Match the packet kernel: a rejected timestep must leave the state
+        // untouched before the caller retries with a smaller step.
+        if (checkAdvance && std::abs(phi0 - newPn1) > 0.20 * Constants::TWO_PI) {
             retry = true; return false;
         }
-        rhs[d.variable] = (4.0 / 3.0) * d.pn1 - (1.0 / 3.0) * d.pn2;
+        d.pn1=newPn1;
+        d.vn1=newVn1;
+        d.predicted=v0;
+        d.phi0=phi0;
+        rhs[d.variable] = (4.0 / 3.0) * newPn1 - (1.0 / 3.0) * d.pn2;
         if(keepColdHistory) {
             if(condensed) { d.pn4=d.pn3; }
             else { d.pn4=d.pn3; d.pn3=d.pn2; }
@@ -622,14 +628,59 @@ struct Block {
         bool packetsActive=false;
 #ifdef JOSIM_AVX2_DEVICES
         std::vector<detail::JunctionPacket> packedJunctions;
+        std::vector<detail::JunctionModel> junctionModels;
+        std::vector<size_t> scalarJunctions;
         std::vector<ResistorPacket> packedResistors;
         std::vector<CapacitorPacket> packedCapacitors;
         std::vector<VoltagePacket> packedVoltages;
         if(vectors && original.size()<static_cast<size_t>(std::numeric_limits<int32_t>::max())
+            && junctions.size()<static_cast<size_t>(std::numeric_limits<int32_t>::max())
             && std::none_of(junctions.begin(),junctions.end(),[](const detail::Junction& j) { return j.d.thermal; })) {
             packedJunctions.reserve(junctions.size()/4);
-            for(size_t k=0;k+4<=junctions.size();k+=4) { packedJunctions.emplace_back(junctions.data()+k); }
+            std::map<std::array<double,12>,size_t> modelIndex;
+            std::vector<std::vector<size_t>> modelGroups;
+            for(size_t k=0;k<junctions.size();++k) {
+                const auto& junction=junctions[k];
+                const auto& d=junction.d;
+                std::array<double,12> key{d.critical,d.harmonic,d.offset,junction.cap1,junction.cap2,
+                    d.lower,d.upper,d.transitionCurrent,d.subgap,d.transition,d.normal,
+                    d.variableResistance?1.0:0.0};
+                const auto found=modelIndex.find(key);
+                size_t model;
+                if(found==modelIndex.end()) {
+                    model=junctionModels.size();
+                    modelIndex.emplace(key,model);
+                    junctionModels.push_back({d.critical,d.harmonic,d.offset,junction.cap1,junction.cap2,
+                        d.lower,d.upper,d.transitionCurrent,d.subgap,d.transition,d.normal,d.variableResistance});
+                    modelGroups.emplace_back();
+                } else { model=found->second; }
+                modelGroups[model].push_back(k);
+            }
+            for(size_t model=0;model<modelGroups.size();++model) {
+                const auto& group=modelGroups[model];
+                size_t i=0;
+                for(;i+4<=group.size();i+=4) {
+                    std::array<const detail::Junction*,4> sources{
+                        &junctions[group[i]],&junctions[group[i+1]],&junctions[group[i+2]],&junctions[group[i+3]]};
+                    std::array<int32_t,4> sourceIndices{
+                        static_cast<int32_t>(group[i]),static_cast<int32_t>(group[i+1]),
+                        static_cast<int32_t>(group[i+2]),static_cast<int32_t>(group[i+3])};
+                    packedJunctions.emplace_back(sources,junctionModels[model],static_cast<int32_t>(model),sourceIndices);
+                }
+                for(;i<group.size();++i) { scalarJunctions.push_back(group[i]); }
+            }
         }
+        if(packedJunctions.empty()) {
+            scalarJunctions.resize(junctions.size());
+            std::iota(scalarJunctions.begin(),scalarJunctions.end(),size_t{0});
+        }
+        std::stable_sort(packedJunctions.begin(),packedJunctions.end(),
+            [](const detail::JunctionPacket& a,const detail::JunctionPacket& b) {
+                return a.source[0]<b.source[0];
+            });
+        std::sort(scalarJunctions.begin(),scalarJunctions.end());
+        vectorized=packedJunctions.size()*4;
+
         if (vectors && original.size()<static_cast<size_t>(std::numeric_limits<int32_t>::max())
             && std::none_of(ownResistors.begin(),ownResistors.end(),[&](size_t i) { return resistors[i].d.thermal; })) {
             packedResistors.reserve(ownResistors.size()/4);
@@ -684,14 +735,12 @@ struct Block {
                 packedVoltages.push_back(packet);
             }
         }
-        const size_t packedCount=packedJunctions.size()*4;
         const size_t packedResistorCount=packedResistors.size()*4;
         const size_t packedCapacitorCount=packedCapacitors.size()*4;
         const size_t packedVoltageCount=packedVoltages.size()*4;
         packetsActive=samples>5 && (!packedJunctions.empty() || !packedResistors.empty()
             || !packedCapacitors.empty() || !packedVoltages.empty());
 #else
-        const size_t packedCount=0;
         const size_t packedResistorCount=0;
         const size_t packedCapacitorCount=0;
         const size_t packedVoltageCount=0;
@@ -764,7 +813,7 @@ struct Block {
 #ifdef JOSIM_AVX2_DEVICES
             if (packetsActive && keepColdHistory) {
                 for (size_t packet=0;packet<packedJunctions.size();++packet) {
-                    packedJunctions[packet].unpack(junctions.data()+packet*4);
+                    packedJunctions[packet].unpack(junctions.data());
                 }
                 for (size_t packet=0;packet<packedResistors.size();++packet) {
                     for (size_t lane=0;lane<4;++lane) {
@@ -789,7 +838,6 @@ struct Block {
                 packetsActive=false;
             }
 #endif
-            const size_t activePackedCount=packetsActive?packedCount:0;
             const size_t activePackedResistorCount=packetsActive?packedResistorCount:0;
             const size_t activePackedCapacitorCount=packetsActive?packedCapacitorCount:0;
             const size_t activePackedVoltageCount=packetsActive?packedVoltageCount:0;
@@ -808,20 +856,34 @@ struct Block {
             };
             if(lean) {
 #if defined(JOSIM_AVX2_DEVICES) && defined(JOSIM_HAVE_VECTOR_SINE)
-                if (activePackedCount && !detail::advance_junction_packets(packedJunctions.data(),packedJunctions.size(),
-                        x.data(),rhs.data(),nz.data(),advance,checkAdvance,changed,condensed)) {
+                if (packetsActive && !packedJunctions.empty()
+                    && !detail::advance_junction_packets(packedJunctions.data(),packedJunctions.size(),
+                        x.data(),rhs.data(),nz.data(),advance,checkAdvance,changed,condensed,junctionModels.data())) {
                     retry=true;return;
                 }
 #endif
-                for(size_t k=activePackedCount;k<junctions.size();++k) {
-                    auto& junction=junctions[k];if(!prepare(junction)) { return; }
-                    angles[k]=junction.d.phi0-junction.d.offset;
+                if (packetsActive) {
+                    for(size_t q=0;q<scalarJunctions.size();++q) {
+                        auto& junction=junctions[scalarJunctions[q]];
+                        if(!prepare(junction)) { return; }
+                        angles[q]=junction.d.phi0-junction.d.offset;
+                    }
+                    if (!scalarJunctions.empty()) {
+                        detail::sine_batch(angles.data(),sines.data(),scalarJunctions.size(),vectors);
+                    }
+                    for(size_t q=0;q<scalarJunctions.size();++q) {
+                        finish(junctions[scalarJunctions[q]],sines[q]);
+                    }
+                } else {
+                    for(size_t k=0;k<junctions.size();++k) {
+                        auto& junction=junctions[k];if(!prepare(junction)) { return; }
+                        angles[k]=junction.d.phi0-junction.d.offset;
+                    }
+                    if (!junctions.empty()) {
+                        detail::sine_batch(angles.data(),sines.data(),junctions.size(),vectors);
+                    }
+                    for(size_t k=0;k<junctions.size();++k) { finish(junctions[k],sines[k]); }
                 }
-                if (activePackedCount<junctions.size()) {
-                    detail::sine_batch(angles.data()+activePackedCount,sines.data()+activePackedCount,
-                                       junctions.size()-activePackedCount,vectors);
-                }
-                for(size_t k=activePackedCount;k<junctions.size();++k) { finish(junctions[k],sines[k]); }
             } else {
                 for(auto& junction:junctions) {
                     if(!prepare(junction)) { return; }
@@ -989,7 +1051,7 @@ struct Block {
                 }
             }
             for(size_t packet=0;packet<packedJunctions.size();++packet) {
-                packedJunctions[packet].unpack(junctions.data()+packet*4);
+                packedJunctions[packet].unpack(junctions.data());
             }
             for(size_t packet=0;packet<packedCapacitors.size();++packet) {
                 const auto& state=packedCapacitors[packet];
