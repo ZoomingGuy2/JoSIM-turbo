@@ -70,6 +70,12 @@ flag addresses line-delay treatment, not that solver difference. The WRspice
 physical-delay result is the target, and the fractional mode removes most of
 the line-rounding error on this case.
 
+The rounded result is also sensitive to the platform math library's sine
+implementation; the table shows a build with the system vector sine. Builds
+that use scalar sine can produce a different rounded edge while retaining the
+same fractional result. The WRspice reference and fractional mode are stable
+across platforms.
+
 Larger AQFP decks contain thousands of ideal line elements with non-integer
 `TD/h` values, which is why the accuracy option exists. Enabling it changes the
 reduced sub-step matrix; the block runtime may use KLU for those blocks, so the

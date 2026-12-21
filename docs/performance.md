@@ -245,6 +245,9 @@ intentionally off by default; see
 [Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy)
 for the comparison table and the benchmark runner.
 
+The default rounded result is sensitive to the platform math library's sine
+implementation; the fractional result remains stable across platforms.
+
 ## Reproducing a comparison
 
 Run both binaries on the same netlist with the same requested transient and

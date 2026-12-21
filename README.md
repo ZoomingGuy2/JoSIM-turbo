@@ -354,7 +354,15 @@ without simulating the full deck. At 3339 ps:
 The rounded row uses the fast reduced path with rounded delays; the WRspice row
 uses the original fractional line delays. The testbench, reference data, and
 runner are in `benchmarks/accuracy`, and CTest runs the check as
-`regression::accuracy`. Direct runs use:
+`regression::accuracy`.
+
+The default rounded result is sensitive to the platform math library's sine
+implementation; the table shows a build with the system vector sine. Builds
+that use scalar sine can produce a different rounded edge while retaining the
+same fractional result. The WRspice reference and fractional mode are stable
+across platforms.
+
+Direct runs use:
 
 ```sh
 josim-cli -m -o rounded.csv benchmarks/accuracy/near_time_dense.cir

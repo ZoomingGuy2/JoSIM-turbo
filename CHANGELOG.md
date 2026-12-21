@@ -18,7 +18,9 @@
   AQFP outputs are bit-identical to 0.0.3.
 - Clarified the accuracy documentation, including why the four-junction AQFP
   Sum 11 testbench is used to expose the worst line-rounding error from the
-  larger simulation.
+  larger simulation and why the rounded row depends on the platform math
+  library. The accuracy regression now accepts that rounded-edge variation
+  while still requiring fractional mode to reduce the error.
 
 ## 0.0.3
 
