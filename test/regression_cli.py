@@ -284,6 +284,30 @@ class CliRegression(unittest.TestCase):
                         self.assertTrue(math.isfinite(a))
                         self.assertAlmostEqual(a, b, delta=5e-6 * abs(b) + 1e-15)
 
+    def test_progress_display_does_not_change_the_files(self):
+        deck = ("I1 0 1 PULSE(0 .3m 1p 1p 1p 4p 9p)\nR1 1 0 5\nL1 1 2 2p\nB1 2 0 JM\n"
+                + ".model JM JJ(RTYPE=0 ICRIT=.1m CAP=.05p RN=8)\n.tran .1p 20p 0 .5p\n")
+        # Without requests every node is recorded, which the new engine leaves to the previous one.
+        for requests, extension, engine in ((".print V(1) P(2) I(L1)\n", "csv", []), (".print V(1) P(2) I(L1)\n", "dat", ["-b"]),
+                                            (".print V(1) P(2) I(L1)\n", "raw", ["-r"]), ("", "csv", []), ("", "raw", ["-r"])):
+            with self.subTest(requests=requests, extension=extension, engine=engine), \
+                    tempfile.TemporaryDirectory(prefix="progress-", dir=pathlib.Path.cwd()) as tmp:
+                root = pathlib.Path(tmp)
+                (root / "input.cir").write_text(deck + requests + ".end\n")
+                files, shown = [], []
+                for name, options in (("quiet", ["-m", "1"]), ("shown", [])):
+                    result = subprocess.run([str(BINARY), *options, *engine, "-o", name + "." + extension, "input.cir"],
+                                            cwd=root, capture_output=True, text=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    text = (root / (name + "." + extension)).read_text()
+                    files.append(re.sub(r"^(Title|Date): .*\n", "", text, flags=re.M))
+                    shown.append(result.stdout)
+                self.assertIn("P(2)" if extension != "raw" else "P(2) Phase", files[0])
+                self.assertEqual(files[0], files[1])
+                self.assertNotIn("%", shown[0])
+                for status in ("Simulating", "Writing Output", *([] if requests else ["Formatting Output"])):
+                    self.assertIn("100% " + status, shown[1])
+
     def test_seed_reporting_and_auto_replay(self):
         noisy = "I1 0 N DC 0\nR1 N 0 50\n.temp 4.2\n.neb 500g\n.tran 0.1p 20p DST\n.print V(N)\n"
         result, first = self.run_deck(noisy + ".option SEED=AUTO\n.end\n", extra=("-V", "1"))

@@ -14,6 +14,7 @@
 #include "DomainKernels.hpp"
 #include "DomainPlan.hpp"
 #include "JoSIM/Constants.hpp"
+#include "JoSIM/ProgressBar.hpp"
 #include "JoSIM/Rng.hpp"
 #include "JoSIM/Simulation.hpp"
 
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -43,6 +45,7 @@ struct Request {
     std::vector<std::array<double, 2>> before;                   // their values one and two steps before the start
     std::vector<std::pair<size_t, std::vector<double>*>> sources; // values of sources to record
     const std::vector<int64_t>* stored = nullptr;                // steps to record; none: all of them
+    ProgressBar* bar = nullptr;
 };
 
 class Engine {
@@ -1037,6 +1040,7 @@ class Engine {
         };
         bool recording = false;
         for (int64_t i = -static_cast<int64_t>(request.startup); i < steps; ++i) {
+            if (request.bar && i > 0 && i % 256 == 0) { request.bar->update(static_cast<float>(i)); }
             // The solution of step i - 1 becomes complete during step i.
             if (recording) { observe_shared(); }
             for (const int k : changedLoudness) { loudness[k] = net.noise[k].amplitude; }
@@ -1126,7 +1130,10 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     }
     for (const auto k : retainedIndices_) { if (!traced[k]) { results.xVector[k].reset(); } }
     if (options_.releaseComponentsAfterPrepare) { matrix.components = Components{}; matrix.lm.clear(); matrix.nc.clear(); matrix.nm.clear(); }
+    ProgressBar bar;
+    if (!minOut_) { bar.start("Simulating", static_cast<float>(simSize_)); request.bar = &bar; }
     const auto ending = engine->run();
+    if (!minOut_ && ending == domains::Ending::Complete) { bar.complete(); std::cout << "\n"; }
     statistics_.awakeShare = engine->awake_share();
     statistics_.gapSteps = engine->gap_steps();
     switch (ending) {

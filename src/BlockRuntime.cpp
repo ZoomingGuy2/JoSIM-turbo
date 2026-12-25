@@ -7,6 +7,7 @@
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/NodalReduction.hpp"
 #include "JoSIM/NumericChecks.hpp"
+#include "JoSIM/ProgressBar.hpp"
 #include "JoSIM/SymmetricSolve.hpp"
 #include "JoSIM/SymbolicCache.hpp"
 #include "JoSIM/VectorMath.hpp"
@@ -18,6 +19,7 @@
 #include <map>
 #include <exception>
 #include <initializer_list>
+#include <iostream>
 #include <numeric>
 #include <thread>
 #include <limits>
@@ -388,6 +390,12 @@ struct Injection { size_t row, source; double coefficient; };
 struct Capture { size_t original, local; std::vector<double>* history; };
 struct Before { size_t original, local; std::array<double, 2> history{}; };
 struct SourceCapture { size_t local; std::vector<double>* history; };
+// How many steps all blocks have done together.
+struct Progress {
+    ProgressBar bar;
+    std::atomic<int64_t> done{0};
+    void add(int64_t steps) { bar.update(static_cast<float>(done.fetch_add(steps,std::memory_order_relaxed)+steps)); }
+};
 struct Block {
     std::vector<int64_t> rp{0}, ci, original;
     std::vector<double> nz, x, rhs;
@@ -501,7 +509,7 @@ struct Block {
     }
 
     // stored: the steps that the captures hold, in ascending order; empty for all of them.
-    void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options,const std::vector<int64_t>& stored) {
+    void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options,const std::vector<int64_t>& stored,Progress* progress) {
         size_t nextStored=0;
         Solver solver(options.tuneKlu && original.size()>=16),nodalKlu(options.tuneKlu && original.size()>=16);
         detail::NodalReduction reduction;
@@ -798,6 +806,7 @@ struct Block {
         const bool skipStartup=startup>0 && quiescent_startup();
         if (skipStartup) { solves=static_cast<size_t>(startup); }
         for (int64_t i=skipStartup?0:-startup; i<samples; ++i) {
+            if (progress && i>0 && i%256==0) { progress->add(256); }
             // In the condensed path the stamps stay in this vector.
             // Assignment rows overwrite their entries and untouched rows stay zero.
             if(condensed) {
@@ -1457,13 +1466,15 @@ bool Simulation::run_blocks(Matrix& matrix) {
     // with all the long jobs. No timestep barriers or shared solver state.
     std::vector<size_t> order(blocks.size()); std::iota(order.begin(),order.end(),0);
     std::stable_sort(order.begin(),order.end(),[&](size_t a,size_t b) { return blocks[a].nz.size()>blocks[b].nz.size(); });
+    Progress progress;
+    if (!minOut_) { progress.bar.start("Simulating",static_cast<float>(simSize_)*static_cast<float>(blocks.size())); }
     std::atomic<size_t> next{0};
     const auto work=[&] {
         for (;;) {
             const auto job=next.fetch_add(1,std::memory_order_relaxed);
             if (job>=order.size()) { return; }
             auto& block=blocks[order[job]];
-            try { block.run(stepSize_,simSize_,startup,options_,results.storedSteps); }
+            try { block.run(stepSize_,simSize_,startup,options_,results.storedSteps,minOut_ ? nullptr : &progress); }
             catch (...) { block.error=std::current_exception(); }
         }
     };
@@ -1483,6 +1494,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
     for (const auto& block : blocks) { if (block.error) { std::rethrow_exception(block.error); } }
     for (const auto& block : blocks) { needsTR_=needsTR_ || block.retry; }
     if (needsTR_) { return true; }
+    if (!minOut_) { progress.bar.complete(); std::cout << "\n"; }
     statistics_.solverUnknowns=0;statistics_.condensedBlocks=0;statistics_.symmetricBlocks=0;
     statistics_.symmetricFallbacks=0;statistics_.vectorizedJunctions=0;statistics_.nodalFallbacks=0;
     for(const auto& block:blocks) {

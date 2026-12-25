@@ -73,6 +73,16 @@ class ProgressBar {
         write_progress(100.0f);
     }
 
+    // Shows a bar with this text from now on.
+    void start(const std::string& status, float total) {
+        bar_width_   = 30;
+        fill_        = "O";
+        remainder_   = " ";
+        status_text_ = status;
+        total_       = total;
+        create_thread();
+    }
+
     void create_thread() { threads_.push_back(std::thread(&ProgressBar::thread_print, this)); }
 
     void complete(std::ostream& os = std::cout) {
