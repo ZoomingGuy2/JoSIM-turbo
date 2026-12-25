@@ -377,9 +377,10 @@ bool NodalReduction::build(const std::vector<int64_t>& offsets,const std::vector
     }
     if(!std::isfinite(hiddenGain)) { return false; }
     reconstructionGain_=std::max(reconstructionGain_,hiddenGain);
+    // A pivot depends on variables that were eliminated after it, so what is
+    // needed spreads in the order of elimination.
     std::vector<bool> reconstructNeeded=needed_;
-    for(size_t k=operations_.size();k-->0;) {
-        const auto& op=operations_[k];
+    for(const auto& op:operations_) {
         if(op.swap || !reconstructNeeded[op.pivot]) { continue; }
         for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
             reconstructNeeded[outgoing_[j].index]=true;

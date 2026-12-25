@@ -180,6 +180,17 @@ int main(int argc,char** argv) {
         require(!initializedActual.stats.directLayout,"Capacitor initial state did not fall back");
         compare(run(initializedCap,legacy),initializedActual);
 
+        // The printed current of a coil depends on that of a second one, which is
+        // not printed, and through it on that of a third.
+        const auto coupledChain=temp.write("coupled-chain.cir",
+            "I1 0 A PULSE(0 100u 1p 1p 1p 3p 10p)\nR1 A 0 10\nL1 A 0 2p\nL2 B 0 4p\nR2 B 0 5\nL3 C 0 3p\nR3 C 0 5\n"
+            "K1 L1 L2 .3\nK2 L2 L3 -.4\n.PRINT DEVI L1\n.TRAN .1p 20p\n.END\n");
+        for(bool symmetric:{false,true}) {
+            const auto actual=run(coupledChain,{true,true,true,false,1,true,true,symmetric,true,0});
+            require(actual.stats.condensedBlocks==1,"Coupled chain was not condensed");
+            compare(run(coupledChain,legacy),actual);
+        }
+
         // Include grounded, floating and reverse-oriented capacitors, and
         // compare reconstructed currents as well as all seven history slots.
         const auto capacitorFixture=temp.write("capacitor-reduction.cir",model+

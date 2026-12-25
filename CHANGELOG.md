@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed wrong printed currents of coupled inductors. When a printed coil was
+  coupled to one that was not printed, and that one to a third, its current was
+  wrong in most samples. Voltages, phases and the simulation itself were not
+  affected. All earlier Turbo releases have this error; stock JoSIM does not.
 - Fixed a capacitor in a subcircuit that was merged with a parallel one, and
   could then not be printed, when it was requested with `.` as the separator.
 
