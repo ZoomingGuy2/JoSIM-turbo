@@ -214,6 +214,12 @@ if(BUILD_TESTING)
   josim_instrument_target(josim-domain-regression)
   add_test(NAME regression::domains COMMAND josim-domain-regression)
   set_tests_properties(regression::domains PROPERTIES TIMEOUT 120)
+  # Compares random circuits with the reference path. For development only; see docs/DEVELOPMENT.md.
+  if(UNIX)
+    add_executable(josim-domain-fuzz EXCLUDE_FROM_ALL domain_fuzz.cpp)
+    target_link_libraries(josim-domain-fuzz PRIVATE josim)
+    josim_instrument_target(josim-domain-fuzz)
+  endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME regression::qualification
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_qualification.py)

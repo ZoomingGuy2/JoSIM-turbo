@@ -134,6 +134,38 @@ build/science/bin/python -m pip install -r tools/requirements-qualification.txt
 Use Python 3.11 or newer. The buffer and SQUID examples describe the comparison
 commands; these dependencies are not needed to build or run JoSIM.
 
+### Checks of the domain solver
+
+The test `regression::domains` compares the
+[domain solver](performance.md#domain-solver) with the reference path on circuits
+that reach each of its parts. Two longer checks are meant for changes to this
+solver. They are not part of the default build or of CTest.
+
+`josim-domain-fuzz` compares the two on random circuits, on Linux and macOS:
+
+```bash
+cmake --build build/dev --target josim-domain-fuzz
+build/dev/test/josim-domain-fuzz --count 20000 --jobs 8
+```
+
+Repeat it with `--low-gaps`, `--large`, `--everything` and `--recording`;
+`--help` explains these options. A circuit that fails is written to the current
+directory, and `--shrink FILE` reduces it to a few lines. Circuits in which tiny
+changes of the component values matter as much are counted but not judged. About
+one circuit in 40,000 fails although nothing is wrong, by a small margin and with
+a timestep of a few femtoseconds, see [rounding](numerics.md#domain-solver).
+
+`test/domain_faults.py` checks the test itself. It builds the solver with one
+deliberate fault after another, and `regression::domains` has to notice each:
+
+```bash
+cmake --build build/dev --target josim-domain-regression
+python3 -B test/domain_faults.py build/dev
+```
+
+It needs Linux and the Makefile generator, and takes about a minute on a desktop
+computer.
+
 ## Build the manual
 
 Use Python 3.11 or newer:
