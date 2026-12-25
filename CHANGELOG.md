@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 — unreleased
 
 - New default solver for phase-mode circuits. It cuts the network into small
   domains and solves their linear equations once, before the run starts. A step
@@ -13,9 +13,10 @@
   2,657-junction testbench with 9.1 million steps, 13.9× on a 112-junction
   testbench, 5.9× on the JTL string, 4.2× on the 500 ps AQFP deck, 3.5× on
   `gen_pp_ipht`, 2.9× on MAC MCM, 2.3× on the 4-bit KSA, 2.2× on the 8-bit KSA
-  and 2.0× on the MUX. Dense meshes of junctions gain little. On the reference
-  decks the output stays within 1 × 10⁻¹² of stock JoSIM; see
-  [runtime and memory](docs/performance.md#domain-solver).
+  and 2.0× on the MUX. Dense meshes of junctions gain little. Compared with stock
+  JoSIM 3.1.0 this makes 25 to 75× on these decks, and 13× on the 4-bit KSA with
+  thermal noise. On the RSFQ and PCL decks no printed voltage differs from stock JoSIM by more
+  than 10⁻¹⁰ V; see [runtime and memory](docs/performance.md#measured-results).
 - `-b`/`--blocks` selects the previous solver, which also takes over by itself
   for circuits the new one does not cover; `-V 1` names the reason. Apart from
   the fixes below its output is byte-identical to 0.0.4. `-j`/`--threads`
@@ -45,6 +46,14 @@
 - The shared library ABI is now version 13. Rebuild C++ consumers against these
   headers. The library keeps the previous solver unless
   `SimulationOptions::domains` is set.
+- New page [accuracy](docs/accuracy.md): the timestep error of the reference decks, a comparison with
+  WRspice at decreasing timesteps, and the effect of rounded line delays.
+  `benchmarks/accuracy/timestep.py` does the same check for any netlist.
+- `benchmarks/memory/measure_memory.py` reports the largest difference between both
+  programs and the clock of each run.
+- The README is written for circuit designers now. The details of the solvers moved
+  to the page [runtime and memory](docs/performance.md), and the history of the versions before 2.7
+  to the end of this file.
 
 ## 0.0.4
 
@@ -269,3 +278,188 @@ and libraries. See [updating to 3.0](docs/compatibility.md).
 - Added phase offset and finite cycle counts to sinusoidal sources.
 - Documented piecewise sinusoidal sources and corrected waveform handling.
 - Updated platform builds and included accumulated bug fixes.
+
+## 2.6.10
+
+- Fixed a bug resulting in sub optimal performance in the custom function.
+
+## 2.6.9
+
+- Fixed a bug resulting in bad optional access when shorting transmission line components.
+
+## 2.6.8
+
+- Add a fix to warn of subcircuit redefenitions. Redefintions now overwrite the previous definition.
+- Add a fix when parameters are used in subcircuits but defined within the global scope.
+
+## 2.6.7
+
+- Added ability to parameterize time points specified for `.tran` and `pwl` commands.
+
+## 2.6.6
+
+- Fixed a bug in noise source generation when noise step is less than or equal to the simulation step.
+- Reduced aggressiveness of timestep scale down when close to transmission line step delay size. Now only scales down if TX delay is less than 1 step (previously 4)
+- Added output dimensions option to josim-plot script when writing directly to PDF, SVG, EPS, etc.
+
+## 2.6.5
+
+- Updated the CPR specification in the JJ model to allow multiple simulataneous harmonics.
+- Added a Notepad++ UDL syntax highlighting script to the scripts folder.
+
+## 2.6.4
+
+- Added the ability to specify CPR in the JJ model to enable non-sinusoidal CPRs needed for pi-junctions.
+
+## 2.6.3
+
+- Fixed a bug where Windows and CentOS parameters do not coincide. Issue was due to expression substitution.
+
+## 2.6.2
+
+- Fixed sp_generator.py having invalid tab spacing
+- Fixed Area= and Ic= JJ parameters not producing the same result for the same critical current
+
+## 2.6.1
+
+- Fixed an issue with custom waveform where it wasn't reading from the file properly
+- Added spline method for cubic interpolation of custom waveform
+- Moved entire codebase to 64bit integers to allow larger/longer simulations
+- Fixed parameters
+- Fixed transmission line integer step delay rounding issue that caused an error build up
+
+## 2.6
+
+- Full Johnson-Nyquist temperature noise for Resistors and Resistive branch of RCSJ model
+- Phi-junction model with verified Pi junction results
+- Various bug fixes and code clean up
+
+## 2.5.8
+
+- Updated KLU to a 64-bit version capable of handling non-zero count larger than the maximum value of a 32-bit integer.
+- Included SuperLU 64-bit that can be activated using the *-x 1* switch (default 0 for KLU).
+- Bug fixes to pulse command.
+
+## 2.5.7
+
+- Fixed an issue with comparison of double values for small numbers between various compilers.
+
+## 2.5.6
+
+- Fixed a initial values when converting between phase and voltage when simulation output does not start at 0.
+
+## 2.5.5
+
+- Fixed a bug in output conversion when plotting voltage in a phase simulation and vice versa.
+
+## 2.5.4
+
+- Fixed comparison function for GCC interpretation of double values
+
+## 2.5.3
+
+- Fixed an issue with the pulse command producing incorrect pulses
+- Fixed an issue where timesteps smaller than 10fs were causing out-of-range issues
+- Various other bug fixes
+
+## 2.5.2
+
+- Fixed a major issue with relative paths not being correctly evaluated causing files to not be found even though the correct path was specified.
+
+## 2.5.1 — 2021-05-18
+
+- Added .spread command. See documentation for more details.
+- Added .file command. See documentation for more detauls.
+- Added .iv command. See documentation for more details.
+- Fixed a bug where .neb value was not being read properly
+- Fixed a bug where pulse source type was outputting incorrect number of pulses.
+- Fixed a bug where custom waveform was not allowing cubic interpolation method.
+- Code cleanup.
+
+## 2.5 — 2021-03-05
+
+- Phase mode is now the standard analysis mode. Produces the exact same results as voltage.
+- Trapezoidal method has been replaced by superior 2nd order Gear method.
+- JoSIM now internally determines the convention. (-c option removed)
+- New progress indicators added. Spawns a seperate non blocking thread.
+- New verbose modes. 1: Circuit statistics. 2: 1 + Parameters and evaluated values. 3: 2 + Complete expanded netlist.
+- New DC source type. I.e. V01 1 0 DC 5V
+- JJ has new IC= parameters that supersedes AREA= but ultimately performs similar model parameter scaling.
+- Fixed NOISE source type to have syntax NOISE(AMP TD TSTEP)
+- New '.temp' and '.neb' commands for noise thermal noise analysis
+- Transient simulation command now allows PRSTART and PRSTEP commands. .tran TSTEP TSTOP PRSTART PSTEP
+- Various memory improvements and overall speed-up
+- Reduced output file size.
+- Rewrote documentation: [JoSIM Documentation](https://joeydelp.github.io/JoSIM)
+- Various bug fixes
+
+## 2.4.1 — 2020-03-09
+
+- Fixed an issue where "GND" was not recognized as ground, creating a new node causing matrix singularity.
+- Fixed an issue with multiport devices (TX, CCCS, CCVS, VCCS, VCVS) not adding the 3rd and 4th node to the node map.
+- Fixed an issue with multiport devices not expanding properly if part of subcircuits.
+- Various other bug fixes
+
+## 2.4 — 2020-02-07
+
+- Complete rewrite of core internals
+- Modularization of each component allowing easier implementation of integration methods
+- Error reporting major improvment. Less random exits with no warnings. Better exits.
+- Focus on object orientation for improved library access
+- Speed up of matrix creation algorithm
+- Improvements to output format
+- Inclusion of '.include' control card
+- Capability to read from standard in using '-i' command
+- Various bug fixes
+
+## 2.3 — 2019-05-10
+
+- Major changes to JoSIM internal engine
+- Removal of plotting engines in favor of external tools such as Python
+- Introduction of pyJoSIM and libjosim packages
+- Immense speed-up of internals
+- Various bug fixes
+
+## 2.2 — 2019-02-12
+
+- Major rewrite of most of JoSIM code to accommodate library creation for use in C++ and Python
+- Implementation of a phase source for use in phase-mode simulation
+
+## 2.1 — 2019-01-16
+
+- Inclusion of the Haberkorn junction current which allows for user switching between ballistic and normal electron tunneling
+- Various bug fixes
+
+## 2.0 — 2018-10-10
+
+- New analysis method that allows Modified Nodal Phase Analysis (see ReadMe)
+- Major memory improvement by not creating intermediate A matrix
+- Various bug fixes
+
+## 1.3 — 2018-07-28
+
+- Addition of mutual inductance with the netlist label **K**
+- Addition of the sinusoidal source (Voltage and Current)
+- Various bug fixes
+- AQFP now works
+
+## 1.2 — 2018-07-17
+
+- New Release brings RType=1 to the RCSJ model of the Josephson Junction.
+- Various bugs have been fixed.
+- Data structures have been majorly altered.
+- Other changes and fixes
+
+## 1.1 — 2018-06-04
+
+- Ability to change between plotting libraries (NONE, FLTK or Matplotlib [Default])
+- Major bug fixes
+- JoSIM now supports WRSpice syntax (mostly)
+- Parameterization of component values with expression parsing
+- Code cleanup and commenting
+
+## 1.0 — 2018-05-03
+
+- Initial release of JoSIM
+- Default FLTK plotting engine
+- Replaces JSIM as default simulator

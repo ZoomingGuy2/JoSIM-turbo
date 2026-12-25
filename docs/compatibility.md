@@ -1,10 +1,19 @@
-# Updating to 3.1
+# Updating
 
-The [upstream releases](https://github.com/JoeyDelp/JoSIM/releases) provide
-official packages for each operating system. See the [build instructions](DEVELOPMENT.md)
-to build this performance branch from source.
+## From JoSIM 3.1 to JoSIM Turbo
 
-## Changes from 3.0
+Netlists, options and output files stay the same. At the same timestep the results
+do, too; the [accuracy page](accuracy.md) lists how closely they agree. What can differ:
+
+- Rounding errors, in the last digits. A circuit that
+  [decides by a hair](accuracy.md#circuits-that-decide-by-a-hair) can therefore
+  decide differently in a few cases.
+- The command line has additional options: `-A` uses exact delays of transmission
+  lines, `-b` selects the previous engine of Turbo, and `-r` follows JoSIM's own method.
+  With `-b`, `-j` sets the number of threads for circuits with independent parts.
+- C++ applications have to be rebuilt; see [below](#c-applications).
+
+## From JoSIM 3.0 to 3.1
 
 JoSIM 3.1 adds [capacitor initial voltages](model_limits.md#capacitor-voltage),
 [BETA_C for RTYPE=0 junctions](model_limits.md#beta-c) and
@@ -18,7 +27,7 @@ Voltage-mode mutual inductors now use the same preceding current samples for
 all coupled branches. This correction can change results in existing coupled
 circuits. Recheck timestep convergence when comparing them with 3.0.
 
-## Changes from releases before 3.0
+## From releases before 3.0
 
 Several fixes change simulation results, particularly phase accumulation,
 startup, subcircuit parameters, model IV curves and noise. Recheck timestep,
@@ -45,15 +54,15 @@ The old `ivcurve.py` and `noise_insert.py` scripts are retired. Use the
 
 ## C++ applications
 
-Rebuild applications, including those built for 3.0, using the headers and
-libraries from the same 3.1 installation. Capacitor initialization and nonlinear
+Rebuild applications, including those built for JoSIM 3.0 and 3.1, using the headers
+and libraries from the same installation. Capacitor initialization and nonlinear
 inductors change public type layouts. JoSIM exposes C++ types,
 so the compiler and C++ runtime must also be compatible.
 
 The CMake target is `josim::josim`:
 
 ```cmake
-find_package(josim 3.1 CONFIG REQUIRED)
+find_package(josim 0.1.0 CONFIG REQUIRED)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
