@@ -104,6 +104,15 @@ double Rng::normal01_noise() {
     return normal01_(noise(), noise_state_());
 }
 
+// Raw numbers from the generator, for processors with AVX2. All of the generator is compiled into this function: as the
+// library compiles it, older versions of GCC jump on a random bit, and the processor guesses wrong every other time.
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+__attribute__((target("avx2"), flatten))
+#endif
+static void draw(std::mt19937_64& engine, uint64_t* raw, size_t count) {
+    for (size_t k = 0; k < count; ++k) { raw[k] = engine(); }
+}
+
 void Rng::normals_noise(double* values, size_t count) {
     auto& engine = noise();
     auto& state  = noise_state_();
@@ -121,7 +130,7 @@ void Rng::normals_noise(double* values, size_t count) {
     alignas(32) uint64_t raw[128];
     while (count >= 8) {
         const size_t n = std::min<size_t>(count / 8 * 8, 128);
-        for (size_t k = 0; k < n; ++k) { raw[k] = engine(); }
+        draw(engine, raw, n);
         detail::normal_pairs(raw, values, n);
         values += n;
         count  -= n;
