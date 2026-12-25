@@ -5,7 +5,7 @@ JoSIM provides a C++17 library. Install it as described in the
 target `josim::josim`:
 
 ```cmake
-find_package(josim 0.1.0 CONFIG REQUIRED)
+find_package(josim 1.0.0 CONFIG REQUIRED)
 add_executable(my_simulator main.cpp)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
@@ -17,7 +17,7 @@ these include JoSIM Turbo up to 0.0.4 (ABI 12) and upstream JoSIM 3.1 (ABI 4).
 ## Running a circuit
 
 The command-line entry point in
-[src/josim.cpp](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/src/josim.cpp)
+[src/josim.cpp](https://github.com/ZoomingGuy2/Josaic/blob/master/src/josim.cpp)
 shows the complete sequence: parse input, expand the main design, identify the
 transient settings, create the matrix and run the simulation.
 

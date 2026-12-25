@@ -72,8 +72,8 @@ jobs:
       - name: Upload verified archives, manifests and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: JoSIM-${{ matrix.target }}
-          path: artifacts/JoSIM-*
+          name: Josaic-${{ matrix.target }}
+          path: artifacts/Josaic-*
           if-no-files-found: error
           compression-level: 0
       - name: Retain failure diagnostics
@@ -161,8 +161,8 @@ jobs:
       - name: Upload verified archives, manifests and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: JoSIM-${{ matrix.target }}
-          path: artifacts/JoSIM-*
+          name: Josaic-${{ matrix.target }}
+          path: artifacts/Josaic-*
           if-no-files-found: error
           compression-level: 0
       # GitHub has few Macs, and a job that gets none within 15 minutes is cancelled. The library tests, which have
@@ -379,13 +379,14 @@ jobs:
       - name: Download packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: JoSIM-*
+          pattern: Josaic-*
           path: artifacts
           merge-multiple: true
       - name: Publish packages
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          files: artifacts/JoSIM-*
+          name: Josaic ${{ github.ref_name }}
+          files: artifacts/Josaic-*
           fail_on_unmatched_files: true
           body_path: docs/releases/${{ github.ref_name }}.md
           overwrite_files: ${{ contains(github.ref_name, '-') }}

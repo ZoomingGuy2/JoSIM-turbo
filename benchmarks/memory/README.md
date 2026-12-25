@@ -1,9 +1,9 @@
 # Time and memory benchmark
 
-`measure_memory.py` runs JoSIM 3.1.0 and JoSIM Turbo on the same netlists and compares the
-time of the whole run, the peak memory and the output files. The results are on the
-page [runtime and memory](../../docs/performance.md#measured-results); the records of every
-single run are in [results.json](results.json).
+`measure_memory.py` runs JoSIM 3.1.0 and Josaic on the same netlists and compares the
+time of the whole run, the peak memory and the output files. The script and its tables still call Josaic by its
+old name, Turbo. The results are on the page [runtime and memory](../../docs/performance.md#measured-results);
+the records of every single run are in [results.json](results.json).
 
 ## Repeat it
 

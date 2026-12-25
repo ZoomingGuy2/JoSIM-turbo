@@ -1,6 +1,6 @@
 # Third-party notices
 
-JoSIM Turbo is based on [JoSIM by Johannes Delport](https://github.com/JoeyDelp/JoSIM).
+Josaic is based on [JoSIM by Johannes Delport](https://github.com/JoeyDelp/JoSIM).
 The original copyright notice and MIT permission grant are in [LICENSE](LICENSE).
 
 | Component | Source and terms |

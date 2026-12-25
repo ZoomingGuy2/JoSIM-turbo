@@ -28,10 +28,10 @@ class QualificationRegression(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="public-prepare-") as temp:
             root = pathlib.Path(temp)
             tag, revision, target = "v3.0.0", "a" * 40, "linux-x64-rhel6"
-            name = "JoSIM-" + tag + "-" + target
+            name = "Josaic-" + tag + "-" + target
             archive = name + ".tar.gz"
             content = b"fixture, never executed"
-            manifest = {"project": "JoSIM", "version": "3.0.0", "target": target,
+            manifest = {"project": "Josaic", "version": "3.0.0", "target": target,
                         "source": {"revision": revision, "dirty": False}, "tests": {"status": "passed"},
                         "files": [{"path": "bin/josim-cli", "size": len(content),
                                    "sha256": hashlib.sha256(content).hexdigest()}]}
@@ -89,7 +89,7 @@ class QualificationRegression(unittest.TestCase):
             (root / "bin").mkdir()
             (root / "bin/josim-cli").write_bytes(b"fixture executable, never run")
             content = (root / "bin/josim-cli").read_bytes()
-            manifest = {"project": "JoSIM", "version": "3.0.0", "target": "linux-x64-rhel6",
+            manifest = {"project": "Josaic", "version": "3.0.0", "target": "linux-x64-rhel6",
                         "source": {"revision": "a" * 40, "dirty": False}, "tests": {"status": "passed"},
                         "files": [{"path": "bin/josim-cli", "size": len(content), "sha256": hashlib.sha256(content).hexdigest()}]}
 
@@ -131,7 +131,7 @@ class QualificationRegression(unittest.TestCase):
             (root / "archive").write_bytes(b"fixture archive")
             (root / "payload/bin").mkdir(parents=True)
             (root / "payload/bin/josim-cli").write_bytes(b"never executed")
-            manifest = {"project": "JoSIM", "version": "3.0.0", "target": "linux-x64-rhel6",
+            manifest = {"project": "Josaic", "version": "3.0.0", "target": "linux-x64-rhel6",
                         "source": {"revision": "a" * 40, "dirty": False}, "tests": {"status": "passed"},
                         "files": [{"path": "bin/josim-cli", "size": 14,
                                    "sha256": hashlib.sha256(b"never executed").hexdigest()}]}

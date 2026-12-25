@@ -1,6 +1,6 @@
 # Runtime and memory
 
-JoSIM Turbo runs the transients of JoSIM 3.1.0 with the same equations, the same timestep
+Josaic runs the transients of JoSIM 3.1.0 with the same equations, the same timestep
 and the same output. This page lists how long that takes and how much memory it needs,
 explains [how the new engine works](#domain-solver) and which circuits it covers, and shows how to
 [repeat the measurements](#reproducing-a-comparison). How right the results are is the subject of
@@ -11,7 +11,7 @@ the [accuracy page](accuracy.md).
 Whole runs on one core: start-up, reading the netlist, simulation and CSV file. Both
 programs got the same netlist, timestep and print step.
 
-| Circuit | Logic | Junctions | Timestep | Steps | JoSIM 3.1.0 | Turbo | Faster | Memory, JoSIM | Memory, Turbo | Largest difference |
+| Circuit | Logic | Junctions | Timestep | Steps | JoSIM 3.1.0 | Josaic | Faster | Memory, JoSIM | Memory, Josaic | Largest difference |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | JTL string | RSFQ | 2,006 | 0.25 ps | 8,000 | 4.57 s | 0.067 s | 68× | 48 MiB | 37 MiB | 1 × 10⁻¹⁶ V |
 | Partial-product generator of an 8-bit multiplier | RSFQ | 3,904 | 0.25 ps | 4,000 | 5.62 s | 0.17 s | 32× | 88 MiB | 62 MiB | 1 × 10⁻¹³ V |
@@ -25,7 +25,7 @@ programs got the same netlist, timestep and print step.
 - The baseline is the official Linux x86-64 binary of the
   [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0), SHA-256
   `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-  Turbo is the Linux x86-64 package of version 0.1.0. Only the row of the AQFP adder
+  Josaic is the Linux x86-64 package of version 0.1.0, the same simulator under its old name. Only the row of the AQFP adder
   comes from a build with GCC 16.2.1. In a direct comparison this run took 6.69 s with that build and 7.06 s
   with the package.
 - Both packages were built with GCC 8.3.1. To see how much the compiler matters,
@@ -33,9 +33,9 @@ programs got the same netlist, timestep and print step.
   (`-O3 -march=native`). It then needs between 9% less (partial-product generator) and 6% more time (multiply–accumulate unit)
   than the official binary, measured on five of the circuits.
 - The computer is an Intel Core i9-12900K with Linux. All runs used one performance
-  core (logical CPU 2), one after the other. JoSIM and Turbo took turns. A run counted only if all other
+  core (logical CPU 2), one after the other. JoSIM and Josaic took turns. A run counted only if all other
   programs together kept less than half a core busy. The table gives medians of five runs of each program,
-  three for the multiply–accumulate unit and two for the 8-bit adder. The AQFP adder ran once with JoSIM and three times with Turbo.
+  three for the multiply–accumulate unit and two for the 8-bit adder. The AQFP adder ran once with JoSIM and three times with Josaic.
 - The clock was measured in every run by counting cycles. The median was 2.7 GHz for each
   circuit and program, except for JoSIM with the multiply–accumulate unit: there the processor chose 2.5 GHz in
   two of the three runs. The factor marked ¹ is therefore for equal clocks; by time alone it would be 35.
@@ -44,22 +44,22 @@ programs got the same netlist, timestep and print step.
   output files are the same, byte for byte.
 
 The JTL string, the 4-bit adder and the partial-product generator are in the repository
-([`ex_jtl_string.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir),
-[`ex_ksa4bit.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) and
-[`ex_gen_pp_ipht.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir)).
+([`ex_jtl_string.cir`](https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_jtl_string.cir),
+[`ex_ksa4bit.cir`](https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_ksa4bit.cir) and
+[`ex_gen_pp_ipht.cir`](https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_gen_pp_ipht.cir)).
 The other netlists are not public. The complete records of all runs are in
-[benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
+[benchmarks/memory](https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/memory/README.md).
 
 **Thermal noise.** The noisy row is the 4-bit adder with `.temp 4.2` and `.neb 1T`. It gains less because
-Turbo spends more than half of this run on random numbers, and those take 0.62 s in JoSIM and
-0.14 s in Turbo. Turbo draws the same numbers in the same order, so both output files are
+Josaic spends more than half of this run on random numbers, and those take 0.62 s in JoSIM and
+0.14 s in Josaic. Josaic draws the same numbers in the same order, so both output files are
 identical.
 
 **AQFP.** Stock JoSIM keeps the history of all 7,517 lines for the whole run. For the complete
 3.6 ns that takes 26 GiB (an earlier run), more than was free on this computer, so the table
-compares the first 1.5 ns. Turbo keeps only what the lines and the requested outputs need:
+compares the first 1.5 ns. Josaic keeps only what the lines and the requested outputs need:
 254 MiB for the complete run, which takes 16.2 s. How far the outputs of the complete runs
-agree is described [here](accuracy.md#turbo-and-josim-at-the-same-timestep).
+agree is described [here](accuracy.md#josaic-and-josim-at-the-same-timestep).
 
 ### Windows, macOS and ARM
 
@@ -83,11 +83,11 @@ of the netlists no printed voltage differs from JoSIM by more than 10⁻¹² V.
 
 ### Intel and AMD processors without AVX2
 
-There Turbo runs the [block solver](#block-solver) with portable code. To see what that means, the
+There Josaic runs the [block solver](#block-solver) with portable code. To see what that means, the
 circuits of the first table were run with a build without the AVX2 parts, on the same computer. Both builds of
-Turbo in this table come from GCC 16.2.1:
+Josaic in this table come from GCC 16.2.1:
 
-| Circuit | JoSIM 3.1.0 | Turbo, portable | Faster | Turbo, new engine |
+| Circuit | JoSIM 3.1.0 | Josaic, portable | Faster | Josaic, new engine |
 |---|---:|---:|---:|---:|
 | JTL string | 4.56 s | 1.00 s | 4.6× | 0.061 s |
 | Partial-product generator of an 8-bit multiplier | 5.64 s | 1.23 s | 4.6× | 0.15 s |
@@ -103,7 +103,7 @@ A build with GCC (MinGW) on Windows uses this path on every processor.
 Some circuits run with other methods. The section on the
 [domain solver](#domain-solver) lists them. Examples, measured on the same core (the faster of two runs):
 
-| Run | JoSIM 3.1.0 | Turbo | Faster |
+| Run | JoSIM 3.1.0 | Josaic | Faster |
 |---|---:|---:|---:|
 | JTL string in voltage mode (`-a 0`) | 6.20 s | 4.71 s | 1.3× |
 | 4-bit Kogge–Stone adder in voltage mode | 3.30 s | 2.49 s | 1.3× |
@@ -115,7 +115,7 @@ These times come from a build with GCC 16.2.1. The package takes the same time t
 the last row, because it writes numbers faster.
 
 With `-A` the 4-bit adder runs on the block solver and takes 0.56 s at the timestep of its netlist.
-The block solver is faster if you build Turbo yourself with a recent GCC on Linux, because it then uses
+The block solver is faster if you build Josaic yourself with a recent GCC on Linux, because it then uses
 the vectorized sine of the system's math library: the same run took 0.24 s with GCC 16.2.1. The packages
 are built for older systems, which do not have it.
 
@@ -177,7 +177,7 @@ off. It runs on one thread; use one process per core for sweeps.
 
 ## Block solver
 
-The block solver is the engine of Turbo up to version 0.0.4. With `-b`/`--blocks`, and for
+The block solver is the engine of the versions up to 0.0.4. With `-b`/`--blocks`, and for
 circuits that the domain solver does not cover,
 eligible deterministic phase-mode circuits use a direct reduced layout and
 independent block execution. The CLI defaults to one worker (`--threads N`
@@ -284,7 +284,7 @@ size. An operating-system out-of-memory termination cannot be caught by JoSIM.
 ### Where the savings come from
 
 - **Lines keep only their delay.** Stock JoSIM stores the voltages and currents at both ends of every
-  line for the whole run. Turbo keeps the waves that are still travelling. In the AQFP
+  line for the whole run. Josaic keeps the waves that are still travelling. In the AQFP
   adder with 7,517 lines this is nearly all of the difference.
 - **Only printed samples are kept**, as described above.
 - **Small component records.** The state of coloured noise and the noise functions of junctions
@@ -313,16 +313,16 @@ path, including when `ALPHA=0` is written explicitly.
 
 Run both binaries on the same netlist with the same requested transient and
 print settings, and pin each run to the same core. For example, the public
-[4-bit Kogge–Stone adder](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) can be run as follows using
+[4-bit Kogge–Stone adder](https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_ksa4bit.cir) can be run as follows using
 absolute paths to the binaries:
 
 ```sh
 taskset -c 0 "$ORIGINAL_JOSIM" -m -V 1 -o original.csv test/ex_ksa4bit.cir
-taskset -c 0 "$JOSIM_TURBO" -m -V 1 -o turbo.csv test/ex_ksa4bit.cir
+taskset -c 0 "$JOSAIC" -m -V 1 -o josaic.csv test/ex_ksa4bit.cir
 ```
 
 Compare matching trace columns at matching timestamps. The
-[measurement script](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md)
+[measurement script](https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/memory/README.md)
 does all of this, and records the peak memory and the clock of each run.
 
 Use the same seed for stochastic runs supported by both executables. Record

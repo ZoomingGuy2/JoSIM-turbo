@@ -1,6 +1,13 @@
 # Updating
 
-## From JoSIM 3.1 to JoSIM Turbo
+## From JoSIM Turbo 0.1.0 to Josaic 1.0.0
+
+Only the name and the version number are new. The simulator is the same, and so are the command
+`josim-cli`, netlists, options, output files and results. The names of the packages now start with `Josaic`.
+C++ applications that ask for version 0.1.0 in `find_package` have to ask for 1.0.0; the library is still called
+`josim`, with the same ABI.
+
+## From JoSIM 3.1 to Josaic
 
 Netlists, options and output files stay the same. At the same timestep the results
 do, too; the [accuracy page](accuracy.md) lists how closely they agree. What can differ:
@@ -9,7 +16,7 @@ do, too; the [accuracy page](accuracy.md) lists how closely they agree. What can
   [decides by a hair](accuracy.md#circuits-that-decide-by-a-hair) can therefore
   decide differently in a few cases.
 - The command line has additional options: `-A` uses exact delays of transmission
-  lines, `-b` selects the previous engine of Turbo, and `-r` follows JoSIM's own method.
+  lines, `-b` selects the previous engine, and `-r` follows JoSIM's own method.
   With `-b`, `-j` sets the number of threads for circuits with independent parts.
 - C++ applications have to be rebuilt; see [below](#c-applications).
 
@@ -62,7 +69,7 @@ so the compiler and C++ runtime must also be compatible.
 The CMake target is `josim::josim`:
 
 ```cmake
-find_package(josim 0.1.0 CONFIG REQUIRED)
+find_package(josim 1.0.0 CONFIG REQUIRED)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 

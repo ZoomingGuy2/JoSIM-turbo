@@ -115,7 +115,7 @@ def verify_payload(payload, manifest_bytes, tag, revision, target):
         raise RuntimeError("Embedded and public sidecar manifests differ")
     manifest = json.loads(manifest_bytes)
     source = manifest.get("source", {})
-    if (manifest.get("project") != "JoSIM" or manifest.get("version") != tag[1:]
+    if (manifest.get("project") != "Josaic" or manifest.get("version") != tag[1:]
             or manifest.get("target") != target or source.get("revision") != revision
             or source.get("dirty") is not False or manifest.get("tests", {}).get("status") != "passed"):
         raise RuntimeError("Package manifest does not match the clean source, target and version")
@@ -148,7 +148,7 @@ def prepare(work, tag, revision, target):
         raise RuntimeError("Use a fresh work directory for a new public download")
     work.mkdir(parents=True, exist_ok=True)
     release = public_release(tag, revision)
-    name = "JoSIM-" + tag + "-" + target
+    name = "Josaic-" + tag + "-" + target
     archive_name = name + (".zip" if target == "windows-x64" else ".tar.gz")
     names = [archive_name, archive_name + ".sha256", name + ".manifest.json"]
     downloads = []

@@ -1,12 +1,12 @@
 # Accuracy
 
-This page answers three questions with measurements. Does JoSIM Turbo give the results of
+This page answers three questions with measurements. Does Josaic give the results of
 JoSIM? Are these results right? Which timestep does a circuit need?
 
 In short:
 
-- At the same timestep, Turbo and JoSIM 3.1.0 print the same voltages, to within 10⁻¹⁰ V.
-- WRspice, an independent simulator, comes closer and closer to Turbo as the timesteps of both
+- At the same timestep, Josaic and JoSIM 3.1.0 print the same voltages, to within 10⁻¹⁰ V.
+- WRspice, an independent simulator, comes closer and closer to Josaic as the timesteps of both
   get smaller.
 - At a timestep of 0.25 ps, the worst pulse of each of our RSFQ circuits is 0.05 to 1.4 ps off. The
   error falls with the square of the step.
@@ -15,9 +15,9 @@ In short:
 All of this is about the numerical error only. How well a junction model describes your
 process is another matter.
 
-## Turbo and JoSIM at the same timestep
+## Josaic and JoSIM at the same timestep
 
-Turbo integrates the same equations with the same method as JoSIM 3.1.0. The largest
+Josaic integrates the same equations with the same method as JoSIM 3.1.0. The largest
 difference between their output files:
 
 | Circuit | Timestep | Largest difference |
@@ -40,7 +40,7 @@ them is zero. The other two belong to output Sum 11, which
 
 ## The error of the timestep
 
-JoSIM and Turbo integrate with a second-order method (BDF2) and a fixed timestep. Once the step is
+JoSIM and Josaic integrate with a second-order method (BDF2) and a fixed timestep. Once the step is
 small enough, halving it divides the error by four. The tables compare runs at several steps with a
 reference at a still smaller one.
 
@@ -65,7 +65,7 @@ Largest error of any printed voltage at any time, in µV:
 | 8-bit Kogge–Stone adder | 0.02 ps | 0.520 | 0.130 | 0.031 | 0.0062 | reference | – | – |
 
 Stock JoSIM was run at the netlist's own step, the first column. Its errors are those of
-Turbo in every digit shown. The 4-bit adder has transmission lines and follows
+Josaic in every digit shown. The 4-bit adder has transmission lines and follows
 [below](#transmission-lines).
 
 A late pulse also causes the largest voltage errors, because its edges are steep. In the
@@ -80,10 +80,10 @@ does not resolve them. We tested one such line of 3 mm between its driver and it
 
 ### The same time, a smaller error
 
-Because Turbo is faster, it can use a smaller step in the time that JoSIM needs for the
+Because Josaic is faster, it can use a smaller step in the time that JoSIM needs for the
 step in the netlist:
 
-| Circuit | JoSIM 3.1.0: step, time | Largest shift | Turbo: step, time | Largest shift | More accurate |
+| Circuit | JoSIM 3.1.0: step, time | Largest shift | Josaic: step, time | Largest shift | More accurate |
 |---|---:|---:|---:|---:|---:|
 | 4-bit Kogge–Stone adder | 0.25 ps, 2.53 s | 159 fs | 0.005 ps, 2.06 s | 0.009 fs | 10,000× |
 | Partial-product generator | 0.25 ps, 5.62 s | 49.3 fs | 0.0039 ps, 5.25 s | 0.041 fs | 1,000× |
@@ -92,7 +92,7 @@ step in the netlist:
 | Multiplexer | 0.1 ps, 6.79 s | 34.1 fs | 0.0031 ps, 3.78 s | 0.038 fs | 800× |
 | 8-bit Kogge–Stone adder | 0.02 ps, 189 s | 1.02 fs | 0.0025 ps, 46.8 s | 0.016 fs | 60× |
 
-The reference has at most half the step of the Turbo run, and the shift of that run is corrected for
+The reference has at most half the step of the Josaic run, and the shift of that run is corrected for
 the remaining error of the reference. "More accurate" is the ratio of the two shifts, rounded
 down to one digit.
 
@@ -107,10 +107,10 @@ If both programs are right, their results must come closer as their steps get sm
 in every circuit. The table gives the largest pulse shift and the largest voltage error between
 WRspice at the given step limit and
 
-- Turbo at its smallest step, and
+- Josaic at its smallest step, and
 - JoSIM 3.1.0 at the step of the netlist.
 
-| Circuit and compared time | WRspice step, at most | Turbo: shift | Turbo: error | JoSIM: shift | JoSIM: error |
+| Circuit and compared time | WRspice step, at most | Josaic: shift | Josaic: error | JoSIM: shift | JoSIM: error |
 |---|---:|---:|---:|---:|---:|
 | JTL string, 2,000 ps | 0.25 ps | 21.7 fs | 24.1 µV | 73.8 fs | 206 µV |
 |  | 0.0625 ps | 7.67 fs | 12.0 µV | 84.3 fs | 201 µV |
@@ -131,7 +131,7 @@ WRspice at the given step limit and
 | 8-bit Kogge–Stone adder, 410 ps | 0.01 ps | 0.032 fs | 0.157 µV | 0.55 fs | 0.264 µV |
 |  | 0.005 ps | 0.009 fs | 0.039 µV | 0.58 fs | 0.363 µV |
 
-So WRspice confirms the small-step result of Turbo. Once its step is small, halving it again divides
+So WRspice confirms the small-step result of Josaic. Once its step is small, halving it again divides
 what remains between the two by about four, so this is mostly the timestep error of WRspice.
 With coarse steps both programs err in the same direction: in the multiply–accumulate unit WRspice at
 0.125 ps is nearly as late as JoSIM at 0.25 ps.
@@ -139,16 +139,16 @@ With coarse steps both programs err in the same direction: in the multiply–acc
 ## Transmission lines
 
 JoSIM rounds the delay of every lossless line (`T`) to a whole number of timesteps, at least
-one. Turbo does the same by default, so that the results agree. The error of a single line is
+one. Josaic does the same by default, so that the results agree. The error of a single line is
 at most half a step, or up to a whole one for a line much shorter than the step. It adds up over
 lines in a row, and it does not fall smoothly with the step: it vanishes when the step
 divides the delay.
 
-Turbo prints a warning if the rounding makes some lines more than 10% too long or too short and the errors
+Josaic prints a warning if the rounding makes some lines more than 10% too long or too short and the errors
 of these lines add up to more than 0.1 ps and more than one timestep. It suggests a round timestep that keeps
 every line within 1%, or `-A`. JoSIM rounds without a message.
 
-With `-A` Turbo uses the exact delays at any step. It interpolates the recorded wave, and
+With `-A` Josaic uses the exact delays at any step. It interpolates the recorded wave, and
 solves for the present sample where a line is shorter than one step. If a delay is not a
 multiple of the step, such a run uses the [previous engine](performance.md#block-solver).
 
@@ -177,7 +177,7 @@ segments delays the clock by 28.1 ps at the output gates. That explains the firs
 
 | Timestep | Delays | Off by | Bits that differ | Time |
 |---:|---|---:|---:|---:|
-| 0.03125 ps | rounded (default), also JoSIM 3.1.0 | 27.9 ps late | 39 | 16.2 s (Turbo) |
+| 0.03125 ps | rounded (default), also JoSIM 3.1.0 | 27.9 ps late | 39 | 16.2 s (Josaic) |
 | 0.02 ps | rounded | 0.25 ps early | 27 | 27.1 s |
 | 0.01 ps | rounded | 0.03 ps early | 17 | 37.1 s |
 | 0.005 ps | rounded | 0.03 ps late | 22 | 77.3 s |
@@ -192,7 +192,7 @@ to zero.
 
 ### AQFP output buffer against WRspice
 
-The [four-junction buffer](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md)
+The [four-junction buffer](https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/accuracy/README.md)
 is cut out of that adder at the point with its largest error (output Sum 11). Its four lines have
 delays between 20 fs and 2.3 ps. The reference is a WRspice run with exact delays and steps of at
 most 0.98 fs.
@@ -200,7 +200,7 @@ most 0.98 fs.
 | Timestep | Delays | Zero crossing of the output current | RMS error (µA) |
 |---:|---|---:|---:|
 | 0.03125 ps | rounded, JoSIM 3.1.0 | 292 fs late | 1.54 |
-| 0.03125 ps | rounded, Turbo | 281 fs early | 0.97 |
+| 0.03125 ps | rounded, Josaic | 281 fs early | 0.97 |
 | 0.03125 ps | exact (`-A`) | 49 fs early | 0.12 |
 | 0.02 ps | exact (`-A`) | 21 fs early | 0.053 |
 | 0.01 ps | exact (`-A`) | 3.8 fs early | 0.023 |
@@ -221,7 +221,7 @@ almost the same time.
 
 ## Check your own circuit
 
-[`benchmarks/accuracy/timestep.py`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/timestep.py)
+[`benchmarks/accuracy/timestep.py`](https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/accuracy/timestep.py)
 runs a netlist at several steps and prints a table like those above. It is a single file that needs
 Python 3 and nothing else, and it writes nothing next to your netlist:
 
@@ -237,10 +237,10 @@ step draws other noise.
 
 ## How this was measured
 
-- JoSIM 3.1.0 is the official Linux binary. Turbo is version 0.1.0: the errors come from a build with
-  GCC 16.2.1, the times from the Linux package for download. At the timesteps of the netlists both write the same
-  files, byte for byte.
-- The longest runs of Turbo (the multiply–accumulate unit at 0.01 ps, the 8-bit adder at 0.0025 ps and the AQFP adder at 0.02 to 0.0025 ps)
+- JoSIM 3.1.0 is the official Linux binary. Josaic was measured as version 0.1.0, the same simulator under its
+  old name: the errors come from a build with GCC 16.2.1, the times from the Linux package for download. At the
+  timesteps of the netlists both write the same files, byte for byte.
+- The longest runs of Josaic (the multiply–accumulate unit at 0.01 ps, the 8-bit adder at 0.0025 ps and the AQFP adder at 0.02 to 0.0025 ps)
   were timed while other programs ran on other cores. Alone they are a few percent faster.
 - The circuits are those of the [runtime table](performance.md#measured-results), printed
   at the same times in all runs. All times are for one performance core of an Intel Core i9-12900K at
@@ -248,6 +248,6 @@ step draws other noise.
 - A pulse is timed where its trace passes half of the largest value of that trace, on a cubic
   through the four nearest samples. It counts if the trace rises from below 35 % to above 65 % of
   that value.
-- The reference of the first two tables is the Turbo run at half of each circuit's smallest step (marked
+- The reference of the first two tables is the Josaic run at half of each circuit's smallest step (marked
   "reference" where the table has a column for it). Its own error makes the last number of each
   row about a quarter too small.

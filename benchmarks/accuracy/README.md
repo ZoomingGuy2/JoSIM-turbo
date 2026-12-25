@@ -47,7 +47,7 @@ CTest runs this script on a small netlist as `regression::timestep`.
 
 ## Line delays: `run_accuracy.py`
 
-JoSIM rounds the delay of each lossless line (`T`) to a whole number of timesteps. Turbo does the same by
+JoSIM rounds the delay of each lossless line (`T`) to a whole number of timesteps. Josaic does the same by
 default. `-A` (`--accuracy`, `--accurate-delays`) keeps the exact delay: delays of one step
 or more interpolate the recorded wave, shorter ones include the present sample.
 
@@ -71,7 +71,7 @@ python3 benchmarks/accuracy/run_accuracy.py build/dev/josim-cli
 Look at the RMS and the crossing, not at the single value in the first column. With rounded delays this circuit
 decides by a hair: changing the bias source by a few parts in 10¹³ moves the current at
 3339 ps to anywhere between about -5.3 and +5.4 µA, with every solver including the reference path. JoSIM 3.1.0
-gives 5.353546 µA there, and the previous engine of Turbo (`-b`) 1.687913 µA. The RMS was at
+gives 5.353546 µA there, and the previous engine (`-b`) 1.687913 µA. The RMS was at
 least 0.44 µA in all runs changed like that. With exact delays the result does not react to such changes.
 
 CTest runs this check as `regression::accuracy`. It also verifies that the three spellings of the option give

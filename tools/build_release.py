@@ -393,7 +393,7 @@ def main():
         if not checksum:
             raise RuntimeError("Missing dependency checksum: " + name)
         dependencies[name] = {"url": url, "sha256": checksum.group(1)}
-    manifest = {"project": "JoSIM", "version": release_version or declared_version,
+    manifest = {"project": "Josaic", "version": release_version or declared_version,
                 "target": args.target, "source": identity,
                 "built_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "host": {"system": platform.system(), "machine": platform.machine(), "release": platform.release(), "libc": platform.libc_ver()},
@@ -404,7 +404,7 @@ def main():
                               "linkage": jemalloc_linkage},
                 "configuration": {key: cache.get(key) for key in ["CMAKE_GENERATOR", "CMAKE_GENERATOR_TOOLSET", "CMAKE_BUILD_TYPE", "BUILD_SHARED_LIBS", "MAKING_STATIC_BUILD", "USING_OPENMP", "CMAKE_OSX_ARCHITECTURES", "CMAKE_OSX_DEPLOYMENT_TARGET"]},
                 "tests": tests, "abi": abi}
-    output = package(stage, artifacts, build, "JoSIM-" + label + "-" + args.target, manifest)
+    output = package(stage, artifacts, build, "Josaic-" + label + "-" + args.target, manifest)
     print("Verified artifact:", output)
     print("SHA256:", sha256(output))
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0
+
+- JoSIM Turbo is now called Josaic, from *Josephson* and *mosaic*. The simulator is the one of 0.1.0; in the
+  program only the version number has changed. The command `josim-cli`, the C++ library `josim`,
+  netlists, options, output files and results stay the same.
+- The names of the packages start with `Josaic`, for example `Josaic-v1.0.0-windows-x64.zip`.
+- C++ applications that ask for version 0.1.0 in `find_package(josim …)` have to ask for 1.0.0. The
+  shared-library ABI is still version 13.
+
 ## 0.1.0
 
 - New default solver for phase-mode circuits. It cuts the network into small
