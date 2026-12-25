@@ -43,8 +43,11 @@
   than with 0.0.4, just as 0.0.4 does when a component changes by one part in
   10¹³. Use `-b` to repeat an earlier run exactly.
 - A line shorter than the timestep no longer makes the set-up start again for
-  every halving of the step. Raw files and terminal output are written about as
-  fast as CSV files, with the same characters as before.
+  every halving of the step.
+- Output files are written faster, with the same characters as before. The program formats
+  the numbers itself now, in about 25 ns each. The C++ library needs 200 ns or more, or 85 ns with
+  `std::to_chars`, which the compiler of the Linux packages does not have. That took up to a third
+  of a run with the new solver. Raw files and terminal output gain in the same way.
 - Fixed wrong printed currents of coupled inductors. When a printed coil was
   coupled to one that was not printed, and that one to a third, its current was
   wrong in most samples. Voltages, phases and the simulation itself were not

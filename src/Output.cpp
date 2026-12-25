@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "JoSIM/Output.hpp"
+#include "NumberText.hpp"
 #include "OutputSamples.hpp"
 
 #include "JoSIM/AnalysisType.hpp"
@@ -14,39 +15,38 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cmath>
-#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
 #include <cfenv>
-#include <charconv>
-#include <locale>
-#endif
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <locale>
 
 using namespace JoSIM;
 
-#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
 namespace {
 // Writes numbers with the same characters as a stream in the classic locale, but does not consult the locale for each.
 class FastText {
     static constexpr size_t chunk = 64 * 1024;
+    const detail::NumberText& numbers = detail::NumberText::get();
     std::ostream& out;
     std::string text;
 
   public:
     static bool suits(const std::ostream& stream) { return stream.getloc() == std::locale::classic() && std::fegetround() == FE_TONEAREST; }
     explicit FastText(std::ostream& stream) : out(stream) { text.reserve(chunk + 256); }
-    // With six digits after the point, or else six significant ones. Padded on the left to a width.
-    void number(double value, std::chars_format format, size_t width = 0) {
-        char digits[32];
-        const auto end = std::to_chars(digits, digits + sizeof(digits), value, format, 6).ptr;
-        const auto length = static_cast<size_t>(end - digits);
+    void scientific(double value, size_t width = 0) { // padded on the left to the width
+        char digits[detail::NumberText::longest];
+        const auto length = static_cast<size_t>(numbers.scientific(digits, value) - digits);
         if (length < width) { text.append(width - length, ' '); }
-        text.append(digits, end);
+        text.append(digits, length);
+    }
+    void general(double value) {
+        char digits[detail::NumberText::longest];
+        text.append(digits, static_cast<size_t>(numbers.general(digits, value) - digits));
     }
     void add(const std::string& s) { text += s; }
     void spaces(size_t count) { text.append(count, ' '); }
@@ -54,7 +54,6 @@ class FastText {
     void flush() { out.write(text.data(), static_cast<std::streamsize>(text.size())); text.clear(); }
 };
 } // namespace
-#endif
 
 Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj) : Output(iObj, mObj, sObj, false) {}
 
@@ -478,20 +477,17 @@ void Output::format_csv_or_dat(const std::string& filename, const char& delimite
             bar.set_total((float) traces.at(0).data_.size());
             bar.create_thread();
         }
-#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
         if (FastText::suits(outfile)) {
             FastText text(outfile);
             for (size_t row = 0; row < traces.at(0).data_.size(); ++row) {
                 if (!argmin) { bar.update(static_cast<float>(row)); }
                 for (size_t col = 0; col < tIndices.size(); ++col) {
-                    text.number(traces.at(tIndices[col]).data_.at(row), std::chars_format::scientific);
+                    text.scientific(traces.at(tIndices[col]).data_.at(row));
                     text.end_field(col + 1 == tIndices.size() ? '\n' : delimiter);
                 }
             }
             text.flush();
-        } else
-#endif
-        {
+        } else {
             for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
                 if (!argmin) { bar.update(static_cast<float>(j)); }
                 for (auto i = 0; i < tIndices.size() - 1; ++i) {
@@ -574,7 +570,6 @@ void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex
                 bar.set_total((float) loopsize);
                 bar.create_thread();
             }
-#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
             if (FastText::suits(outfile)) {
                 FastText text(outfile);
                 for (int64_t i = 0; i < loopsize; ++i) {
@@ -583,21 +578,21 @@ void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex
                     text.add(point);
                     for (size_t j = 0; j < tIndices.size(); ++j) {
                         text.spaces(static_cast<size_t>(pointSizeSpacing) - (j ? 0 : point.size()));
-                        text.number(traces.at(tIndices[j]).data_.at(i), std::chars_format::general);
+                        text.general(traces.at(tIndices[j]).data_.at(i));
                         text.end_field('\n');
                     }
                 }
                 text.flush();
-            } else
-#endif
-            for (int64_t i = 0; i < loopsize; ++i) {
-                if (!argmin) { bar.update(static_cast<float>(i)); }
-                // Point and time value
-                outfile << std::left << std::setw(pointSizeSpacing) << i << traces.at(0).data_.at(i) << "\n";
-                // Fill in rest of variable values
-                for (auto j = 1; j < tIndices.size(); ++j) {
-                    outfile << std::left << std::setw(pointSizeSpacing) << "" << traces.at(tIndices.at(j)).data_.at(i)
-                            << "\n";
+            } else {
+                for (int64_t i = 0; i < loopsize; ++i) {
+                    if (!argmin) { bar.update(static_cast<float>(i)); }
+                    // Point and time value
+                    outfile << std::left << std::setw(pointSizeSpacing) << i << traces.at(0).data_.at(i) << "\n";
+                    // Fill in rest of variable values
+                    for (auto j = 1; j < tIndices.size(); ++j) {
+                        outfile << std::left << std::setw(pointSizeSpacing) << "" << traces.at(tIndices.at(j)).data_.at(i)
+                                << "\n";
+                    }
                 }
             }
             if (!argmin) {
@@ -622,26 +617,25 @@ void Output::format_cout(const bool& argMin) {
     if (!argMin) {
         for (auto i = 0; i < traces.size() - 1; ++i) { std::cout << traces.at(i).name_ << " "; }
         std::cout << traces.at(traces.size() - 1).name_ << "\n";
-#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
         const auto special = std::ios::left | std::ios::internal | std::ios::showpos | std::ios::uppercase;
         if (FastText::suits(std::cout) && !(std::cout.flags() & special) && std::cout.fill() == ' ') {
             FastText text(std::cout);
             for (size_t j = 0; j < traces.at(0).data_.size(); ++j) {
                 for (size_t i = 0; i < traces.size(); ++i) {
-                    text.number(traces[i].data_.at(j), std::chars_format::scientific, 15);
+                    text.scientific(traces[i].data_.at(j), 15);
                     text.end_field(i + 1 == traces.size() ? '\n' : ' ');
                 }
             }
             text.flush();
-        } else
-#endif
-        for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
-            for (auto i = 0; i < traces.size() - 1; ++i) {
-                std::cout << std::setw(15) << std::scientific << std::setprecision(6) << traces.at(i).data_.at(j)
-                          << " ";
+        } else {
+            for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
+                for (auto i = 0; i < traces.size() - 1; ++i) {
+                    std::cout << std::setw(15) << std::scientific << std::setprecision(6) << traces.at(i).data_.at(j)
+                              << " ";
+                }
+                std::cout << std::setw(15) << std::scientific << std::setprecision(6)
+                          << traces.at(traces.size() - 1).data_.at(j) << "\n";
             }
-            std::cout << std::setw(15) << std::scientific << std::setprecision(6)
-                      << traces.at(traces.size() - 1).data_.at(j) << "\n";
         }
         std::cout.flush();
         if (!std::cout) { Errors::output_errors(OutputErrors::WRITE_FAILED, "standard output"); }

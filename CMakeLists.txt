@@ -164,15 +164,6 @@ int main() { return probe(); }" JOSIM_HAVE_VECTOR_SINE)
   endif()
 endif()
 
-cmake_push_check_state(RESET)
-check_cxx_source_compiles("#include <charconv>
-int main() { char buffer[32]; return int(std::to_chars(buffer, buffer + 32, 1.0, std::chars_format::scientific, 6).ec); }"
-                         JOSIM_HAVE_FLOAT_TO_CHARS)
-cmake_pop_check_state()
-if(JOSIM_HAVE_FLOAT_TO_CHARS)
-  target_compile_definitions(josim PRIVATE JOSIM_HAVE_FLOAT_TO_CHARS)
-endif()
-
 # Properties
 set_target_properties(josim PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
 set(JOSIM_ABI_VERSION 13) # Options, statistics and results of the domain solver change public headers.
