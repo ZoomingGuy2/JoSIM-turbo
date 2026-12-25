@@ -83,6 +83,10 @@ class Results {
     std::vector<History> sourceCurrents;
     // Nodal phase at -h and -2h for BDF2 output conversion in either mode.
     std::unordered_map<int64_t, std::array<double, 2>> phaseBefore;
+    // Steps the histories hold, in ascending order; empty if they hold every
+    // step. timeAxis then has the times of these steps only.
+    std::vector<int64_t> storedSteps;
+    int64_t              simulatedSteps = 0;
 };
 
 struct SimulationOptions {
@@ -113,6 +117,8 @@ struct SimulationOptions {
     // CLI ownership: reparse the original input if a timestep retry needs the
     // expanded netlist after it has been released.
     std::function<void(Input&)> reloadRetryData;
+    // Keep only the steps that the output files of a phase-mode run need.
+    bool outputSamplesOnly = false;
 };
 
 struct SimulationStatistics {
@@ -164,6 +170,10 @@ class Simulation {
     void factorize(Matrix& mObj);
     bool solve_step(Matrix& mObj);
     bool run_blocks(Matrix& mObj);
+    int64_t startup_steps() const;
+    size_t  nextStored_ = 0; // position in results.storedSteps
+    bool    storing_ = true; // the step at hand belongs to the stored ones
+    void    select_step(int64_t step);
     void setup(Input& iObj, Matrix& mObj);
     void trans_sim(Matrix& mObj);
     void setup_b(Matrix& mObj, int64_t i, double step, double factor = 1);

@@ -61,6 +61,7 @@ int main(int argc, const char** argv) {
         runtime.reduceCoupledInductors=cli_options.coupledReduction;
         runtime.referenceMode=cli_options.reference;
         runtime.releaseComponentsAfterPrepare=true;
+        runtime.outputSamplesOnly=true;
         if (cli_options.cir_file_name) {
             // The expanded netlist is the largest retry-only structure. The CLI
             // drops it during the transient and reparses the original input if
@@ -89,7 +90,7 @@ int main(int argc, const char** argv) {
                       << "\nSymmetric fallbacks: " << stats.symmetricFallbacks
                       << "\nSIMD junctions: " << stats.vectorizedJunctions << "\n";
             std::cout << "Effective timestep (s): " << Misc::precise_to_string(iObj.transSim.tstep())
-                      << "\nComputed samples: " << sObj.results.timeAxis.size() << "\n";
+                      << "\nComputed samples: " << sObj.results.simulatedSteps << "\n";
         }
         // The transient result already owns the requested histories; release
         // solver and matrix/component storage before output buffers grow.

@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "CapacitorHistory.hpp"
+#include "OutputSamples.hpp"
 #include "StableFactor.hpp"
 #include "TransmissionLineHistory.hpp"
 #include "JoSIM/Simulation.hpp"
@@ -227,10 +228,15 @@ void Simulation::setup(Input& iObj, Matrix& mObj) {
     residuals_.reserve(nonlinearInductors_.size());
     tolerances_.reserve(nonlinearInductors_.size());
     nextResiduals_.reserve(nonlinearInductors_.size());
-    // The complete internal grid is retained, including when output is decimated.
+    // Library callers get the complete internal grid, even if output is decimated.
+    results.simulatedSteps = simSize_;
+    results.storedSteps.clear();
     // Reserve only histories that are actually requested (or the default full set).
     try {
-        const auto samples = static_cast<size_t>(simSize_);
+        if (options_.outputSamplesOnly && atyp_ == AnalysisType::Phase && !mObj.relevantTraces.empty()) {
+            results.storedSteps = detail::output_steps(iObj.transSim, simSize_, mObj.relevantTraces);
+        }
+        const auto samples = results.storedSteps.empty() ? static_cast<size_t>(simSize_) : results.storedSteps.size();
         results.timeAxis.reserve(samples);
         for (auto& history : results.xVector) {
             if (history) { history.value().reserve(samples); }
@@ -245,9 +251,27 @@ void Simulation::setup(Input& iObj, Matrix& mObj) {
     }
 }
 
+int64_t Simulation::startup_steps() const {
+    const double proposed = 2 * pow(10, (abs(log10(stepSize_)) - 12) * 2 + 1);
+    const int64_t startup = proposed >= 1000 ? 1000 : static_cast<int64_t>(proposed);
+    if (!std::isfinite(static_cast<double>(startup) * stepSize_)) {
+        Errors::control_errors(ControlErrors::TRANS_ERROR, "Startup interval exceeds the supported range");
+    }
+    return startup;
+}
+
+void Simulation::select_step(int64_t step) {
+    const auto& stored = results.storedSteps;
+    storing_ = stored.empty() || (nextStored_ < stored.size() && stored[nextStored_] == step);
+    nextStored_ += storing_;
+}
+
 void Simulation::trans_sim(Matrix& mObj) {
     // Ensure time axis is cleared
     results.timeAxis.clear();
+    // Lines read their past from the histories.
+    if (!mObj.components.txIndices.empty()) { results.storedSteps.clear(); }
+    nextStored_ = 0;
     ProgressBar bar;
     if (!minOut_) {
         bar.set_bar_width(30);
@@ -265,12 +289,7 @@ void Simulation::trans_sim(Matrix& mObj) {
     prepare_compact(mObj);
     if (startup_) {
         // Stabilize the simulation before starting at t=0
-        const double proposed = 2 * pow(10, (abs(log10(stepSize_)) - 12) * 2 + 1);
-        const int64_t startup = proposed >= 1000 ? 1000 : static_cast<int64_t>(proposed);
-        if (!std::isfinite(static_cast<double>(startup) * stepSize_)) {
-            Errors::control_errors(ControlErrors::TRANS_ERROR, "Startup interval exceeds the supported range");
-        }
-        for (int64_t i = -startup; i < 0; ++i) {
+        for (int64_t i = -startup_steps(); i < 0; ++i) {
             // Setup the b matrix
             setup_b(mObj, i, i * stepSize_);
             if (needsTR_) { return; }
@@ -285,16 +304,27 @@ void Simulation::trans_sim(Matrix& mObj) {
             }
         }
     }
+    if (capacitorIC_) {
+        // The consistent state at t=0 has been stored already.
+        select_step(0);
+        if (!storing_) {
+            results.timeAxis.clear();
+            for (auto& history : results.xVector) { if (history) { history->clear(); } }
+            for (auto& history : results.sourceCurrents) { if (history) { history->clear(); } }
+        }
+    }
     // Start the simulation loop
     for (int64_t i = capacitorIC_ ? 1 : 0; i < simSize_; ++i) {
         double step = i * stepSize_;
         // If not minimal printing report progress
         if (!minOut_) { bar.update(static_cast<float>(i)); }
+        select_step(i);
         // Setup the b matrix
         setup_b(mObj, i, i * stepSize_);
         if (needsTR_) { return; }
         if (!solve_step(mObj)) { return; }
         // Store results (only requested, to prevent massive memory usage)
+        if (!storing_) { continue; }
         for (const auto index : retainedIndices_) {
             results.xVector[index]->emplace_back(x_[index]);
         }
@@ -361,7 +391,7 @@ void Simulation::setup_b(Matrix& mObj, int64_t i, double step, double factor) {
 void Simulation::handle_cs(Matrix& mObj, double& step, const int64_t& i) {
     for (const auto& j : mObj.components.currentsources) {
         const double value = mObj.sourcegen.at(j.sourceIndex_).value(step);
-        if (i >= 0 && !results.sourceCurrents.empty() && results.sourceCurrents.at(j.sourceIndex_)) {
+        if (i >= 0 && storing_ && !results.sourceCurrents.empty() && results.sourceCurrents.at(j.sourceIndex_)) {
             results.sourceCurrents.at(j.sourceIndex_).value().emplace_back(value);
         }
         if (j.indexInfo.nodeConfig_ == NodeConfig::POSGND) {

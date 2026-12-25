@@ -1,13 +1,15 @@
 # Runtime and memory
 
-JoSIM stores every internal sample needed by the requested traces. Increasing
-the print interval makes the output file smaller, but does not reduce those
-internal histories.
+In phase mode the CLI keeps only the internal samples that the output file needs,
+so a larger print interval reduces the memory of the run as well as the size of
+the file. All internal samples of the requested traces are kept in voltage mode, by
+the general simulation path when the circuit has transmission lines, and for
+library callers unless they set `SimulationOptions::outputSamplesOnly`.
 
-For an internal step `h` and stop time `TSTOP`, the double arrays need roughly
+If `N` samples are kept, the double arrays need roughly
 
 \[
-N=\lfloor TSTOP/h\rfloor,\qquad M=8N(1+U+S)\ \text{bytes},
+M=8N(1+U+S)\ \text{bytes},\qquad N\le\lfloor TSTOP/h\rfloor,
 \]
 
 where `U` is the number of retained matrix-unknown histories and `S` the number
@@ -25,7 +27,7 @@ to see the final internal step and number of samples. A smaller timestep should
 be chosen to resolve the circuit dynamics, not compensated for by output
 sampling alone.
 
-JoSIM reserves storage for the known sample count and avoids storing
+JoSIM reserves storage for the kept samples in advance and avoids storing
 unrequested histories. Allocation failures produce an error with the requested
 size. An operating-system out-of-memory termination cannot be caught by JoSIM.
 

@@ -170,7 +170,7 @@ endif()
 
 # Properties
 set_target_properties(josim PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
-set(JOSIM_ABI_VERSION 12) # Out-of-line noise state and compact component layouts change public headers.
+set(JOSIM_ABI_VERSION 13) # The list of stored steps and its option change public headers.
 set_target_properties(josim PROPERTIES VERSION ${JOSIM_ABI_VERSION}.0.0 SOVERSION ${JOSIM_ABI_VERSION})
 make_target_static(josim)
 target_add_warnings(josim)

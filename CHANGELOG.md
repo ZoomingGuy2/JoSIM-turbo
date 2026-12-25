@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The CLI keeps only the samples that the output file needs.
+- Raw files and terminal output are written about as fast as CSV files, with the
+  same characters as before.
 - Fixed wrong printed currents of coupled inductors. When a printed coil was
   coupled to one that was not printed, and that one to a third, its current was
   wrong in most samples. Voltages, phases and the simulation itself were not
@@ -11,6 +14,8 @@
 - Fixed "Non-finite solution" in reference mode on some large circuits. KLU's
   default pivot threshold can let the factors grow without bound; they are now
   checked and, if necessary, computed again with stricter pivoting.
+- The shared library ABI is now version 13. Rebuild C++ consumers against these
+  headers.
 
 ## 0.0.4
 

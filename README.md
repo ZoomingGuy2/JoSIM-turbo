@@ -321,11 +321,9 @@ Where the savings come from:
   while returning freed pages instead of retaining them. The system allocator
   remains available with `-DJOSIM_USE_JEMALLOC=OFF`.
 
-The transient still retains the full internal history during simulation, so
-decimated `.PRINT` grids do not yet reduce that working set; the storage
-estimate in [runtime and memory](docs/performance.md) remains the bound for
-that phase. The output and cold-state releases above reduce the peak around and
-after the solve without changing arithmetic.
+Since this table was measured, the CLI also stopped keeping internal samples that
+the output file does not need, so a coarser `.PRINT` grid now reduces the memory
+of the run itself; see [runtime and memory](docs/performance.md).
 
 ## Accuracy
 

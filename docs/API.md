@@ -229,7 +229,7 @@ clock branches, compact device counts, `directLayout`, `independentBlocks`,
 `nodalFallbacks` and `vectorizedJunctions`. Counts describe the final timestep
 attempt. A fully prescribed block may require no sparse solve at all.
 
-This checkout uses ABI 12. Rebuild C++ consumers against matching headers and
+This checkout uses ABI 13. Rebuild C++ consumers against matching headers and
 libraries. The existing restriction on concurrently running independent public
 `Simulation` objects still applies because random engines are process-global;
 internal deterministic block workers use independent state and no random draws.

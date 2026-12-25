@@ -500,7 +500,9 @@ struct Block {
         return true;
     }
 
-    void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options) {
+    // stored: the steps that the captures hold, in ascending order; empty for all of them.
+    void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options,const std::vector<int64_t>& stored) {
+        size_t nextStored=0;
         Solver solver(options.tuneKlu && original.size()>=16),nodalKlu(options.tuneKlu && original.size()>=16);
         detail::NodalReduction reduction;
         detail::SymmetricSolve symmetric;
@@ -1038,7 +1040,8 @@ struct Block {
                 for (auto& capture : before) {
                     capture.history[1] = capture.history[0]; capture.history[0] = x[capture.local];
                 }
-            } else {
+            } else if (stored.empty() || (nextStored<stored.size() && stored[nextStored]==i)) {
+                ++nextStored;
                 for (const auto& capture : captures) { capture.history->push_back(x[capture.local]); }
                 for (const auto& capture : sourceCaptures) { capture.history->push_back(sourceValues[capture.local]); }
             }
@@ -1416,14 +1419,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
     for (auto& block : blocks) {
         block.x.resize(block.original.size()+1,0.0); block.rhs.resize(block.original.size()+1,0.0);
     }
-    int64_t startup=0;
-    if (startup_) {
-        const double proposed=2 * pow(10,(abs(log10(stepSize_))-12)*2+1);
-        startup=proposed>=1000 ? 1000 : static_cast<int64_t>(proposed);
-        if (!std::isfinite(static_cast<double>(startup)*stepSize_)) {
-            Errors::control_errors(ControlErrors::TRANS_ERROR,"Startup interval exceeds the supported range");
-        }
-    }
+    const int64_t startup=startup_ ? startup_steps() : 0;
     // Each worker owns the waveform cursors it uses. Evaluate a shared clock
     // once per worker/step, rather than once per coupled inductor. Storage is
     // bounded by the circuit, without a full source table for every timestep.
@@ -1466,7 +1462,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
             const auto job=next.fetch_add(1,std::memory_order_relaxed);
             if (job>=order.size()) { return; }
             auto& block=blocks[order[job]];
-            try { block.run(stepSize_,simSize_,startup,options_); }
+            try { block.run(stepSize_,simSize_,startup,options_,results.storedSteps); }
             catch (...) { block.error=std::current_exception(); }
         }
     };
@@ -1535,7 +1531,8 @@ bool Simulation::run_blocks(Matrix& matrix) {
         for (const auto& capture : block.before) { results.phaseBefore.at(capture.original)=capture.history; }
     }
     results.timeAxis.clear();
-    for (int64_t i=0; i<simSize_; ++i) { results.timeAxis.push_back(i*stepSize_); }
+    if (results.storedSteps.empty()) { for (int64_t i=0; i<simSize_; ++i) { results.timeAxis.push_back(i*stepSize_); } }
+    else { for (const auto i : results.storedSteps) { results.timeAxis.push_back(i*stepSize_); } }
     for (size_t k=0; k<sourceOwner.size(); ++k) {
         matrix.sourcegen[k]=std::move(blocks[sourceOwner[k]].sources[sourceLocal[k]]);
     }

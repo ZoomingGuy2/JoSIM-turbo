@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "JoSIM/Output.hpp"
+#include "OutputSamples.hpp"
 
 #include "JoSIM/AnalysisType.hpp"
 #include "JoSIM/Constants.hpp"
@@ -27,6 +28,33 @@
 #include <limits>
 
 using namespace JoSIM;
+
+#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
+namespace {
+// Writes numbers with the same characters as a stream in the classic locale, but does not consult the locale for each.
+class FastText {
+    static constexpr size_t chunk = 64 * 1024;
+    std::ostream& out;
+    std::string text;
+
+  public:
+    static bool suits(const std::ostream& stream) { return stream.getloc() == std::locale::classic() && std::fegetround() == FE_TONEAREST; }
+    explicit FastText(std::ostream& stream) : out(stream) { text.reserve(chunk + 256); }
+    // With six digits after the point, or else six significant ones. Padded on the left to a width.
+    void number(double value, std::chars_format format, size_t width = 0) {
+        char digits[32];
+        const auto end = std::to_chars(digits, digits + sizeof(digits), value, format, 6).ptr;
+        const auto length = static_cast<size_t>(end - digits);
+        if (length < width) { text.append(width - length, ' '); }
+        text.append(digits, end);
+    }
+    void add(const std::string& s) { text += s; }
+    void spaces(size_t count) { text.append(count, ' '); }
+    void end_field(char c) { text.push_back(c); if (text.size() >= chunk) { flush(); } }
+    void flush() { out.write(text.data(), static_cast<std::streamsize>(text.size())); text.clear(); }
+};
+} // namespace
+#endif
 
 Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj) : Output(iObj, mObj, sObj, false) {}
 
@@ -75,15 +103,18 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
         if (trace.variableIndex && *trace.variableIndex >= 0) { visit(*trace.variableIndex); }
     };
     if (t.empty()) { Errors::control_errors(ControlErrors::TRANS_ERROR, "Output contains no simulation samples"); }
-    const auto phase_at = [&](int64_t index, int64_t sample) {
+    // The histories may hold only the steps that are needed here. In those of one row, step j is at j - shift.
+    const auto& stored = sObj.results.storedSteps;
+    const bool  reduced = !stored.empty();
+    const int64_t steps = reduced ? sObj.results.simulatedSteps : static_cast<int64_t>(t.size());
+    const auto phase_at = [&](int64_t index, int64_t sample, int64_t shift) {
         if (index < 0) { return 0.0; }
-        if (sample >= 0) { return x.at(index).value().at(sample); }
+        if (sample >= 0) { return x.at(index).value().at(sample - shift); }
         return sObj.results.phaseBefore.at(index).at(static_cast<size_t>(-sample - 1));
     };
     // Create downsampling FIR window, use Hanning function with odd number of taps.
     // The FIR filter is centered around the requested point in time, i. e. looks into the past and future.
-    const double window = std::min(tran.prfirwindow(), tran.tstop());
-    int64_t halffirsize = static_cast<int64_t>(window <= 0. ? 0 : .5 * window / tran.tstep());
+    int64_t halffirsize = detail::half_filter(tran);
     int64_t firsize     = halffirsize * 2 + 1; // Guarantees odd number of taps or 1 in case of disabled filter.
     std::vector<double> firwindow;
     firwindow.reserve(firsize);
@@ -98,37 +129,29 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
     }
     double firscale = 1. / firsum; // Normalize Hanning function to sum(firwindow) = 1
     for (auto& hanning : firwindow) { hanning = firscale * hanning; }
-    // Indices to print
-    std::vector<int64_t> result_indices;
-    const auto reaches_print_point = [&](double sample, double requested) {
-        // Treat roundoff at an exact grid tie consistently. The tolerance is
-        // a few ulps of time, not a fraction of the physical timestep.
-        const double scale = std::max({std::abs(sample), std::abs(requested), tran.tstep()});
-        return sample >= requested - 8 * std::numeric_limits<double>::epsilon() * scale;
-    };
-    for (auto i = 0; i < t.size(); ++i) {
-        if (reaches_print_point(t.at(i), tran.prstart())) {
-            result_indices.emplace_back(i);
-            break;
-        }
-    }
-    if (result_indices.empty()) {
+    // Steps to print, and where their data is
+    const auto time_of = [&](int64_t i) { return reduced ? static_cast<double>(i) * tran.tstep() : t[static_cast<size_t>(i)]; };
+    struct Row { int64_t step, shift; };
+    std::vector<Row> rows;
+    for (const auto step : detail::output_rows(tran, steps, time_of)) { rows.push_back({step, 0}); }
+    if (rows.empty()) {
         Errors::control_errors(ControlErrors::TRANS_ERROR, "Output window contains no simulation samples");
     }
-    int64_t print_point = 1;
-    double next_print_point = std::fma(static_cast<double>(print_point), tran.prstep(), tran.prstart());
-    for (auto i = static_cast<size_t>(result_indices.back()) + 1; i < t.size(); ++i) {
-        if (reaches_print_point(t.at(i), next_print_point)) {
-            result_indices.emplace_back(i);
-            ++print_point;
-            next_print_point = std::fma(static_cast<double>(print_point), tran.prstep(), tran.prstart());
+    if (reduced) {
+        size_t position = 0;
+        for (auto& row : rows) {
+            while (position < stored.size() && stored[position] < row.step) { ++position; }
+            if (position == stored.size() || stored[position] != row.step) {
+                Errors::control_errors(ControlErrors::TRANS_ERROR, "A step of the output was not stored");
+            }
+            row.shift = row.step - static_cast<int64_t>(position);
         }
     }
     // Create the time trace
     traces.emplace_back("time");
     traces.back().type_ = 'T';
-    traces.back().data_.reserve(result_indices.size());
-    for (auto i : result_indices) { traces.back().data_.emplace_back(t.at(i)); }
+    traces.back().data_.reserve(rows.size());
+    for (const auto& row : rows) { traces.back().data_.emplace_back(time_of(row.step)); }
     // Print only the indices of the relevant traces
     int64_t cc = 0;
     if (mObj.relevantTraces.size() != 0) {
@@ -179,19 +202,21 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
             auto i2    = i.index2.has_value() ? i.index2.value() : -1;
             auto vi    = i.variableIndex.has_value() ? i.variableIndex.value() : -1;
             // Size of original data vectors available to FIR filter
-            auto xsize = t.size();
-            if (i1 != -1 && x.at(i1).value().size() < xsize) { xsize = x.at(i1).value().size(); }
-            if (i2 != -1 && x.at(i2).value().size() < xsize) { xsize = x.at(i2).value().size(); }
-            if (vi != -1 && x.at(vi).value().size() < xsize) { xsize = x.at(vi).value().size(); }
+            auto xsize = static_cast<size_t>(steps);
+            if (!reduced) {
+                if (i1 != -1 && x.at(i1).value().size() < xsize) { xsize = x.at(i1).value().size(); }
+                if (i2 != -1 && x.at(i2).value().size() < xsize) { xsize = x.at(i2).value().size(); }
+                if (vi != -1 && x.at(vi).value().size() < xsize) { xsize = x.at(vi).value().size(); }
+            }
             // If this is a voltage we are storing
             if (st == StorageType::Voltage) {
                 // Set the label for the plot
                 traces.emplace_back(i.deviceLabel.value());
                 traces.back().fileIndex = i.fIndex;
                 traces.back().type_     = 'V';
-                traces.back().data_.reserve(result_indices.size());
+                traces.back().data_.reserve(rows.size());
                 // Push the FIR filtered values for each value on the time axis
-                for (auto j : result_indices) { // j: Index of window center
+                for (const auto& [j, shift] : rows) { // j: Index of window center
                     // FIR filter voltage
                     double accumulator = 0.;
                     for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
@@ -205,18 +230,18 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                         // Calculate individual voltage sample
                         double value;
                         // Shorthand values
-                        auto   valin1 = i1 != -1 ? x.at(i1).value().at(jk) : 0;
-                        auto   valin2 = i2 != -1 ? x.at(i2).value().at(jk) : 0;
+                        auto   valin1 = i1 != -1 ? x.at(i1).value().at(jk - shift) : 0;
+                        auto   valin2 = i2 != -1 ? x.at(i2).value().at(jk - shift) : 0;
                         // If the analysis method was voltage
                         if (iObj.argAnal == AnalysisType::Voltage) {
                             value = valin1 - valin2;
                             // Else calculate the voltage from the phase value
                         } else {
-                            if (i.deviceLabel.value().at(3) == 'B' && vi != -1) {
-                                value = x.at(vi).value().at(jk);
+                            if (detail::is_solved_voltage(i)) {
+                                value = x.at(vi).value().at(jk - shift);
                             } else {
-                                const double valin1n1 = phase_at(i1, jk - 1), valin1n2 = phase_at(i1, jk - 2);
-                                const double valin2n1 = phase_at(i2, jk - 1), valin2n2 = phase_at(i2, jk - 2);
+                                const double valin1n1 = phase_at(i1, jk - 1, shift), valin1n2 = phase_at(i1, jk - 2, shift);
+                                const double valin2n1 = phase_at(i2, jk - 1, shift), valin2n2 = phase_at(i2, jk - 2, shift);
                                 value = ((3.0 * Constants::SIGMA) / (2.0 * iObj.transSim.tstep()))
                                         * ((valin1 - valin2) - (4.0 / 3.0) * (valin1n1 - valin2n1)
                                            + (1.0 / 3.0) * (valin1n2 - valin2n2));
@@ -231,11 +256,11 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                 traces.emplace_back(i.deviceLabel.value());
                 traces.back().fileIndex = i.fIndex;
                 traces.back().type_     = 'P';
-                traces.back().data_.reserve(result_indices.size());
+                traces.back().data_.reserve(rows.size());
                 // If the analysis type is phase
                 if (iObj.argAnal == AnalysisType::Phase) {
                     // Push the FIR filtered values for each value on the time axis
-                    for (auto j : result_indices) { // j: Index of window center
+                    for (const auto& [j, shift] : rows) { // j: Index of window center
                         // FIR filter phase
                         double accumulator = 0.;
                         for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
@@ -247,8 +272,8 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                                 jk = xsize - 1;
                             }
                             // Calculate individual phase sample
-                            auto valin1  = i1 != -1 ? x.at(i1).value().at(jk) : 0;
-                            auto valin2  = i2 != -1 ? x.at(i2).value().at(jk) : 0;
+                            auto valin1  = i1 != -1 ? x.at(i1).value().at(jk - shift) : 0;
+                            auto valin2  = i2 != -1 ? x.at(i2).value().at(jk - shift) : 0;
                             auto value   = valin1 - valin2;
                             accumulator += firwindow.at(k) * value;
                         }
@@ -258,7 +283,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                 } else {
                     if (i.deviceLabel.value().at(3) == 'B' && vi != -1) {
                         // Push the FIR filtered values for each value on the time axis
-                        for (auto j : result_indices) { // j: Index of window center
+                        for (const auto& [j, shift] : rows) { // j: Index of window center
                             // FIR filter phase
                             double accumulator = 0.;
                             for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
@@ -270,7 +295,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                                     jk = xsize - 1;
                                 }
                                 // Get individual phase sample
-                                auto value   = x.at(vi).value().at(jk);
+                                auto value   = x.at(vi).value().at(jk - shift);
                                 accumulator += firwindow.at(k) * value;
                             }
                             traces.back().data_.emplace_back(accumulator);
@@ -281,8 +306,8 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                         // It takes extra memory and time, so do it only if necessary.
                         std::vector<double> vectphase;
                         vectphase.reserve(xsize);
-                        double phaseN1 = phase_at(i1, -1) - phase_at(i2, -1);
-                        double phaseN2 = phase_at(i1, -2) - phase_at(i2, -2);
+                        double phaseN1 = phase_at(i1, -1, 0) - phase_at(i2, -1, 0);
+                        double phaseN2 = phase_at(i1, -2, 0) - phase_at(i2, -2, 0);
                         for (size_t j = 0; j < xsize; j++) {
                             auto valin1 = i1 != -1 ? x.at(i1).value().at(j) : 0;
                             auto valin2 = i2 != -1 ? x.at(i2).value().at(j) : 0;
@@ -293,7 +318,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                             vectphase.emplace_back(value);
                         }
                         // Push the FIR filtered values for each value on the time axis
-                        for (auto j : result_indices) { // j: Index of window center
+                        for (const auto& [j, shift] : rows) { // j: Index of window center
                             // FIR filter phase
                             double accumulator = 0.;
                             for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
@@ -316,9 +341,9 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                 traces.emplace_back(i.deviceLabel.value());
                 traces.back().fileIndex = i.fIndex;
                 traces.back().type_     = 'I';
-                traces.back().data_.reserve(result_indices.size());
+                traces.back().data_.reserve(rows.size());
                 // Push the FIR filtered values for each value on the time axis
-                for (auto j : result_indices) { // j: Index of window center
+                for (const auto& [j, shift] : rows) { // j: Index of window center
                     // FIR filter current
                     double accumulator = 0.;
                     for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
@@ -333,9 +358,9 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                         // Get individual current sample
                         double value;
                         if (!i.sourceIndex) {
-                            value = x.at(i1).value().at(jk);
+                            value = x.at(i1).value().at(jk - shift);
                         } else {
-                            value = sObj.results.sourceCurrents.at(i.sourceIndex.value()).value().at(jk);
+                            value = sObj.results.sourceCurrents.at(i.sourceIndex.value()).value().at(jk - shift);
                         }
                         accumulator += firwindow.at(k) * value;
                     }
@@ -396,7 +421,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
             }
             // FIR filter, then push into trace
             auto xsize = x.at(i.second).value().size();
-            for (auto j : result_indices) {
+            for (const auto& [j, shift] : rows) {
                 double accumulator = 0.;
                 for (int64_t k = 0; k < firsize; k++) {
                     int64_t jk = j + halffirsize - k;
@@ -406,7 +431,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                     } else if (static_cast<size_t>(jk) >= xsize) {
                         jk = xsize - 1;
                     }
-                    accumulator += firwindow.at(k) * x.at(i.second).value().at(jk);
+                    accumulator += firwindow.at(k) * x.at(i.second).value().at(jk - shift);
                 }
                 traces.back().data_.emplace_back(accumulator);
             }
@@ -454,29 +479,16 @@ void Output::format_csv_or_dat(const std::string& filename, const char& delimite
             bar.create_thread();
         }
 #ifdef JOSIM_HAVE_FLOAT_TO_CHARS
-        if(outfile.getloc()==std::locale::classic() && std::fegetround()==FE_TONEAREST) {
-            constexpr size_t chunkSize=64*1024;
-            std::string buffer;
-            buffer.reserve(chunkSize+32);
-            std::vector<const std::vector<double>*> columns;
-            columns.reserve(tIndices.size());
-            for(const auto index:tIndices) { columns.push_back(&traces.at(index).data_); }
-            for(size_t row=0;row<columns.front()->size();++row) {
-                if(!argmin) { bar.update(static_cast<float>(row)); }
-                for(size_t col=0;col<columns.size();++col) {
-                    char digits[32];
-                    const auto result=std::to_chars(digits,digits+sizeof(digits),columns[col]->at(row),
-                                                    std::chars_format::scientific,6);
-                    if(result.ec!=std::errc{}) { Errors::output_errors(OutputErrors::WRITE_FAILED,filename); }
-                    buffer.append(digits,result.ptr);
-                    buffer.push_back(col+1==columns.size()?'\n':delimiter);
-                    if(buffer.size()>=chunkSize) {
-                        outfile.write(buffer.data(),static_cast<std::streamsize>(buffer.size()));
-                        buffer.clear();
-                    }
+        if (FastText::suits(outfile)) {
+            FastText text(outfile);
+            for (size_t row = 0; row < traces.at(0).data_.size(); ++row) {
+                if (!argmin) { bar.update(static_cast<float>(row)); }
+                for (size_t col = 0; col < tIndices.size(); ++col) {
+                    text.number(traces.at(tIndices[col]).data_.at(row), std::chars_format::scientific);
+                    text.end_field(col + 1 == tIndices.size() ? '\n' : delimiter);
                 }
             }
-            outfile.write(buffer.data(),static_cast<std::streamsize>(buffer.size()));
+            text.flush();
         } else
 #endif
         {
@@ -562,6 +574,22 @@ void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex
                 bar.set_total((float) loopsize);
                 bar.create_thread();
             }
+#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
+            if (FastText::suits(outfile)) {
+                FastText text(outfile);
+                for (int64_t i = 0; i < loopsize; ++i) {
+                    if (!argmin) { bar.update(static_cast<float>(i)); }
+                    const std::string point = std::to_string(i);
+                    text.add(point);
+                    for (size_t j = 0; j < tIndices.size(); ++j) {
+                        text.spaces(static_cast<size_t>(pointSizeSpacing) - (j ? 0 : point.size()));
+                        text.number(traces.at(tIndices[j]).data_.at(i), std::chars_format::general);
+                        text.end_field('\n');
+                    }
+                }
+                text.flush();
+            } else
+#endif
             for (int64_t i = 0; i < loopsize; ++i) {
                 if (!argmin) { bar.update(static_cast<float>(i)); }
                 // Point and time value
@@ -594,6 +622,19 @@ void Output::format_cout(const bool& argMin) {
     if (!argMin) {
         for (auto i = 0; i < traces.size() - 1; ++i) { std::cout << traces.at(i).name_ << " "; }
         std::cout << traces.at(traces.size() - 1).name_ << "\n";
+#ifdef JOSIM_HAVE_FLOAT_TO_CHARS
+        const auto special = std::ios::left | std::ios::internal | std::ios::showpos | std::ios::uppercase;
+        if (FastText::suits(std::cout) && !(std::cout.flags() & special) && std::cout.fill() == ' ') {
+            FastText text(std::cout);
+            for (size_t j = 0; j < traces.at(0).data_.size(); ++j) {
+                for (size_t i = 0; i < traces.size(); ++i) {
+                    text.number(traces[i].data_.at(j), std::chars_format::scientific, 15);
+                    text.end_field(i + 1 == traces.size() ? '\n' : ' ');
+                }
+            }
+            text.flush();
+        } else
+#endif
         for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
             for (auto i = 0; i < traces.size() - 1; ++i) {
                 std::cout << std::setw(15) << std::scientific << std::setprecision(6) << traces.at(i).data_.at(j)
