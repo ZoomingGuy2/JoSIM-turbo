@@ -3,6 +3,7 @@
 #ifndef JOSIM_RNG_HPP
 #define JOSIM_RNG_HPP
 
+#include <cstddef>
 #include <cstdint>
 #include <random>
 
@@ -21,6 +22,9 @@ class Rng {
 
     // Deterministic N(0,1) from the noise stream (Box–Muller).
     static double           normal01_noise();
+    // The next `count` numbers of the same sequence, several at a time where the
+    // CPU allows it. They then differ from single ones by rounding only.
+    static void             normals_noise(double* values, size_t count);
 
     // Deterministic N(mean, sigma) from the spread stream.
     static double           normal_spread(double mean, double sigma);

@@ -88,6 +88,17 @@ The Linux archive's RPATH resolves `libjemalloc.so.2` from `../lib` relative to
 
 ## Features
 
+- **Circuits solved in advance (default).** Cut a phase-mode circuit into small
+  domains and solve their linear equations once, before the run starts. A step
+  then multiplies small dense matrices in AVX2 packets and solves a small tree of
+  equations between the domains. Identical domains share their matrices and run
+  side by side, and parts of the circuit that have come to rest are skipped until
+  something reaches them. The integration method, the junction model and the
+  random numbers of the thermal noise are unchanged. `-b`/`--blocks` selects the
+  previous block solver, described in the next points, which also takes over by
+  itself for circuits this one does not cover. See
+  [runtime and memory](docs/performance.md#domain-solver) for what it covers and
+  what it gains.
 - **Smaller transient systems.** For eligible current-driven inductive trees,
   infer branch currents from Kirchhoff’s current law and stamp their mutual
   coupling into the remaining equations. Schur-complement reduction removes
@@ -148,8 +159,8 @@ The Linux archive's RPATH resolves `libjemalloc.so.2` from `../lib` relative to
   `-DJOSIM_USE_JEMALLOC=OFF`. See [Memory wins](#memory-wins).
 - **Optional independent-block workers.** Run disconnected equation blocks
   with worker-local state and no per-timestep synchronization. Schedule larger
-  blocks first. The CLI defaults to one worker, and `--threads` enables
-  independent-block parallelism.
+  blocks first. The CLI defaults to one worker, and `--threads` together with
+  `--blocks` enables independent-block parallelism.
 - **Less waveform and trial overhead.** Preallocate waveform storage, retain
   the histories needed for requested traces, and buffer CSV and DAT formatting.
   The persistent `josim-worker` reuses parsed, expanded netlist templates for
@@ -189,7 +200,9 @@ runtime and maximum absolute trace error for the reference suite.
 
 The benchmark and memory tables below are the 0.0.3 reference-suite
 measurements. The [0.0.4 release notes](docs/releases/v0.0.4.md) report paired
-0.0.4 improvements against that release.
+0.0.4 improvements against that release, and the
+[domain solver](docs/performance.md#domain-solver) section compares the current
+default with 0.0.4.
 
 ## Benchmarks
 
@@ -345,20 +358,19 @@ without simulating the full deck. At 3339 ps:
 
 | Mode | Current at 3339 ps (µA) | Absolute error vs WRspice (µA) | RMS 3333–3344 ps (µA) | Descending crossing (ps) |
 |---|---:|---:|---:|---:|
-| Rounded (default) | 1.687913 | 1.626582 | 1.161801 | 3339.4693 |
+| Rounded (default) | 2.952230 | 0.362265 | 0.969390 | 3339.7449 |
 | Fractional (`-A` / `--accuracy`) | 3.131098 | 0.183397 | 0.119333 | 3339.9759 |
 | WRspice physical delay | 3.314495 | 0 | 0 | 3340.0254 |
 
-The rounded row uses the fast reduced path with rounded delays; the WRspice row
+The rounded row uses the default solver with rounded delays; the WRspice row
 uses the original fractional line delays. The testbench, reference data, and
 runner are in `benchmarks/accuracy`, and CTest runs the check as
 `regression::accuracy`.
 
-The default rounded result is sensitive to the platform math library's sine
-implementation; the table shows a build with the system vector sine. Builds
-that use scalar sine can produce a different rounded edge while retaining the
-same fractional result. The WRspice reference and fractional mode are stable
-across platforms.
+With rounded delays this testbench decides by a hair. Changing one source by one
+part in 10¹³ moves the current at 3339 ps by several µA with every solver, and so
+do another solver or math library. The rounded row is therefore one of many
+possible outcomes. The fractional result does not react to such changes.
 
 Direct runs use:
 
@@ -373,8 +385,10 @@ Reproduce the table with:
 python3 benchmarks/accuracy/run_accuracy.py build/dev/josim-cli
 ```
 
-Accuracy mode changes the reduced matrix for sub-step lines and can therefore be
-slower on large line-heavy AQFP circuits; it is intentionally off by default.
+Accuracy mode is off by default because it can be much slower on circuits with
+many lines. A circuit with a line delay that is not a multiple of the timestep
+runs on the previous block solver, and lines shorter than a timestep also change
+its reduced matrix.
 
 ---
 

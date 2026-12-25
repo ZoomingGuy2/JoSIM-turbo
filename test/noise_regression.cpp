@@ -8,6 +8,7 @@
 #include "JoSIM/Noise.hpp"
 #include "JoSIM/Rng.hpp"
 #include "JoSIM/Simulation.hpp"
+#include "JoSIM/VectorMath.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -67,6 +68,67 @@ static void reseed_and_rewind() {
         Rng::rewind();
         require(Rng::normal01_noise() == expected.front(), "Rewind did not restore the first Gaussian sample");
     }
+}
+
+static void bulk_noise() {
+    // Any mixture of single numbers and blocks is the same sequence, and leaves
+    // the generator in the same place.
+    double worst = 0.0;
+    for (int first : {0, 1}) {
+        for (size_t block : {0, 1, 2, 7, 8, 9, 15, 16, 17, 127, 128, 129, 136, 137, 1000, 1001}) {
+            constexpr int repeats = 40;
+            Rng::start_run(4711 + block);
+            std::vector<double> expected((block + 1) * repeats + first + 1);
+            for (double& value : expected) { value = Rng::normal01_noise(); }
+            Rng::start_run(4711 + block);
+            std::vector<double> actual;
+            for (int k = 0; k < first; ++k) { actual.push_back(Rng::normal01_noise()); }
+            for (int k = 0; k < repeats; ++k) {
+                std::vector<double> values(block + 1, 1e300);
+                Rng::normals_noise(values.data(), block);
+                require(values[block] == 1e300, "Bulk noise wrote beyond its block");
+                values[block] = Rng::normal01_noise();
+                actual.insert(actual.end(), values.begin(), values.end());
+            }
+            actual.push_back(Rng::normal01_noise());
+            for (size_t k = 0; k < expected.size(); ++k) { worst = std::max(worst, std::abs(actual[k] - expected[k])); }
+        }
+    }
+    std::cout << "bulk noise: largest difference from single numbers=" << worst << '\n';
+    require(worst < 2e-14, "Bulk noise is not the sequence of single numbers");
+    if (!detail::normal_pairs_available()) { return; }
+    // Raw numbers at the ends of the range, around quarter turns and in every
+    // binade of the logarithm.
+    std::vector<uint64_t> special{0, 1, 2, 1023, ~uint64_t{0}, ~uint64_t{0} - 1, ~uint64_t{0} - 1023, ~uint64_t{0} - 1024, ~uint64_t{0} - 4096};
+    for (int bit = 2; bit < 64; ++bit) {
+        const uint64_t power = uint64_t{1} << bit;
+        for (uint64_t value : {power - 1, power, power + 1, power + power / 2, power + power / 3}) { special.push_back(value); }
+    }
+    for (uint64_t eighth = 1; eighth < 8; ++eighth) {
+        for (uint64_t distance : {0, 1, 1000, 100000}) {
+            special.push_back((eighth << 61) + distance);
+            special.push_back((eighth << 61) - distance);
+        }
+    }
+    const auto unit = [](uint64_t raw) {
+        return std::min(static_cast<double>(raw) * 0x1p-64, 1.0 - std::numeric_limits<double>::epsilon() / 2);
+    };
+    alignas(32) uint64_t raw[8];
+    double normals[8], error = 0.0;
+    for (uint64_t radius : special) {
+        for (size_t k = 0; k < special.size(); k += 4) {
+            for (size_t j = 0; j < 4; ++j) { raw[2 * j] = radius; raw[2 * j + 1] = special[(k + j) % special.size()]; }
+            detail::normal_pairs(raw, normals, 8);
+            for (size_t j = 0; j < 4; ++j) {
+                const long double r = std::sqrt(-2.0L * std::log(static_cast<long double>(std::max(unit(radius), std::numeric_limits<double>::min()))));
+                const long double angle = 2.0L * 3.14159265358979323846264338327950288L * unit(raw[2 * j + 1]);
+                error = std::max({error, static_cast<double>(std::abs(normals[2 * j] - r * std::cos(angle)) / std::max(r, 1e-300L)),
+                                  static_cast<double>(std::abs(normals[2 * j + 1] - r * std::sin(angle)) / std::max(r, 1e-300L))});
+            }
+        }
+    }
+    std::cout << "bulk noise: largest relative error for special numbers=" << error << '\n';
+    require(error < 1e-15, "Bulk noise is inaccurate for special random numbers");
 }
 
 static void effective_white_bandwidth() {
@@ -713,6 +775,7 @@ int main(int argc, char** argv) {
         if (selection != "all") { return 0; }
         white_noise();
         reseed_and_rewind();
+        bulk_noise();
         power_law_spectrum();
         flux_units_and_delay();
         normalization_outside_band();

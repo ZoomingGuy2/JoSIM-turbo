@@ -2,9 +2,37 @@
 
 ## Unreleased
 
-- The CLI keeps only the samples that the output file needs.
-- Raw files and terminal output are written about as fast as CSV files, with the
-  same characters as before.
+- New default solver for phase-mode circuits. It cuts the network into small
+  domains and solves their linear equations once, before the run starts. A step
+  then multiplies small dense matrices and solves a small tree of equations
+  between the domains. Identical domains share their matrices and run four at a
+  time (AVX2), and domains that have come to rest are skipped until something
+  reaches them. The equations are the same as before: BDF2 with the junction
+  phase predicted from the previous steps.
+- Whole runs on one core of an i9-12900K are 16.2× faster than 0.0.4 on a noisy
+  2,657-junction testbench with 9.1 million steps, 13.9× on a 112-junction
+  testbench, 5.9× on the JTL string, 4.2× on the 500 ps AQFP deck, 3.5× on
+  `gen_pp_ipht`, 2.9× on MAC MCM, 2.3× on the 4-bit KSA, 2.2× on the 8-bit KSA
+  and 2.0× on the MUX. Dense meshes of junctions gain little. On the reference
+  decks the output stays within 1 × 10⁻¹² of stock JoSIM; see
+  [runtime and memory](docs/performance.md#domain-solver).
+- `-b`/`--blocks` selects the previous solver, which also takes over by itself
+  for circuits the new one does not cover; `-V 1` names the reason. Apart from
+  the fixes below its output is byte-identical to 0.0.4. `-j`/`--threads`
+  applies to this solver only.
+- What is printed, how often and for how long no longer influences the waveforms.
+  With the same timestep and noise seed, two runs of a circuit agree in every bit
+  of every value that both of them record, so an extra probe is harmless even in
+  circuits that decide by a hair. This holds for the new solver only.
+- The CLI keeps only the samples that the output file needs. The 9.1-million-step
+  testbench peaks at 584 MB instead of 6.6 GB.
+- A seed gives the same thermal noise as before, but not the same rounding.
+  Circuits that decide by a hair can therefore decide a few cases differently
+  than with 0.0.4, just as 0.0.4 does when a component changes by one part in
+  10¹³. Use `-b` to repeat an earlier run exactly.
+- A line shorter than the timestep no longer makes the set-up start again for
+  every halving of the step. Raw files and terminal output are written about as
+  fast as CSV files, with the same characters as before.
 - Fixed wrong printed currents of coupled inductors. When a printed coil was
   coupled to one that was not printed, and that one to a third, its current was
   wrong in most samples. Voltages, phases and the simulation itself were not
@@ -15,7 +43,8 @@
   default pivot threshold can let the factors grow without bound; they are now
   checked and, if necessary, computed again with stricter pivoting.
 - The shared library ABI is now version 13. Rebuild C++ consumers against these
-  headers.
+  headers. The library keeps the previous solver unless
+  `SimulationOptions::domains` is set.
 
 ## 0.0.4
 

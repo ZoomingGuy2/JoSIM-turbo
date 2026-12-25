@@ -209,6 +209,11 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/comp/capacitor_initial_voltage.cir"
     "${CMAKE_CURRENT_SOURCE_DIR}/comp/tx.cir")
   set_tests_properties(regression::structure PROPERTIES TIMEOUT 90)
+  add_executable(josim-domain-regression domain_regression.cpp)
+  target_link_libraries(josim-domain-regression PRIVATE josim)
+  josim_instrument_target(josim-domain-regression)
+  add_test(NAME regression::domains COMMAND josim-domain-regression)
+  set_tests_properties(regression::domains PROPERTIES TIMEOUT 120)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME regression::qualification
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_qualification.py)
@@ -268,7 +273,7 @@ if(BUILD_TESTING)
     # Scope DLL discovery to these test processes; do not alter the host PATH.
     set(josim_test_path "$<TARGET_FILE_DIR:josim>;$ENV{PATH}")
     string(REPLACE ";" "\\;" josim_test_path "${josim_test_path}")
-    set_tests_properties(regression::library regression::functions regression::noise regression::junction_numerics regression::structure regression::blocks regression::nodal
+    set_tests_properties(regression::library regression::functions regression::noise regression::junction_numerics regression::structure regression::domains regression::blocks regression::nodal
       PROPERTIES ENVIRONMENT "PATH=${josim_test_path}")
   endif()
 endif()

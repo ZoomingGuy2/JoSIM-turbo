@@ -42,6 +42,25 @@ void Matrix::create_matrix(Input& iObj) {
     nodeConfig2.shrink_to_fit();
 }
 
+// Every line must take at least one step. create_components() would find out as well, but only after creating what
+// comes before the line, and once more after every halving of the step.
+static void fit_step_to_lines(Input& iObj) {
+    double step = iObj.transSim.tstep();
+    for (const auto& [tokens, subcircuit] : iObj.netlist.expNetlist) {
+        if (tokens.front().front() != 'T') { continue; }
+        double delay = 0;
+        for (size_t k = 5; k < tokens.size(); ++k) {
+            if (tokens[k].size() < 4 || tokens[k].compare(0, 3, "TD=") != 0) { continue; }
+            // Whatever is wrong with a line is reported when it is created.
+            try { delay = parse_param(tokens[k].substr(3), iObj.parameters, subcircuit); } catch (const std::exception&) { delay = 0; }
+        }
+        while (std::isfinite(delay) && delay > 0 && std::round(delay / step) < 1) { step /= 2; }
+    }
+    if (step == iObj.transSim.tstep()) { return; }
+    iObj.transSim.tstep(step);
+    (void)iObj.transSim.simsize();
+}
+
 void Matrix::setup(Input& iObj) {
     // Direct embedding callers use the same checked time grid as CLI callers.
     (void)iObj.transSim.simsize();
@@ -114,6 +133,7 @@ void Matrix::setup(Input& iObj) {
     nc.resize(nm.size());
     // Set the index to the first branch current to the size of the node map
     branchIndex = nm.size();
+    fit_step_to_lines(iObj);
     merge_parallel_capacitors(iObj);
 }
 

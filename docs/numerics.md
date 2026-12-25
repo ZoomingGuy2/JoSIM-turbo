@@ -104,6 +104,52 @@ include both directions. They use the subgap resistance because the junction
 voltages stay below the model's transition region. Tests compare both JoSIM
 analysis modes with the reference and repeat them at smaller timesteps.
 
+## Domain solver and rounding {#domain-solver}
+
+The default solver for phase-mode circuits ([runtime and memory](performance.md#domain-solver))
+integrates the equations above without further approximation, with two exceptions
+that can be measured:
+
+- *Rest.* Domains whose complete state repeats to within `1e-12` rad are skipped
+  until their boundary or a source moves. Compared with a run in which nothing is
+  skipped, this changed phases by less than `1e-11` rad in the tests. Library
+  callers can set `SimulationOptions::restTolerance` to zero to switch it off.
+- *Rounding.* Voltages are computed from differences of phases. The rounding error
+  of a phase is proportional to the phase, and a junction that has made many turns
+  has a large one, so this error grows with the number of turns and with smaller
+  steps. A free-running junction at 45 rad was off by `4e-10` rad at a step of
+  0.05 ps and by `5e-9` rad at 0.006 ps. The reference path (`-r`) keeps voltages
+  as separate unknowns and was within `2e-11` rad. The block solver (`-b`) does the
+  same in circuits of a few nodes; in larger ones its errors are of the same size
+  as here. Steps below 1 fs use the other solvers.
+
+What is recorded has no influence on the calculation. With the same timestep and
+noise seed, two runs of a circuit agree in every bit of every value that both of
+them record, whatever else is printed, whatever the print step and window are, and
+however long the runs are. How the circuit is divided depends on the circuit alone, and recorded
+nodes, currents and voltages that the solver does not need are worked out on the
+side. The other solvers do not promise this.
+
+The timestep itself can still change: JoSIM lowers it to the print step if that is
+smaller, and it halves the step when a junction moves too fast, except in the first
+percent of the run. `-V 1` reports the step that was used.
+
+When a junction's predicted voltage leaves the subgap region, its conductance
+changes. The domain solver keeps its precomputed matrices and corrects the solution
+for these junctions exactly, by a small dense system per step.
+
+A circuit that decides by a hair, for example a comparator near its threshold with
+thermal noise, amplifies rounding errors like any other small change. Two solvers
+then agree up to such a decision and may differ after it. To see how much a result
+depends on this, change one component by one part in 10¹³ and compare.
+
+The junction model itself makes such decisions, with smaller effects: in each step
+it picks the subgap, transition or normal resistance by the predicted voltage. If
+that voltage lands almost exactly on the edge of a region, one solver can switch a
+step earlier than another. In a test circuit this shifted a junction that had made
+130 turns by 0.02 rad. The reference path shifts as much when all component values
+change by one part in 10¹⁰.
+
 ## Noise and output sampling
 
 A resolved integration step does not by itself prevent output aliasing.

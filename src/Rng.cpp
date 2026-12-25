@@ -4,8 +4,12 @@
 #include "JoSIM/Rng.hpp"
 
 #include "JoSIM/Constants.hpp"
+#include "JoSIM/VectorMath.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <limits>
 
 namespace JoSIM {
 
@@ -92,6 +96,31 @@ Rng::BMState& Rng::noise_state_() {
 
 double Rng::normal01_noise() {
     return normal01_(noise(), noise_state_());
+}
+
+void Rng::normals_noise(double* values, size_t count) {
+    auto& engine = noise();
+    auto& state  = noise_state_();
+    if (!detail::normal_pairs_available()) {
+        for (size_t k = 0; k < count; ++k) { values[k] = normal01_(engine, state); }
+        return;
+    }
+    if (count && state.hasSpare) {
+        *values++      = state.spare;
+        state.hasSpare = false;
+        --count;
+    }
+    // Short blocks fit into the first-level cache, but they are long enough for
+    // the scalar stores to have left the store buffer when they are loaded.
+    alignas(32) uint64_t raw[128];
+    while (count >= 8) {
+        const size_t n = std::min<size_t>(count / 8 * 8, 128);
+        for (size_t k = 0; k < n; ++k) { raw[k] = engine(); }
+        detail::normal_pairs(raw, values, n);
+        values += n;
+        count  -= n;
+    }
+    for (size_t k = 0; k < count; ++k) { values[k] = normal01_(engine, state); }
 }
 
 double Rng::normal_spread(double mean, double sigma) {

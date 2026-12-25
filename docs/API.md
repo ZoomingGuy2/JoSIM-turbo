@@ -146,8 +146,8 @@ path and disables driven-inductor reduction; with the default rounded line
 delays this reference follows stock arithmetic.
 Library worker defaults remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
 respecting Linux CPU affinity. The CLI defaults to **one worker**; `-j N` or
-`--threads N` requests up to N independent-block workers. Worker count never
-exceeds the block count.
+`--threads N` together with `--blocks` requests up to N independent-block workers.
+Worker count never exceeds the block count.
 
 The trailing CLI ownership fields are `releaseComponentsAfterPrepare` and
 `reloadRetryData`. The CLI releases cold device/setup storage after block
@@ -159,6 +159,29 @@ device state and retry data. For the preceding runtime use:
 ```cpp
 SimulationOptions previous{true,true,true,false,1,false,false,false,false};
 ```
+
+### Domain solver
+
+The CLI uses the [domain solver](performance.md#domain-solver) unless `-b`/`--blocks`
+or `-r`/`--reference` is given. Library callers have to ask for it:
+
+```cpp
+SimulationOptions options;
+options.domains = true;              // off by default
+options.restTolerance = 1e-12;       // rad; 0 keeps every domain in every step
+options.outputSamplesOnly = true;    // off by default
+options.retainLineHistories = false; // required for circuits with lines
+Simulation simulation(input, matrix, options);
+```
+
+It needs explicit traces. After the run only `results` is meaningful: devices keep
+their initial state. With `outputSamplesOnly`, `results.storedSteps` lists the steps
+that the histories and `results.timeAxis` contain, in ascending order; it is empty
+if they contain every step. `results.simulatedSteps` is the number of steps of the
+run. Circuits that the solver does not cover use the solvers above, and
+`statistics().domainsDeclined` gives the reason. The other statistics are `domains`,
+`domainGroups`, `separators`, `awakeShare` and `gapSteps`, the number of steps in
+which some junction was beyond its subgap region.
 
 ### Transmission-line delay accuracy
 

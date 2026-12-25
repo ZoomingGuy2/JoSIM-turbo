@@ -81,6 +81,17 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
         validate_matrix(mObj);
         // Do generic simulation setup for given step size
         setup(iObj, mObj);
+        if (domainsAllowed_) {
+            const auto outcome = run_domains(mObj);
+            if (outcome == DomainRun::Complete) { break; }
+            if (outcome == DomainRun::StepTooLarge) { needsTR_ = true; reduce_step(iObj, mObj); continue; }
+            if (outcome == DomainRun::Abandoned) { // start again with a solver that covers this
+                domainsAllowed_ = false;
+                needsTR_ = true;
+                rebuild(iObj, mObj);
+                continue;
+            }
+        }
         driven_.build(mObj, retainedIndices_, options_.reduceDrivenInductors && nonlinearInductors_.empty());
         statistics_.originalUnknowns = mObj.branchIndex;
         statistics_.solverUnknowns = driven_.active() ? driven_.rp.size() - 1 : mObj.branchIndex;
@@ -338,8 +349,13 @@ void Simulation::trans_sim(Matrix& mObj) {
 }
 
 void Simulation::reduce_step(Input& iObj, Matrix& mObj) {
-    if (options_.reloadRetryData) { options_.reloadRetryData(iObj); }
     iObj.transSim.tstep(iObj.transSim.tstep() / 2);
+    rebuild(iObj, mObj);
+}
+
+// Back to the beginning, with the same random numbers.
+void Simulation::rebuild(Input& iObj, Matrix& mObj) {
+    if (options_.reloadRetryData) { options_.reloadRetryData(iObj); }
     Rng::rewind();
     bool tempMinOut = iObj.argMin;
     if (!iObj.argMin) { iObj.argMin = true; }

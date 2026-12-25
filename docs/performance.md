@@ -54,7 +54,62 @@ not duplicated for each iteration. Constant-L circuits keep the single-solve
 path, including when `ALPHA=0` is written explicitly.
 
 
-Eligible deterministic phase-mode circuits use a direct reduced layout and
+## Domain solver
+
+The CLI solves phase-mode circuits with a domain solver by default. Before the run
+starts it
+
+1. reduces the network to the branches with a memory (junctions, capacitors,
+   resistors and lines) and the inductors between them, in extended precision;
+2. cuts it into small domains, with a tree of separators between them;
+3. solves the linear equations of each domain in advance. The result is a pair of
+   small dense matrices per domain: its phases as a function of the currents of
+   its branches and of the phases at its boundary.
+
+It prepares four such divisions with domains of different size and takes the one
+with the lowest estimated cost per step.
+
+A step then evaluates the branches, multiplies, and solves the equations between
+the domains, which are a few levels of small dense blocks. Nearly all of this runs
+in packets of four doubles. Identical domains, such as the cells of a repeated
+subcircuit, share their matrices and are processed four at a time. A group of
+domains whose phases repeat to within 10⁻¹² radians is skipped until something at
+its boundary, or a source, moves again.
+
+| Circuit | Steps | 0.0.4 | Now | Speedup | Peak memory, 0.0.4 → now |
+|---|---:|---:|---:|---:|---:|
+| 2,657-junction testbench with thermal noise and 154 lines | 9,088,000 | 2,479 s | 153 s | 16.2× | 6,563 → 584 MB |
+| 112-junction testbench with thermal noise | 2,640,000 | 26.0 s | 1.87 s | 13.9× | 218 → 32 MB |
+| JTL string | 8,000 | 0.36 s | 0.06 s | 5.9× | |
+| 32-bit AQFP KSA, first 500 ps | 16,013 | 10.4 s | 2.46 s | 4.2× | 149 → 172 MB |
+| gen_pp_ipht | 4,000 | 0.54 s | 0.15 s | 3.5× | |
+| 5,672-junction MAC MCM | 24,000 | 4.58 s | 1.57 s | 2.9× | 67 → 90 MB |
+| 4-bit Kogge–Stone adder | 4,000 | 0.24 s | 0.10 s | 2.3× | |
+| 8-bit PCL Kogge–Stone adder | 658,100 | 13.0 s | 5.93 s | 2.2× | 103 → 98 MB |
+| 1,060-junction MUX testbench | 23,450 | 0.44 s | 0.22 s | 2.0× | |
+
+These are whole runs, including parsing and CSV output, on one performance core of
+an i9-12900K. Eight copies of the first circuit side by side, one per core, take 3%
+longer than a single one; with 0.0.4 it is 22%. Short runs gain less because parsing
+takes a growing share. Square meshes of 576 to 10,000 junctions, which have no small
+separators, gained between nothing and 1.7×.
+
+The domain solver covers junctions with a single-harmonic current–phase relation,
+linear inductors with any mutual coupling, resistors, capacitors, lossless lines,
+independent sources and thermal noise. It needs a CPU with AVX2 and FMA, a timestep
+of at least 1 fs, and explicit traces. Controlled or random sources, nonlinear
+inductors, capacitors with `IC=`, gate-controlled and temperature-dependent
+junctions, critical-current noise and voltage mode use the solvers described below.
+With `-A`/`--accuracy` so do circuits with a line whose delay is not a multiple of
+the timestep, and in any mode a run in which more than 200 junctions are beyond
+their gap voltage at once. `-V 1` reports the number of domains, the share of them
+that was awake, or the reason why the solver was not used. `-b`/`--blocks` turns it
+off. It runs on one thread; use one process per core for sweeps.
+
+## Block solver
+
+With `-b`/`--blocks`, and for circuits that the domain solver does not cover,
+eligible deterministic phase-mode circuits use a direct reduced layout and
 independent block execution. The CLI defaults to one worker (`--threads N`
 requests additional workers). Device kernels assemble directly in
 worker-local solver buffers. Each worker advances complete startup/transient
@@ -210,8 +265,8 @@ primarily stock JoSIM's unoptimized handling of ideal transmission lines, not
 the new compact component-storage changes. The full 3.587 ns AQFP stock run
 took 723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path
 and took 77.911 s (median of three). Its maximum current error on this deck is
-3.70 × 10⁻⁶ A. The transient still retains its complete internal history while it runs, so a
-decimated print grid does not reduce that working set yet. The output and
+3.70 × 10⁻⁶ A. These figures predate the domain solver, and at that time the
+transient still kept its complete internal history. The output and
 cold-state releases above reduce peak around and after the solve. The memory
 tricks are detailed in the
 [README memory section](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins).
@@ -247,8 +302,9 @@ intentionally off by default; see
 [Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy)
 for the comparison table and the benchmark runner.
 
-The default rounded result is sensitive to the platform math library's sine
-implementation; the fractional result remains stable across platforms.
+The rounded result of this testbench depends on rounding errors and therefore on
+the solver and the platform's math library; the numbers above are those of 0.0.4.
+The fractional result remains stable.
 
 ## Reproducing a comparison
 
@@ -259,7 +315,7 @@ absolute paths to the binaries:
 
 ```sh
 taskset -c 0 "$ORIGINAL_JOSIM" -m -V 1 -o original.csv test/ex_ksa4bit.cir
-taskset -c 0 "$JOSIM_TURBO" -m -V 1 --threads 1 -o turbo.csv test/ex_ksa4bit.cir
+taskset -c 0 "$JOSIM_TURBO" -m -V 1 -o turbo.csv test/ex_ksa4bit.cir
 ```
 
 Compare matching trace columns at matching timestamps; the fast paths target an

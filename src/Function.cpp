@@ -914,6 +914,46 @@ bool Function::zero_before_start() const {
     }
 }
 
+double Function::held_until(double x) const {
+    constexpr double forever = std::numeric_limits<double>::infinity();
+    switch (fType_) {
+        case FunctionType::DC: return forever;
+        case FunctionType::PWL:
+        case FunctionType::PWS: {
+            if (timeValues_.empty()) { return x; }
+            if (x < timeValues_.front()) { return timeValues_.front(); }
+            // Flat segments with the same value follow each other.
+            auto k = static_cast<size_t>(std::upper_bound(timeValues_.begin(), timeValues_.end(), x) - timeValues_.begin() - 1);
+            while (k + 1 < timeValues_.size() && ampValues_[k + 1] == ampValues_[k]) { ++k; }
+            return k + 1 == timeValues_.size() ? forever : std::max(x, timeValues_[k]);
+        }
+        case FunctionType::PULSE: {
+            const double td = timeValues_[0], tr = timeValues_[1], tf = timeValues_[2], pw = timeValues_[3], per = timeValues_[4];
+            if (x < td) { return td; }
+            const double cycle = std::floor((x - td) / per), begin = td + cycle * per, time = x - begin;
+            if (!std::isfinite(begin)) { return x; }
+            double end = 0.0;
+            if (time > tr && time < tr + pw) { end = begin + std::min(tr + pw, per); }
+            else if (time > tr + pw + tf && time < per) { end = begin + per; }
+            // Wake a little early: value() finds the position in the period with other roundings.
+            return std::max(x, end - 1e-12 * std::abs(end));
+        }
+        case FunctionType::SINUSOID: {
+            const double freq = timeValues_[0], td = timeValues_[1], cycles = timeValues_[4];
+            if (x < td) { return td; }
+            return cycles > 0.0 && freq > 0.0 && x - td >= cycles / freq ? forever : x;
+        }
+        case FunctionType::EXP: return std::max(x, timeValues_[0]);
+        case FunctionType::CUS: return std::max(x, miscValues_.at(3));
+        default: return x;
+    }
+}
+
+std::optional<Function::NoiseLine> Function::noise_line() const {
+    if (fType_ != FunctionType::NOISE || miscValues_.size() < 5 || timeValues_.empty()) { return std::nullopt; }
+    return NoiseLine{miscValues_[0], miscValues_[1], miscValues_[2], miscValues_[3], timeValues_.front(), timeValues_.back(), miscValues_[4]};
+}
+
 double Function::value(double x) {
     switch (fType_) {
         case FunctionType::PWL: return return_pwl(x);

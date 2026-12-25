@@ -61,6 +61,7 @@ int main(int argc, const char** argv) {
         runtime.reduceCoupledInductors=cli_options.coupledReduction;
         runtime.referenceMode=cli_options.reference;
         runtime.releaseComponentsAfterPrepare=true;
+        runtime.domains=!cli_options.blocks;
         runtime.outputSamplesOnly=true;
         if (cli_options.cir_file_name) {
             // The expanded netlist is the largest retry-only structure. The CLI
@@ -89,6 +90,11 @@ int main(int argc, const char** argv) {
                       << "\nNodal fallbacks: " << stats.nodalFallbacks
                       << "\nSymmetric fallbacks: " << stats.symmetricFallbacks
                       << "\nSIMD junctions: " << stats.vectorizedJunctions << "\n";
+            if (stats.domains) {
+                std::cout << "Domains / groups / separators: " << stats.domains << " / " << stats.domainGroups << " / " << stats.separators
+                          << "\nGroups awake: " << 100 * stats.awakeShare << "%"
+                          << "\nSteps with a junction beyond its gap: " << stats.gapSteps << "\n";
+            } else if (!stats.domainsDeclined.empty()) { std::cout << "Domain solver not used: " << stats.domainsDeclined << "\n"; }
             std::cout << "Effective timestep (s): " << Misc::precise_to_string(iObj.transSim.tstep())
                       << "\nComputed samples: " << sObj.results.simulatedSteps << "\n";
         }

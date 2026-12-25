@@ -113,14 +113,13 @@ def main():
     if args.check:
         if abs(rounded["edge"] - accurate["edge"]) < 1e-7:
             raise SystemExit("accuracy flag did not change the transmission-line result")
-        # The rounded edge depends on the platform math library. Keep the
-        # regression meaningful without assuming an exact rounded-error floor.
-        if not (abs(rounded["error"]) > 2e-7 and abs(accurate["error"]) < 5e-7):
-            raise SystemExit(
-                f"unexpected accuracy errors: rounded={rounded['error']:.3e}, "
-                f"accurate={accurate['error']:.3e}"
-            )
-        if abs(accurate["error"]) >= 0.5 * abs(rounded["error"]):
+        # With rounded delays this circuit decides by a hair: a relative change of 1e-13 in one source moves
+        # the edge by several uA with every solver, and now and then right onto the reference. So the rounded
+        # run is judged by its RMS over the window, which was 0.44 uA or more in 72 runs changed like that.
+        # The accurate run does not react to such changes.
+        if abs(accurate["error"]) > 5e-7:
+            raise SystemExit(f"unexpected error of the accurate run: {accurate['error']:.3e}")
+        if accurate["rms"] >= 0.5 * rounded["rms"]:
             raise SystemExit("accuracy mode did not substantially reduce the WRspice error")
 
 

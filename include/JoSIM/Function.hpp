@@ -62,6 +62,9 @@ class Function {
         double time,begin=0.0,end=0.0,fraction=0.0;
         bool valid=false;
     };
+    // State of a NOISE source: after `delay`, a straight line between numbers
+    // that are normal deviates divided by `scale`, one per `interval`.
+    struct NoiseLine { double from, to, begin, end, delay, interval, scale; };
 
   private:
     FunctionType               fType_ = FunctionType::PWL;
@@ -102,6 +105,10 @@ class Function {
     // These functions hold a constant value at and after the returned time.
     std::optional<double>      constant_after() const;
     bool                       zero_before_start() const;
+    // The value stays exactly as it is at x from x up to (not including) the
+    // returned time; x itself if nothing is known.
+    double                     held_until(double x) const;
+    std::optional<NoiseLine>   noise_line() const;
     double                     thermal_value(NoiseInterpolation& scratch);
     bool stochastic() const {
         return fType_ == FunctionType::NOISE || fType_ == FunctionType::PNOISE

@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <suitesparse/klu.h>
 
@@ -117,6 +118,13 @@ struct SimulationOptions {
     // CLI ownership: reparse the original input if a timestep retry needs the
     // expanded netlist after it has been released.
     std::function<void(Input&)> reloadRetryData;
+    // Divide the circuit into small domains that are solved in advance. Falls
+    // back to the solvers above for circuits it does not cover. Devices keep
+    // their initial state; only the requested histories are results.
+    bool domains = false;
+    // Domains whose phases have settled to within this many radians are skipped
+    // until something reaches them. Zero: every domain takes part in every step.
+    double restTolerance = 1e-12;
     // Keep only the steps that the output files of a phase-mode run need.
     bool outputSamplesOnly = false;
 };
@@ -128,6 +136,12 @@ struct SimulationStatistics {
     size_t independentBlocks = 0, workers = 1;
     size_t condensedBlocks = 0, symmetricBlocks = 0, symmetricFallbacks = 0;
     size_t vectorizedJunctions = 0, nodalFallbacks = 0;
+    // Domain solver: number of domains, of groups processed together, of unknowns
+    // between domains, and the average share of groups that took part in a step.
+    size_t domains = 0, domainGroups = 0, separators = 0;
+    double awakeShare = 1;
+    int64_t gapSteps = 0;        // steps in which some junction was beyond its subgap region
+    std::string domainsDeclined; // why another solver was used
 };
 
 class Simulation {
@@ -170,6 +184,9 @@ class Simulation {
     void factorize(Matrix& mObj);
     bool solve_step(Matrix& mObj);
     bool run_blocks(Matrix& mObj);
+    enum class DomainRun { NotUsed, Complete, StepTooLarge, Abandoned };
+    DomainRun run_domains(Matrix& mObj);
+    bool    domainsAllowed_ = true; // until an attempt had to be abandoned
     int64_t startup_steps() const;
     size_t  nextStored_ = 0; // position in results.storedSteps
     bool    storing_ = true; // the step at hand belongs to the stored ones
@@ -178,6 +195,7 @@ class Simulation {
     void trans_sim(Matrix& mObj);
     void setup_b(Matrix& mObj, int64_t i, double step, double factor = 1);
     void reduce_step(Input& iObj, Matrix& mObj);
+    void rebuild(Input& iObj, Matrix& mObj);
 
     void handle_cs(Matrix& mObj, double& step, const int64_t& i);
     void handle_resistors(Matrix& mObj, double& step);

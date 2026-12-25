@@ -58,26 +58,26 @@ The benchmark evaluates the current at 3339 ps, the RMS difference over
 
 | Mode | I(3339 ps) (µA) | Absolute error vs WRspice (µA) | RMS 3333–3344 ps (µA) | Descending crossing (ps) |
 |---|---:|---:|---:|---:|
-| Rounded (default) | 1.687913 | 1.626582 | 1.161801 | 3339.4693 |
+| Rounded (default) | 2.952230 | 0.362265 | 0.969390 | 3339.7449 |
 | Fractional (`-A` / `--accuracy`) | 3.131098 | 0.183397 | 0.119333 | 3339.9759 |
 | WRspice physical delay | 3.314495 | 0.000000 | 0.000000 | 3340.0254 |
 
-The default row is the current fast reduced path with rounded delays. For
+The default row is the default solver with rounded delays. For
 context, the stock JoSIM 3.1.0 rounded-delay result at this edge is 5.353546 µA
-(2.039051 µA error). The rounded rows differ because JoSIM Turbo's reduced
-solver changes arithmetic (including coupled-inductor reduction); the accuracy
-flag addresses line-delay treatment, not that solver difference. The WRspice
-physical-delay result is the target, and the fractional mode removes most of
-the line-rounding error on this case.
+(2.039051 µA error), and the previous solver (`-b`) gives 1.687913 µA (1.626582 µA
+error).
 
-The rounded result is also sensitive to the platform math library's sine
-implementation; the table shows a build with the system vector sine. Builds
-that use scalar sine can produce a different rounded edge while retaining the
-same fractional result. The WRspice reference and fractional mode are stable
-across platforms.
+These differences say little about the solvers. With rounded delays this circuit
+decides by a hair: changing the bias source by a few parts in 10¹³ moves the
+current at 3339 ps to anywhere between about -5.3 and +5.4 µA, with every solver
+including the reference path. The RMS over the window is a steadier measure; it
+was at least 0.44 µA in all runs changed like that. The fractional result does not
+react to such changes, and it removes most of the error against the WRspice
+physical-delay result.
 
 Larger AQFP decks contain thousands of ideal line elements with non-integer
-`TD/h` values, which is why the accuracy option exists. Enabling it changes the
-reduced sub-step matrix; the block runtime may use KLU for those blocks, so the
-accuracy option can be slower on large line-heavy circuits. The default remains
-rounded.
+`TD/h` values, which is why the accuracy option exists. Enabling it moves such a
+circuit from the default domain solver to the block solver, and it changes the
+reduced matrix of lines shorter than a timestep, for which the block solver may use
+KLU. The accuracy option can therefore be much slower on large line-heavy circuits.
+The default remains rounded.

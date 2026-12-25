@@ -75,6 +75,9 @@ add_library(
   src/CliOptions.cpp
   src/CurrentSource.cpp
   src/DrivenInductors.cpp
+  src/DomainNetwork.cpp
+  src/DomainPlan.cpp
+  src/DomainRuntime.cpp
   src/CompactDevices.cpp
   src/BlockRuntime.cpp
   src/NodalReduction.cpp
@@ -170,7 +173,7 @@ endif()
 
 # Properties
 set_target_properties(josim PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
-set(JOSIM_ABI_VERSION 13) # The list of stored steps and its option change public headers.
+set(JOSIM_ABI_VERSION 13) # Options, statistics and results of the domain solver change public headers.
 set_target_properties(josim PROPERTIES VERSION ${JOSIM_ABI_VERSION}.0.0 SOVERSION ${JOSIM_ABI_VERSION})
 make_target_static(josim)
 target_add_warnings(josim)

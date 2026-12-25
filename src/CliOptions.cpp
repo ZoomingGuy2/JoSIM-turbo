@@ -38,7 +38,7 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
     const std::unordered_map<std::string, char> switches = {
         {"-a", 'a'}, {"--analysis", 'a'}, {"-h", 'h'}, {"--help", 'h'},
         {"-c", 'c'}, {"--coupled-reduction", 'c'},
-        {"-r", 'r'}, {"--reference", 'r'},
+        {"-r", 'r'}, {"--reference", 'r'}, {"-b", 'b'}, {"--blocks", 'b'},
         {"-A", 'A'}, {"--accuracy", 'A'}, {"--accurate-delays", 'A'},
         {"-i", 'i'}, {"--input", 'i'}, {"-m", 'm'}, {"--minimal", 'm'},
         {"-o", 'o'}, {"--output", 'o'}, {"-p", 'p'}, {"--parallel", 'p'},
@@ -63,7 +63,7 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
         const char option = found->second;
         string_o value;
         const bool flag = option == 'h' || option == 'i' || option == 'v' || option == 'p' || option == 'c'
-                       || option == 'r' || option == 'A';
+                       || option == 'r' || option == 'A' || option == 'b';
         if (equal != std::string::npos) {
             if (flag) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT, name + " takes no value"); }
             value = token.substr(equal + 1);
@@ -160,6 +160,9 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                     break;
                 case 'A':
                     out.accurateDelays = true;
+                    break;
+                case 'b':
+                    out.blocks = true;
                     break;
                 case 'x':
                     Errors::cli_errors(CLIErrors::INVALID_SOLVER);
@@ -264,9 +267,10 @@ void CliOptions::display_help() {
     std::cout << std::setw(16) << std::left << "--minimal" << std::setw(3) << std::left << "|"
               << " " << std::endl;
     std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    std::cout << std::setw(16) << std::left << "-j, --threads=" << "   Maximum independent-block workers (default 1).\n";
+    std::cout << std::setw(16) << std::left << "-j, --threads=" << "   Maximum workers for independent blocks (default 1); only with -b.\n";
     std::cout << std::setw(16) << std::left << "-c, --coupled-reduction" << "   Force coupled-inductor Schur reduction; automatic by default.\n";
     std::cout << std::setw(16) << std::left << "-r, --reference" << "   Force the full scalar reference path (no reduced block layout).\n";
+    std::cout << std::setw(16) << std::left << "-b, --blocks" << "   Solve whole circuit blocks instead of small domains solved in advance.\n";
     std::cout << std::setw(16) << std::left << "-A, --accuracy" << "   Use unrounded fractional transmission-line delays (default rounds).\n";
     // Output
     // ---------------------------------------------------------------------------

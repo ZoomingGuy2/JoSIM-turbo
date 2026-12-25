@@ -37,8 +37,8 @@ KLU is the supported solver. The old SuperLU and OpenMP options (`SLU=ON`,
 working alternative simulation modes. Run independent simulations in separate
 processes. Eligible deterministic phase-mode
 circuits support workers for independent blocks within one simulation. The CLI
-defaults to one worker; use `--threads N` for additional workers.
-see [runtime options](API.md#runtime-optimizations-in-this-checkout).
+defaults to one worker; use `--blocks --threads N` for additional workers.
+See [runtime options](API.md#runtime-optimizations-in-this-checkout).
 
 The old `ivcurve.py` and `noise_insert.py` scripts are retired. Use the
 [circuit-sweep helper](sweeps.md) and native `.TEMP`/`.NEB` controls instead.

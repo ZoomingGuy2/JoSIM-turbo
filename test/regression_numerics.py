@@ -45,6 +45,12 @@ def analytic(kind, t):
     return voltage, current
 
 
+def printed_tolerance(current, noise=1e-15):
+    """How far two printed values of the same current may be apart: one unit in the last of seven digits,
+    plus the rounding noise of a current that follows from phases."""
+    return noise + (1.01 * 10.0 ** (math.floor(math.log10(abs(current))) - 6) if current else 0.0)
+
+
 class NumericalRegression(unittest.TestCase):
     def run_example(self, deck, mode):
         with tempfile.TemporaryDirectory(prefix="numeric-example-", dir=pathlib.Path.cwd()) as tmp:
@@ -116,7 +122,9 @@ class NumericalRegression(unittest.TestCase):
                             error = max(error, abs(voltage - expected_voltage))
                             self.assertAlmostEqual(voltage, expected_voltage, delta=bound)
                             self.assertAlmostEqual(resistor, expected_current, delta=bound / 10)
-                            self.assertAlmostEqual(capacitor, (-1 if reversed_port else 1) * resistor, delta=1e-15)
+                            # Both follow from the phases on their own, so their last digit may differ.
+                            self.assertAlmostEqual(capacitor, (-1 if reversed_port else 1) * resistor,
+                                                   delta=printed_tolerance(resistor))
                         if previous is not None:
                             self.assertLess(error, .4 * previous + 1e-9)
                         previous = error
@@ -172,6 +180,7 @@ class NumericalRegression(unittest.TestCase):
                     deck = original.replace(".tran 0.1p", f".tran {h}p")
                     rows = self.run_example(deck, mode)
                     error_v = error_i = kcl = 0.0
+                    balanced = True
                     for t, vin, voltage, resistor, current, source in rows:
                         if t < 190e-12:
                             continue
@@ -181,12 +190,15 @@ class NumericalRegression(unittest.TestCase):
                                                    - ramp * dg(t - 200e-12) + ramp * dg(t - 202e-12))
                         error_v = max(error_v, abs(voltage - expected_v))
                         error_i = max(error_i, abs(current - expected_i))
-                        kcl = max(kcl, abs(resistor - current), abs(resistor + source))
+                        residual = max(abs(resistor - current), abs(resistor + source))
+                        kcl = max(kcl, residual)
+                        # Rounding of phases near 600 rad gives the capacitor current a noise of 0.5 pA at 0.025 ps.
+                        balanced = balanced and residual <= printed_tolerance(resistor, 1e-12)
                         self.assertAlmostEqual(vin - voltage, 10 * resistor, delta=2e-9)
                     bound = 2 * amplitude * (h * 1e-12 / tau) ** 2
                     self.assertLess(error_v, bound + 1e-9)
                     self.assertLess(error_i, bound / 10 + 1e-10)
-                    self.assertLess(kcl, 1e-15)
+                    self.assertTrue(balanced, kcl)
                     if previous is not None:
                         self.assertLess(error_v, .4 * previous[0] + 1e-9)
                         self.assertLess(error_i, .4 * previous[1] + 1e-10)
