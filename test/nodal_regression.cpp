@@ -4,6 +4,7 @@
 #include <JoSIM/SymmetricSolve.hpp>
 #include <JoSIM/VectorMath.hpp>
 #include <suitesparse/klu.h>
+#include "../src/StableFactor.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -163,6 +164,27 @@ void symmetric() {
     Matrix asymmetric({{{0,2},{1,1}},{{1,2}}});require(!s.factor(asymmetric.rp,asymmetric.ci,asymmetric.nz),"Asymmetric matrix accepted");
     Matrix singular({{{0,1},{1,-1}},{{0,-1},{1,1}}});require(!s.factor(singular.rp,singular.ci,singular.nz),"Singular matrix accepted");
 }
+// A well-conditioned chain on which KLU's default pivot threshold loses every
+// digit: each pivot is small, but not small enough to be exchanged.
+void pivot_growth() {
+    for(size_t n:{20u,40u,200u}) {
+        std::vector<std::map<size_t,double>> rows(n);
+        for(size_t i=0;i+1<n;++i) {rows[i][i]=0.002;rows[i+1][i]=1;rows[i][n-1]=1;}
+        Matrix a(rows);std::vector<double> expected(n),b(n,0);
+        for(size_t i=0;i<n;++i) {expected[i]=std::sin(i+1.0);}
+        for(size_t i=0;i<n;++i) {for(auto k=a.rp[i];k<a.rp[i+1];++k) {b[i]+=a.nz[k]*expected[a.ci[k]];}}
+        klu_l_common c;klu_l_defaults(&c);
+        auto* s=klu_l_analyze(n,a.rp.data(),a.ci.data(),&c);
+        auto* plain=s?klu_l_factor(a.rp.data(),a.ci.data(),a.nz.data(),s,&c):nullptr;
+        const bool grows=plain && klu_l_rgrowth(a.rp.data(),a.ci.data(),a.nz.data(),s,plain,&c) && !(c.rgrowth>1e-20);
+        klu_l_free_numeric(&plain,&c);
+        auto* stable=s?factor_stable(a.rp,a.ci,a.nz,s,c):nullptr;auto x=b;
+        const bool solved=stable && klu_l_tsolve(s,stable,n,1,x.data(),&c);
+        klu_l_free_numeric(&stable,&c);klu_l_free_symbolic(&s,&c);
+        require(grows,"Chain no longer grows with the default threshold");require(solved,"Chain was not solved");
+        for(size_t i=0;i<n;++i) {close(x[i],expected[i]);}
+    }
+}
 void vector_math() {
     std::vector<double> angles{-0.0,0.0,1e-300,-1e-300,1e16,-1e16,
         std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()};
@@ -184,6 +206,6 @@ void vector_math() {
     std::cout<<"Vector sine available="<<vector_sine_available()<<" max observed scalar-result ULP error="<<maximum<<'\n';
 }
 int main() {
-    try {algebra();symmetric();vector_math();}
+    try {algebra();symmetric();pivot_growth();vector_math();}
     catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -8,6 +8,9 @@
   affected. All earlier Turbo releases have this error; stock JoSIM does not.
 - Fixed a capacitor in a subcircuit that was merged with a parallel one, and
   could then not be printed, when it was requested with `.` as the separator.
+- Fixed "Non-finite solution" in reference mode on some large circuits. KLU's
+  default pivot threshold can let the factors grow without bound; they are now
+  checked and, if necessary, computed again with stricter pivoting.
 
 ## 0.0.4
 

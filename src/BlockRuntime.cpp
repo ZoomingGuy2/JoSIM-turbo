@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 #include "BlockJunction.hpp"
 #include "CapacitorHistory.hpp"
+#include "StableFactor.hpp"
 #include "JoSIM/Simulation.hpp"
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/NodalReduction.hpp"
@@ -63,7 +64,7 @@ struct Solver {
             && klu_l_rcond(symbolic, numeric, &common)
             && std::isfinite(common.rcond) && common.rcond >= 1e-12) { return; }
         klu_l_free_numeric(&numeric, &common);
-        numeric = klu_l_factor(rp.data(), ci.data(), nz.data(), symbolic, &common);
+        numeric = detail::factor_stable(rp, ci, nz, symbolic, common);
         if (!numeric) { fail(); }
     }
 };

@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "CapacitorHistory.hpp"
+#include "StableFactor.hpp"
 #include "TransmissionLineHistory.hpp"
 #include "JoSIM/Simulation.hpp"
 
@@ -101,7 +102,7 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
         KluResources resources{Symbolic_, Numeric_, Common_};
         Symbolic_ = klu_l_analyze(rp.size() - 1, rp.data(), ci.data(), &Common_);
         if (!Symbolic_) { solver_failure(Common_); }
-        Numeric_  = klu_l_factor(rp.data(), ci.data(), nz.data(), Symbolic_, &Common_);
+        Numeric_  = detail::factor_stable(rp, ci, nz, Symbolic_, Common_);
         if (!Numeric_) { solver_failure(Common_); }
 
         // Run transient simulation
@@ -157,7 +158,7 @@ void Simulation::factorize(Matrix& mObj) {
     // Fixed pivots can become unsuitable after a junction transition. Restore
     // numerical pivoting whenever refactorization fails or loses quality.
     klu_l_free_numeric(&Numeric_, &Common_);
-    Numeric_ = klu_l_factor(rp.data(), ci.data(), nz.data(), Symbolic_, &Common_);
+    Numeric_ = detail::factor_stable(rp, ci, nz, Symbolic_, Common_);
     if (!Numeric_) { solver_failure(Common_); }
     needsLU_ = false;
 }
