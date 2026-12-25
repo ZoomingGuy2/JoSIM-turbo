@@ -2,7 +2,7 @@ name: Build and test JoSIM
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'perf/**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
           docker run --rm --network none --cap-drop ALL \
             --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -e GITHUB_SHA -e GITHUB_REF -e GITHUB_REF_NAME -e BUILD_TARGET \
+            -e GITHUB_ACTIONS -e GITHUB_SHA -e GITHUB_REF -e GITHUB_REF_NAME -e BUILD_TARGET \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             "$BUILD_IMAGE" bash -c '
               set -euo pipefail
@@ -141,7 +141,7 @@ jobs:
           python -B tools/build_release.py --target $env:BUILD_TARGET `
             --build-dir "build/$env:BUILD_TARGET" --dependencies build/dependencies `
             --artifacts artifacts --revision $env:GITHUB_SHA `
-            --generator 'Visual Studio 17 2022' --parallel 4 @tagArgs
+            --generator 'Visual Studio 17 2022' --toolset ClangCL --parallel 4 @tagArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and test macOS package
         if: runner.os == 'macOS'

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 
+from annotations import announce_failure
 from ctest_results import verify_ctest
 
 
@@ -84,7 +85,8 @@ def main():
         commands.append({"command": command, "exit": result.returncode, "log": filename, "diagnostics": diagnostics})
         (output / "commands.json").write_text(json.dumps(commands, indent=2) + "\n")
         if required and result.returncode:
-            raise RuntimeError("Command failed; see " + str(output / filename))
+            details = "\n".join((output / name).read_text(errors="replace")[-8000:] for name in (filename, diagnostics))
+            raise RuntimeError("Command failed; see " + str(output / filename) + "\n" + details)
         return result.returncode
 
     tools = {}
@@ -180,6 +182,8 @@ def main():
     (output / "README.md").write_text("\n".join(text))
     print(text[-5])
     print("Coverage report:", output / "README.md")
+    if test_status or tests["status"] != "passed":
+        announce_failure(tests.get("error", "") + "\n" + (output / "test.log").read_text(errors="replace"))
     return test_status or int(tests["status"] != "passed")
 
 
@@ -188,4 +192,5 @@ if __name__ == "__main__":
         sys.exit(main())
     except (RuntimeError, OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
+        announce_failure(error)
         sys.exit(1)

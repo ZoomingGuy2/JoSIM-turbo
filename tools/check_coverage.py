@@ -9,6 +9,7 @@ import pathlib
 import re
 import sys
 
+from annotations import announce_failure
 from coverage import first_party_files, source_digest
 from ctest_results import REQUIRED_TESTS
 
@@ -83,6 +84,8 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print(result.get("error", "Coverage policy passed"))
+    if "error" in result:
+        announce_failure(result["error"])
     return int(result["status"] != "passed")
 
 

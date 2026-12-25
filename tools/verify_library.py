@@ -9,6 +9,7 @@ import platform
 import subprocess
 import sys
 
+from annotations import announce_failure
 from build_release import compiler_metadata, sha256, source_identity
 from ctest_results import verify_ctest
 
@@ -91,4 +92,5 @@ if __name__ == "__main__":
         main()
     except (RuntimeError, OSError, ValueError) as error:
         print(error, file=sys.stderr)
+        announce_failure(error)
         sys.exit(1)

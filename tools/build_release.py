@@ -18,6 +18,7 @@ import tarfile
 import tempfile
 import zipfile
 
+from annotations import announce_failure
 from ctest_results import verify_ctest
 
 
@@ -76,6 +77,34 @@ def compiler_metadata(build):
     return result
 
 
+def imported_libraries(data):
+    """Names of the DLLs that a 64-bit Windows program needs, from its import tables."""
+    header = struct.unpack_from("<I", data, 0x3C)[0] + 4
+    sections, optional_size = struct.unpack_from("<H", data, header + 2)[0], struct.unpack_from("<H", data, header + 16)[0]
+    optional = header + 20
+    if struct.unpack_from("<H", data, optional)[0] != 0x20B:
+        raise RuntimeError("Not a 64-bit Windows program")
+
+    def offset(address):
+        for k in range(sections):
+            size, start, stored, place = struct.unpack_from("<IIII", data, optional + optional_size + 40 * k + 8)
+            if start <= address < start + max(size, stored):
+                return place + address - start
+        raise RuntimeError("Damaged import table")
+
+    names = []
+    for directory, entry, name_at in ((1, 20, 12), (13, 32, 4)):  # ordinary imports, then those loaded on first use
+        address, size = struct.unpack_from("<II", data, optional + 112 + 8 * directory)
+        if not size:
+            continue
+        place = offset(address)
+        while any(data[place:place + entry]):
+            name = offset(struct.unpack_from("<I", data, place + name_at)[0])
+            names.append(data[name:data.index(b"\0", name)].decode("ascii"))
+            place += entry
+    return sorted(set(names))
+
+
 def inspect_binary(binary, target, cache):
     data = binary.read_bytes()
     if target["system"] == "Linux":
@@ -109,15 +138,9 @@ def inspect_binary(binary, target, cache):
     pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
     if data[pe_offset:pe_offset + 4] != b"PE\0\0" or struct.unpack_from("<H", data, pe_offset + 4)[0] != target["machine"]:
         raise RuntimeError("PE architecture does not match Windows x64")
-    linker = pathlib.Path(cache.get("CMAKE_LINKER", ""))
-    dumpbin = linker.with_name("dumpbin.exe")
-    if not dumpbin.exists():
-        found = shutil.which("dumpbin.exe")
-        if not found:
-            raise RuntimeError("dumpbin is required to verify Windows runtime dependencies")
-        dumpbin = pathlib.Path(found)
-    imports = command([dumpbin, "/DEPENDENTS", binary])
-    libraries = sorted(set(re.findall(r"\b[A-Za-z0-9_.-]+\.dll\b", imports, re.I)))
+    libraries = imported_libraries(data)
+    if not libraries:
+        raise RuntimeError("No imported libraries found; ABI inspection is incomplete")
     if any(re.search(r"msvcp|vcruntime|ucrtbase|api-ms-win-crt", name, re.I) for name in libraries):
         raise RuntimeError("Windows artifact still requires a redistributable C/C++ runtime: " + str(libraries))
     return {"dynamic_libraries": libraries}
@@ -246,6 +269,11 @@ def package(stage, artifact_dir, build, name, manifest):
         rows = list(csv.reader(stream))
     if len(rows) < 2 or abs(float(rows[-1][1]) - 1.0) > 1e-6:
         raise RuntimeError("Extracted binary failed its numerical smoke test")
+    deck.write_text("B1 1 0 JM\nI1 0 1 PWL(0 0 5P 70U)\n.model JM JJ(RTYPE=1, VG=2.8M, CAP=70F, R0=160, RN=16, ICRIT=0.1M)\n"
+                    ".tran 0.05p 20p\n.print P(B1)\n.end\n")
+    report = command([executable, "-V", "1", "-o", "engine.csv", deck], cwd=extracted)
+    if "Domains / groups / separators: 1 " not in report:
+        raise RuntimeError("The packaged program does not use the domain solver:\n" + report)
     artifact_dir.mkdir(parents=True, exist_ok=True)
     output = artifact_dir / (name + extension)
     temporary = None
@@ -275,6 +303,7 @@ def main():
     parser.add_argument("--revision")
     parser.add_argument("--release-tag")
     parser.add_argument("--generator")
+    parser.add_argument("--toolset", help="toolset of a Visual Studio generator, such as ClangCL")
     parser.add_argument("--parallel", type=int, default=4)
     args = parser.parse_args()
     target = TARGETS[args.target]
@@ -310,6 +339,8 @@ def main():
         configure += ["-DJOSIM_VERSION_LABEL=" + release_version]
     if args.generator:
         configure += ["-G", args.generator]
+    if args.toolset:
+        configure += ["-T", args.toolset]
     if target["system"] == "Windows":
         configure += ["-A", "x64"]
     if target["system"] == "Darwin":
@@ -371,7 +402,7 @@ def main():
                 "dependencies": dependencies,
                 "allocator": {"name": "jemalloc", "version": JEMALLOC_VERSION,
                               "linkage": jemalloc_linkage},
-                "configuration": {key: cache.get(key) for key in ["CMAKE_GENERATOR", "CMAKE_BUILD_TYPE", "BUILD_SHARED_LIBS", "MAKING_STATIC_BUILD", "USING_OPENMP", "CMAKE_OSX_ARCHITECTURES", "CMAKE_OSX_DEPLOYMENT_TARGET"]},
+                "configuration": {key: cache.get(key) for key in ["CMAKE_GENERATOR", "CMAKE_GENERATOR_TOOLSET", "CMAKE_BUILD_TYPE", "BUILD_SHARED_LIBS", "MAKING_STATIC_BUILD", "USING_OPENMP", "CMAKE_OSX_ARCHITECTURES", "CMAKE_OSX_DEPLOYMENT_TARGET"]},
                 "tests": tests, "abi": abi}
     output = package(stage, artifacts, build, "JoSIM-" + label + "-" + args.target, manifest)
     print("Verified artifact:", output)
@@ -383,4 +414,5 @@ if __name__ == "__main__":
         main()
     except (RuntimeError, OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
+        announce_failure(error)
         sys.exit(1)
