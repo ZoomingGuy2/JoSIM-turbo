@@ -37,6 +37,11 @@ int main() {
             ++failures;
         }
     };
+    check("numbers written and read again", [&] { // as the sum of parallel capacitors is
+        for (double x = 1.1e-15; x < 1e12; x *= 1.37) {
+            if (Misc::modifier(Misc::precise_to_string(x)) != x) { throw std::runtime_error("another number after " + Misc::precise_to_string(x)); }
+        }
+    });
     check("PWL startup and final plateau", [&] {
         Function source;
         source.parse_function("PWL(0 0 1 2 5 2)", input, std::nullopt);

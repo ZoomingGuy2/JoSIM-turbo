@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <regex>
 #include <sstream>
@@ -69,7 +70,9 @@ namespace Misc {
 
     template <typename T> std::string precise_to_string(const T a_value) {
         std::ostringstream out;
-        out << std::uppercase << std::setprecision(std::numeric_limits<long double>::digits10 + 1) << a_value;
+        // At least the digits that give the same number when it is read again. On some platforms long double has no more.
+        constexpr int digits = std::numeric_limits<long double>::digits10 + 1, needed = std::numeric_limits<T>::max_digits10;
+        out << std::uppercase << std::setprecision(digits < needed ? needed : digits) << a_value;
         return out.str();
     }
 

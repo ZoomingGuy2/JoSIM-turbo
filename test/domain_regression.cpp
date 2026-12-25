@@ -793,17 +793,13 @@ int main() {
         const auto probe = domains(models + "B1 1 0 ja\nI1 0 1 pwl(0 0 1p 50u)\n.tran 0.05p 5p\n.print v(1)");
         const auto& why = probe.statistics.domainsDeclined;
         if (why.find("needs a CPU") == 0 || why.find("not available") == 0) { std::cout << "Skipped: the domain solver " << why << "\n"; return 77; }
-        branches();
-        stacks();
-        rest();
-        noise();
-        gaps();
-        steps();
-        output();
-        random_circuits();
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
     }
-    return 0;
+    int failures = 0;
+    for (const auto part : {branches, stacks, rest, noise, gaps, steps, output, random_circuits}) {
+        try { part(); } catch (const std::exception& error) { std::cout << "FAILED: " << error.what() << std::endl; ++failures; }
+    }
+    return failures ? 1 : 0;
 }
