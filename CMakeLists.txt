@@ -183,19 +183,24 @@ josim_instrument_target(josim)
 # JoSIM command line interface
 # ----------------------------
 
+# Where a * b + c must round the same way on every processor.
+set(josim_no_contraction "")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  set(josim_no_contraction -ffp-contract=off)
+  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(josim_no_contraction /clang:-ffp-contract=off)
+  endif()
+endif()
+
 add_executable(josim-cli src/josim.cpp)
 add_executable(josim-worker src/worker.cpp src/PhaseEvents.cpp)
 target_link_libraries(josim-worker PRIVATE josim suitesparse::klu)
 make_target_static(josim-worker)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(josim-worker PRIVATE -ffp-contract=off)
-endif()
+target_compile_options(josim-worker PRIVATE ${josim_no_contraction})
 josim_instrument_target(josim-worker)
 add_executable(phase-events-probe test/phase_events_probe.cpp src/PhaseEvents.cpp)
 target_include_directories(phase-events-probe PRIVATE include)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(phase-events-probe PRIVATE -ffp-contract=off)
-endif()
+target_compile_options(phase-events-probe PRIVATE ${josim_no_contraction})
 
 # Dependencies
 target_link_libraries(josim-cli PRIVATE josim)

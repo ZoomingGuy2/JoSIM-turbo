@@ -24,11 +24,7 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <new>
 #include <numeric>
-#ifdef __linux__
-#include <sys/mman.h>
-#endif
 
 using namespace JoSIM;
 
@@ -36,20 +32,6 @@ using namespace JoSIM;
 namespace JoSIM::domains {
 namespace {
 
-struct Free { void operator()(double* p) const { std::free(p); } };
-using Buffer = std::unique_ptr<double[], Free>;
-Buffer make_buffer(size_t count) { // zeroed, on a cache line; large ones on large pages
-    const size_t bytes = std::max<size_t>(count, 8) * sizeof(double);
-    const bool large = bytes >= size_t(1) << 20;
-    const size_t unit = large ? size_t(1) << 21 : 64, size = (bytes + unit - 1) / unit * unit;
-    auto* p = static_cast<double*>(std::aligned_alloc(unit, size));
-    if (!p) { throw std::bad_alloc(); }
-#ifdef MADV_HUGEPAGE
-    if (large) { madvise(p, size, MADV_HUGEPAGE); }
-#endif
-    std::memset(p, 0, size);
-    return Buffer(p);
-}
 constexpr size_t padded(size_t count) { return (count + 7) & ~size_t(7); }
 
 enum class Ending { Complete, StepTooLarge, LeftSubgap, NotFinite };
@@ -154,7 +136,8 @@ class Engine {
     std::vector<int> changedLoudness;                             // not the usual one below the gap
     int64_t gapSteps = 0;
     size_t arenaSize = 0;
-    Buffer quietArena;                                            // like `arena`, but all zero between uses
+    struct FreePlain { void operator()(double* p) const { std::free(p); } };
+    std::unique_ptr<double[], FreePlain> quietArena;              // like `arena`, but all zero between uses
     std::unique_ptr<Context> other;
     std::vector<char> reached;
 
@@ -384,7 +367,9 @@ class Engine {
             for (const auto& t : value.noise) { if (net.noise[t.signal].amplitude != 0) { out.noise.push_back({t.signal, static_cast<double>(t.factor)}); } }
             outputs.push_back(std::move(out));
         }
-        for (const auto& [i, rows] : rowsOf) {
+        for (const auto& entry : rowsOf) {
+            const int i = entry.first;
+            const auto& rows = entry.second;
             const Leaf& leaf = plan.leaves[i];
             const Domain& d = *plan.domains[leaf.domain];
             const LocalIndex local(*this, leaf);
@@ -774,7 +759,7 @@ class Engine {
 
     void turn_rings(int64_t step) {
         if (step <= 0) { return; }
-        std::fill_n(context->begun, 4, ~uint64_t(0));
+        std::memset(context->begun, 255, sizeof context->begun);
         for (size_t k = 0; k < ringAt.size(); ++k) {
             Wave& w = waves[k];
             if (!w.ring) { continue; }
@@ -1040,7 +1025,7 @@ class Engine {
 
     Ending run() {
         // Fading states must not turn into denormal numbers, which are slow.
-        struct FlushToZero { unsigned saved = _mm_getcsr(); FlushToZero() { _mm_setcsr(saved | 0x8040); } ~FlushToZero() { _mm_setcsr(saved); } } guard;
+        const FlushToZero guard;
         const auto* stored = request.stored;
         size_t place = 0; // position in the list of stored steps
         const auto wanted = [&](int64_t step) {
@@ -1097,7 +1082,7 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     if (!options_.domains || options_.referenceMode || atyp_ != AnalysisType::Phase) { return DomainRun::NotUsed; }
     const auto declined = [&](std::string why) { statistics_.domainsDeclined = std::move(why); return DomainRun::NotUsed; };
 #ifdef JOSIM_DOMAIN_ENGINE
-    if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma")) { return declined("needs a CPU with AVX2 and FMA"); }
+    if (!domains::processor_suits()) { return declined("needs a CPU with AVX2 and FMA"); }
     // Voltages follow from differences of phases here, and their rounding errors grow with 1 / step^2.
     if (stepSize_ < 0.999e-15) { return declined("a time step below 1 fs"); }
     const auto& c = matrix.components;

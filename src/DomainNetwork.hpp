@@ -15,12 +15,15 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace JoSIM::domains {
 
-using real = long double; // set-up arithmetic; what the time loop uses is rounded to double once, at the end
+// Set-up arithmetic; what the time loop uses is rounded to double once, at the end. Where long double has the digits of
+// an x87 register it costs little. Elsewhere it is the same as double or emulated, and double is accurate enough.
+using real = std::conditional_t<std::numeric_limits<long double>::digits == 64, long double, double>;
 
 // Thrown while setting up when a circuit needs one of the other solvers.
 struct NotCovered { std::string reason; };

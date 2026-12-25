@@ -8,12 +8,9 @@
 // Terminal pairs are processed in rows of four: four pairs of one domain, or the same pair of four identical domains
 // (a "stack"). The branches between the terminals hang on the row, and each kind of row has its own function.
 
+#include "DomainPacket.hpp"
 #include <cstdint>
 #include <initializer_list>
-
-#if (defined(__x86_64__) || defined(__amd64__)) && (defined(__GNUC__) || defined(__clang__))
-#define JOSIM_DOMAIN_ENGINE 1
-#endif
 
 namespace JoSIM::domains {
 
@@ -76,35 +73,16 @@ struct Port { int wave, column; };                 // place of a line port in th
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <immintrin.h>
 #include <limits>
 #include <utility>
 #include <vector>
 
-#define JOSIM_KERNEL __attribute__((target("avx2,fma")))
-#define JOSIM_INLINE __attribute__((target("avx2,fma"), always_inline)) inline
-
 namespace JoSIM::domains {
-
-using V = __m256d;
-JOSIM_INLINE V load(const double* p) { return _mm256_load_pd(p); }
-JOSIM_INLINE void store(double* p, V v) { _mm256_store_pd(p, v); }
-JOSIM_INLINE V all(double x) { return _mm256_set1_pd(x); }
-JOSIM_INLINE V zero() { return _mm256_setzero_pd(); }
-JOSIM_INLINE V mla(V a, V b, V c) { return _mm256_fmadd_pd(a, b, c); }  // a * b + c
-JOSIM_INLINE V mls(V a, V b, V c) { return _mm256_fnmadd_pd(a, b, c); } // c - a * b
-JOSIM_INLINE V mul(V a, V b) { return _mm256_mul_pd(a, b); }
-JOSIM_INLINE V plus(V a, V b) { return _mm256_add_pd(a, b); }
-JOSIM_INLINE V minus(V a, V b) { return _mm256_sub_pd(a, b); }
-JOSIM_INLINE V magnitude(V a) { return _mm256_andnot_pd(_mm256_set1_pd(-0.0), a); }
-JOSIM_INLINE V above(V a, V b) { return _mm256_cmp_pd(a, b, _CMP_NLE_UQ); } // also true for NaN
-JOSIM_INLINE bool any(V mask) { return !_mm256_testz_pd(mask, mask); }
 
 // sin(x). The nearest multiple of pi is removed in one fused step, which leaves less error than the rounding already
 // present in x; an odd polynomial then covers [-pi/2, pi/2] to 1.6e-16.
 JOSIM_INLINE V sine(V x) {
     const V magic = all(6755399441055744.0), t = mla(x, all(0.3183098861837907), magic), n = minus(t, magic);
-    const V flip = _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_castpd_si256(t), 63));
     const V r = mls(n, all(3.141592653589793), x), s = mul(r, r);
     V p = mla(all(-7.373312128139531e-13), s, all(1.6048093034560196e-10));
     p = mla(p, s, all(-2.505188020760467e-08));
@@ -112,7 +90,7 @@ JOSIM_INLINE V sine(V x) {
     p = mla(p, s, all(-0.00019841269825050345));
     p = mla(p, s, all(0.008333333333285524));
     p = mla(p, s, all(-0.16666666666666186));
-    return _mm256_xor_pd(mla(mul(p, s), r, r), flip);
+    return flip_if_odd(mla(mul(p, s), r, r), t);
 }
 
 // M packets in registers. A recursive struct, because GCC keeps an array of packets in memory and stores every
@@ -137,13 +115,12 @@ template <> struct Packets<0> {
 };
 template <int M> JOSIM_INLINE V packet(const Packets<M>& a, int k) { if constexpr (M == 0) { return zero(); } else { return k == M - 1 ? a.top : packet(a.rest, k); } }
 template <int M> JOSIM_INLINE V sums(const Packets<M>& a) { // the horizontal sums of up to four packets
-    const V p = _mm256_hadd_pd(packet(a, 0), packet(a, 1)), q = M > 2 ? _mm256_hadd_pd(packet(a, 2), packet(a, 3)) : zero();
-    return plus(_mm256_permute2f128_pd(p, q, 0x20), _mm256_permute2f128_pd(p, q, 0x31));
+    return sums(packet(a, 0), packet(a, 1), packet(a, 2), packet(a, 3));
 }
 
 // ---- dense operators, stored by column
 // A stack multiplies packet by packet; otherwise one number per column serves all four lanes.
-template <bool Stack> JOSIM_INLINE V operand(const double* x, int j) { if constexpr (Stack) { return load(x + 4 * j); } else { return _mm256_broadcast_sd(x + j); } }
+template <bool Stack> JOSIM_INLINE V operand(const double* x, int j) { if constexpr (Stack) { return load(x + 4 * j); } else { return all(x[j]); } }
 // y = y0 + A x with M packet rows. Short columns are taken two at a time.
 template <int M, bool Stack> JOSIM_INLINE void product(const double* A, ptrdiff_t stride, const double* x, int n, const double* y0, double* y) {
     Packets<M> a;
@@ -180,26 +157,18 @@ struct Context {
     alignas(64) double current[4 * maxRows];       // J of every pair of the group at hand, then the predicted junction phases
     double lead[3 * 4 * maxRows];                  // (kept for the exact test; one block each for the first junction of a pair, the second, the shifted one)
     alignas(32) double ramp[4] = {0, 0, 0, 0};     // position between two noise samples
-    alignas(32) uint64_t begun[4] = {0, 0, 0, 0};  // all ones once the first sample is reached; until then lines rest
+    alignas(32) double begun[4] = {0, 0, 0, 0};    // a mask, set once the first sample is reached; until then lines rest
     double *X = nullptr, *arena = nullptr;         // separator values; state of all groups
     const Wave* waves = nullptr;
     const Port* port = nullptr;
     alignas(64) double z[maxSeparators + 8];       // operand of a separator block
     std::vector<Crossing>* crossings = nullptr;    // found in the step at hand
 };
-JOSIM_INLINE V running(const Context* c) { return load(reinterpret_cast<const double*>(c->begun)); }
+JOSIM_INLINE V running(const Context* c) { return load(c->begun); }
 JOSIM_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + (p.column ^ 1); } // the wave that left at the other end
-JOSIM_INLINE V arriving(const Wave* w, const Port* p) {
-    const __m128d lo = _mm_loadh_pd(_mm_load_sd(arriving(w, p[0])), arriving(w, p[1])), hi = _mm_loadh_pd(_mm_load_sd(arriving(w, p[2])), arriving(w, p[3]));
-    return _mm256_insertf128_pd(_mm256_castpd128_pd256(lo), hi, 1);
-}
-JOSIM_INLINE void send(const Wave* w, const Port* p, V v) {
-    const __m128d lo = _mm256_castpd256_pd128(v), hi = _mm256_extractf128_pd(v, 1);
-    _mm_storel_pd(w[p[0].wave].out + p[0].column, lo);
-    _mm_storeh_pd(w[p[1].wave].out + p[1].column, lo);
-    _mm_storel_pd(w[p[2].wave].out + p[2].column, hi);
-    _mm_storeh_pd(w[p[3].wave].out + p[3].column, hi);
-}
+JOSIM_INLINE V arriving(const Wave* w, const Port* p) { return collect(arriving(w, p[0]), arriving(w, p[1]), arriving(w, p[2]), arriving(w, p[3])); }
+JOSIM_INLINE double* leaving(const Wave* w, Port p) { return w[p.wave].out + p.column; }
+JOSIM_INLINE void send(const Wave* w, const Port* p, V v) { scatter(v, leaving(w, p[0]), leaving(w, p[1]), leaving(w, p[2]), leaving(w, p[3])); }
 
 // ---- rows
 // The sine is taken at a predicted phase: the BDF2 history of the coming step plus an extrapolated voltage.
@@ -213,10 +182,10 @@ template <unsigned K> JOSIM_INLINE V with_drive(V J, const double* drive, const 
     if constexpr ((K & Driven) != 0) { return plus(J, mla(load(drive + 4), load(c->ramp), load(drive))); } else { return J; }
 }
 
-using RowFunction = V (*)(V, const double*, double*, const double*, double*, int, Context*);
+using RowFunction = V (JOSIM_PACKET_CALL *)(V, const double*, double*, const double*, double*, int, Context*);
 // Four consecutive steps use four versions of each function, so that past phases can stay where they are: the phase of
 // n steps ago sits at position (Turn - n) & 3 of its row. `motion` sums up squares of how far junction phases move.
-template <unsigned K, int Turn> JOSIM_KERNEL V rows_of(V motion, const double* phase, double* current, const double* q, double* z, int rows, Context* c) {
+template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motion, const double* phase, double* current, const double* q, double* z, int rows, Context* c) {
     constexpr bool folded = K & Folded, driven = K & Driven, extra = K & Extra, shifted = K & Shifted;
     constexpr int n1 = 4 * ((Turn + 3) & 3), n2 = 4 * ((Turn + 2) & 3), n3 = 4 * ((Turn + 1) & 3), n4 = 4 * (Turn & 3);
     constexpr ptrdiff_t leadAt = (shifted ? 3 : extra ? 2 : 1) * 4 * maxRows;
@@ -258,7 +227,7 @@ template <unsigned K, int Turn> JOSIM_KERNEL V rows_of(V motion, const double* p
             sum = extra || (K & (Junction | Capacitor)) ? plus(sum, J) : J;
         }
         if constexpr ((K & (Line | NearLine)) != 0) {
-            const V p0 = _mm256_and_pd(branch_phase<K>(pair, q, z + 8), running(c));
+            const V p0 = both(branch_phase<K>(pair, q, z + 8), running(c));
             const Port* p = c->port;
             c->port = p + 4;
             if constexpr ((K & Line) != 0) { send(c->waves, p, minus(plus(p0, p0), load(z + 4))); }
@@ -308,15 +277,15 @@ struct alignas(64) Group {
 
 enum : int { StepTooLarge = 1, LeftSubgap = 2, NotFinite = 4 };
 // Which limit a group exceeded; needed only when the combined test on the squared motion trips.
-JOSIM_KERNEL __attribute__((noinline, cold)) inline int exact_limits(Context& c, const Group& g, int turn) {
+JOSIM_KERNEL JOSIM_COLD inline int exact_limits(Context& c, const Group& g, int turn) {
     int r = 0;
     const double* q = g.limits;
     for (int k = 0; k < g.checks; ++k, q += 8) {
         const double* z = g.state + 4 * g.check[k].state;
         const V a = load(z + 4 * turn), b = load(z + 4 * ((turn + 3) & 3)), x = load(c.lead + 4 * g.check[k].lead), H = mla(minus(a, b), all(1.0 / 3.0), a), ahead = minus(x, a);
-        if (any(_mm256_cmp_pd(minus(ahead, ahead), zero(), _CMP_NEQ_UQ))) { r |= NotFinite; }
+        if (any(differs(minus(ahead, ahead), zero()))) { r |= NotFinite; }
         if (any(above(magnitude(ahead), load(q)))) { r |= StepTooLarge; }
-        if (const int lanes = _mm256_movemask_pd(_mm256_cmp_pd(magnitude(minus(x, H)), load(q + 4), _CMP_NLT_UQ))) {
+        if (const int lanes = lanes_of(not_below(magnitude(minus(x, H)), load(q + 4)))) {
             r |= LeftSubgap;
             alignas(32) double past[4], change[4];
             store(past, H);
@@ -329,7 +298,7 @@ JOSIM_KERNEL __attribute__((noinline, cold)) inline int exact_limits(Context& c,
 
 // phase += N X: completes the previous solution once the boundary values are known.
 template <bool Stack> JOSIM_INLINE V boundary_value(const double* X, const int* b, int k) {
-    if constexpr (Stack) { b += 4 * k; return _mm256_set_pd(X[b[3]], X[b[2]], X[b[1]], X[b[0]]); } else { return _mm256_broadcast_sd(X + b[k]); }
+    if constexpr (Stack) { b += 4 * k; return collect(X + b[0], X + b[1], X + b[2], X + b[3]); } else { return all(X[b[k]]); }
 }
 template <bool Stack, int M> JOSIM_INLINE void boundary_values(Packets<M>& x, const double* X, const int* b, int k) {
     if constexpr (M > 0) { boundary_values<Stack>(x.rest, X, b, k); x.top = boundary_value<Stack>(X, b, k + M - 1); }
@@ -402,7 +371,7 @@ JOSIM_INLINE int advance(Context& c, Group& g, const RowFunction* rows, int turn
     V motion = zero();
     c.port = g.port;
     for (const Run* r = g.run; r->rows; ++r) { motion = rows[r->kind](motion, g.phase + 4 * r->row, c.current + 4 * r->row, g.coef + 4 * r->coef, g.state + 4 * r->state, r->rows, &c); }
-    const int limits = __builtin_expect(any(above(motion, all(g.alarm))), 0) ? exact_limits(c, g, turn) : 0;
+    const int limits = JOSIM_UNLIKELY(any(above(motion, all(g.alarm)))) ? exact_limits(c, g, turn) : 0;
     g.solve(g, c.current);
     return limits;
 }
@@ -421,7 +390,7 @@ JOSIM_KERNEL inline void send_near(const Context& c, const Group& g, const NearR
         const double *z = g.state + 4 * r->state, *q = g.coef + 4 * r->coef;
         V p = load(g.phase + 4 * r->row);
         if (r->folded) { p = mla(load(q), p, mul(load(q + 4), load(z + 8))); }
-        p = _mm256_and_pd(p, running(&c));
+        p = both(p, running(&c));
         send(c.waves, g.port + 4 * r->port, minus(plus(p, p), load(z + 4)));
     }
 }
@@ -432,7 +401,7 @@ JOSIM_INLINE double largest(V v) { alignas(32) double w[4]; store(w, v); return 
 struct Motion { double change, size; };
 JOSIM_KERNEL inline Motion moved(const double* phase, double* before, int R) {
     V widest = zero(), size = zero();
-    for (int r = 0; r < 4 * R; r += 4) { const V p = load(phase + r); widest = _mm256_max_pd(widest, magnitude(minus(p, load(before + r)))); size = _mm256_max_pd(size, magnitude(p)); store(before + r, p); }
+    for (int r = 0; r < 4 * R; r += 4) { const V p = load(phase + r); widest = larger(widest, magnitude(minus(p, load(before + r)))); size = larger(size, magnitude(p)); store(before + r, p); }
     return {largest(widest), largest(size)};
 }
 // Whether a step has left the state of a group as it was. That is the only sure sign of rest: phases that are the same
@@ -443,9 +412,9 @@ JOSIM_KERNEL inline bool repeats(const double* state, const int* rings, size_t r
     for (; ringCount--; ++rings) {
         const double* z = state + 4 * *rings;
         const V a = load(z), b = load(z + 4), c = load(z + 8), d = load(z + 12);
-        widest = _mm256_max_pd(minus(_mm256_max_pd(_mm256_max_pd(a, b), _mm256_max_pd(c, d)), _mm256_min_pd(_mm256_min_pd(a, b), _mm256_min_pd(c, d))), widest);
+        widest = larger(minus(larger(larger(a, b), larger(c, d)), smaller(smaller(a, b), smaller(c, d))), widest);
     }
-    for (; count--; ++past, before += 4) { widest = _mm256_max_pd(magnitude(minus(load(state + 4 * *past), load(before))), widest); }
+    for (; count--; ++past, before += 4) { widest = larger(magnitude(minus(load(state + 4 * *past), load(before))), widest); }
     return !any(above(widest, all(tolerance)));
 }
 // What is at rest keeps the separator values it has seen last, and stirs when one of them moves away from that.
@@ -469,7 +438,7 @@ JOSIM_KERNEL inline void note_waves(const Context& c, const Port* p, int rows, d
 // ... and repeats them while it rests; true if something new arrives.
 JOSIM_KERNEL inline bool repeat_waves(const Context& c, const Port* p, int rows, const double* held, double tolerance) {
     V stir = zero();
-    for (; rows--; p += 4, held += 8) { send(c.waves, p, load(held)); stir = _mm256_or_pd(stir, above(magnitude(minus(arriving(c.waves, p), load(held + 4))), all(tolerance))); }
+    for (; rows--; p += 4, held += 8) { send(c.waves, p, load(held)); stir = either(stir, above(magnitude(minus(arriving(c.waves, p), load(held + 4))), all(tolerance))); }
     return any(stir);
 }
 

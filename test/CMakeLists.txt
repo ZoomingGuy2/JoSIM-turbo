@@ -213,7 +213,10 @@ if(BUILD_TESTING)
   target_link_libraries(josim-domain-regression PRIVATE josim)
   josim_instrument_target(josim-domain-regression)
   add_test(NAME regression::domains COMMAND josim-domain-regression)
-  set_tests_properties(regression::domains PROPERTIES TIMEOUT 120)
+  set_tests_properties(regression::domains PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  if(JOSIM_COVERAGE OR JOSIM_SANITIZERS) # 15 times slower
+    set_tests_properties(regression::domains PROPERTIES TIMEOUT 900)
+  endif()
   # Compares random circuits with the reference path. For development only; see docs/DEVELOPMENT.md.
   if(UNIX)
     add_executable(josim-domain-fuzz EXCLUDE_FROM_ALL domain_fuzz.cpp)

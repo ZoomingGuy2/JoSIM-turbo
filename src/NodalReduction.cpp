@@ -8,8 +8,8 @@
 #include <map>
 #include <limits>
 #include <set>
-#if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
-#include <immintrin.h>
+#include "CpuFeatures.hpp"
+#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
 #define JOSIM_AVX2_AFFINE 1
 #endif
 using namespace JoSIM::detail;
@@ -462,7 +462,7 @@ void NodalReduction::bind_projection_layout(const std::vector<int64_t>& permutat
     for(auto& term:layoutReconstructX_) { term.index=placed[term.index]; }
 #ifdef JOSIM_AVX2_AFFINE
     if (permutation.size()>=128 && needed_.size()<=static_cast<size_t>(std::numeric_limits<int32_t>::max())
-        && __builtin_cpu_supports("avx2")) { make_layout_packets(); }
+        && cpu_has_avx2()) { make_layout_packets(); }
 #endif
 }
 
@@ -511,7 +511,9 @@ void NodalReduction::make_layout_packets() {
     for (const auto& formula:observed_) {
         widths[{formula.bEnd-formula.bBegin,formula.xEnd-formula.xBegin}].push_back(&formula);
     }
-    for (const auto& [width,formulas]:widths) {
+    for (const auto& entry:widths) {
+        const auto& width=entry.first;
+        const auto& formulas=entry.second;
         size_t i=0;
         for (;i+4<=formulas.size();i+=4) {
             ReconstructionPacket packet;

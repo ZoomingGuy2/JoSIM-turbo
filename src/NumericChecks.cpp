@@ -5,8 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
-#if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
-#include <immintrin.h>
+#include "CpuFeatures.hpp"
+#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
 #define JOSIM_X86_PACKED_CHECK 1
 #endif
 
@@ -45,7 +45,7 @@ bool JoSIM::detail::bounded_values(const double* values,size_t count,double limi
     if(count==0) { return true; }
     limit = std::min(limit, std::numeric_limits<double>::max());
 #ifdef JOSIM_X86_PACKED_CHECK
-    if(__builtin_cpu_supports("avx")) { return bounded_avx(values,count,limit); }
+    if(cpu_has_avx()) { return bounded_avx(values,count,limit); }
 #endif
     return bounded_scalar(values,count,limit);
 }

@@ -26,7 +26,7 @@ bool invert(int n, std::vector<real>& a) {
         for (int i = 0; i < n; ++i) { if (!used[i] && std::fabs(a[i * n + i]) > best) { best = std::fabs(a[i * n + i]); p = i; } }
         if (p < 0) { return false; }
         for (int i = 0; i < n; ++i) { if (!used[i]) { widest = std::max(widest, std::fabs(a[p * n + i])); } }
-        if (!(best >= 1e-13L * widest)) { return false; }
+        if (!(best >= real(1e-13L) * widest)) { return false; }
         used[p] = 1;
         const real d = 1 / a[p * n + p];
         a[p * n + p] = 1;
@@ -195,8 +195,8 @@ class Reduction {
             b.negative = fixed ? ground : root[on];
             const double C = model.c();
             b.Y = static_cast<real>((1 / model.r0()) + ((3.0 * C) / (2.0 * h))) / phasePerVolt;
-            b.c1 = (2.0L * C / h) / phasePerVolt;
-            b.c2 = (static_cast<real>(C) / (2.0L * h)) / phasePerVolt;
+            b.c1 = (real(2) * C / h) / phasePerVolt;
+            b.c2 = (real(C) / (real(2) * h)) / phasePerVolt;
             b.critical = model.ic() * model.cpr_view().front();
             b.offset = model.phiOff();
             if (model.rtype() == 1) {
@@ -226,7 +226,7 @@ class Reduction {
         for (const auto k : c.txIndices) {
             const auto& d = std::get<TransmissionLine>(c.devices[k]);
             if (d.fractionalDelay_ || d.timestepDelay_ < 1) { throw NotCovered{"line delay between steps"}; }
-            const real Y = 1.0L / ((2.0L * h / 3.0L) * (d.netlistInfo.value_ / sigma));
+            const real Y = 1 / ((real(2) * h / 3) * (d.netlistInfo.value_ / sigma));
             const int line = static_cast<int>(net.lineDelay.size());
             net.lineDelay.push_back(d.timestepDelay_);
             for (const int side : {0, 1}) {
@@ -261,7 +261,7 @@ class Reduction {
             if (d.initialVoltage_) { throw NotCovered{"initial voltage of a capacitor"}; }
             const int op = node(d.indexInfo.posIndex_), on = node(d.indexInfo.negIndex_), p = root[op], n = root[on];
             const Joined all = usual(d) ? joined.at(alike(d)) : Joined{static_cast<size_t>(k), d.netlistInfo.value_};
-            const auto share = [&](real C) { return Merged{0, (3.0L * C / (2.0L * h)) / phasePerVolt, (2.0L * C / h) / phasePerVolt, (C / (2.0L * h)) / phasePerVolt}; };
+            const auto share = [&](real C) { return Merged{0, (3 * C / (real(2) * h)) / phasePerVolt, (2 * C / h) / phasePerVolt, (C / (real(2) * h)) / phasePerVolt}; };
             const Merged own = share(d.netlistInfo.value_), sum = all.first == static_cast<size_t>(k) ? share(all.sum) : Merged{};
             Place& w = place[k];
             w.Y = own.capacitor; w.c1 = own.c1; w.c2 = own.c2;
@@ -293,7 +293,7 @@ class Reduction {
             if (tied[k]) { if (d.thermalNoise) { add_noise(k, *d.thermalNoise, loud, -1, 1); } continue; }
             const int op = node(d.indexInfo.posIndex_), on = node(d.indexInfo.negIndex_), p = root[op], n = root[on];
             Place& w = place[k];
-            w.g = 1.0L / d.netlistInfo.value_;
+            w.g = real(1) / d.netlistInfo.value_;
             const Terms t = difference(op, on);
             if (!t.empty()) { w.sources = asSignals(t, SignalKind::Value, w.g); }
             if (p != n) {
@@ -460,7 +460,7 @@ class Reduction {
             if (L != 0) { x.a = 1 / (1 + L * x.Y); x.b = L * x.a; }
         }
         // What is left has 1 / L in the matrix, which would drown everything else.
-        for (const auto& b : coils) { if (!b.known && !b.folded && b.p != b.n && std::fabs(b.L) < 1e-3L) { throw NotCovered{"inductance too small"}; } }
+        for (const auto& b : coils) { if (!b.known && !b.folded && b.p != b.n && std::fabs(b.L) < real(1e-3L)) { throw NotCovered{"inductance too small"}; } }
     }
 
     // Coupled inductors are inverted together. An inductor coupled to very many others would make that group
@@ -789,7 +789,7 @@ class Reduction {
   public:
     Reduction(const Matrix& m, double step, bool rest, const std::vector<int64_t>& wanted)
         : matrix(m), c(m.components), h(step), fromRest(rest), columns(wanted), nodes(static_cast<int>(m.nm.size())), ground(nodes),
-          phasePerVolt((1.0L / sigma) * (2.0L * step / 3.0L)) {}
+          phasePerVolt((1 / sigma) * (real(2) * step / 3)) {}
 
     Reduced run() {
         const size_t n = c.devices.size();

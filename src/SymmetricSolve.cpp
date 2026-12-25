@@ -11,8 +11,8 @@
 #include <map>
 #include <set>
 #include <limits>
-#if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
-#include <immintrin.h>
+#include "CpuFeatures.hpp"
+#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
 #define JOSIM_AVX2_SWEEP 1
 #endif
 using namespace JoSIM::detail;
@@ -41,7 +41,7 @@ bool SymmetricSolve::factor_ordered(const std::vector<int64_t>& rp,const std::ve
     bool canPack=false;
 #ifdef JOSIM_AVX2_SWEEP
     canPack=n>=96 && n<=static_cast<size_t>(std::numeric_limits<int32_t>::max())
-        && __builtin_cpu_supports("avx2");
+        && cpu_has_avx2();
 #endif
     trySeparators=trySeparators && canPack;
     std::vector<std::map<size_t,double>> matrix(n);

@@ -1,15 +1,13 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 #include "JoSIM/VectorMath.hpp"
+#include "CpuFeatures.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
-#if (defined(__x86_64__) || defined(__amd64__)) && (defined(__GNUC__) || defined(__clang__))
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #define JOSIM_VECTOR_NORMALS
-#endif
-#if defined(JOSIM_HAVE_VECTOR_SINE) || defined(JOSIM_VECTOR_NORMALS)
-#include <immintrin.h>
 #endif
 #ifdef JOSIM_HAVE_VECTOR_SINE
 extern "C" __m256d _ZGVdN4v_sin(__m256d);
@@ -22,7 +20,7 @@ void sine_four(const double* input,double* output) {
 #endif
 bool JoSIM::detail::vector_sine_available() {
 #ifdef JOSIM_HAVE_VECTOR_SINE
-    return __builtin_cpu_supports("avx2");
+    return cpu_has_avx2();
 #else
     return false;
 #endif
@@ -104,7 +102,7 @@ void transform(const uint64_t* raw,double* output,size_t count) {
     }
 }
 }
-bool JoSIM::detail::normal_pairs_available() { return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma"); }
+bool JoSIM::detail::normal_pairs_available() { return cpu_has_avx2() && cpu_has_fma(); }
 void JoSIM::detail::normal_pairs(const uint64_t* raw,double* output,size_t count) { transform(raw,output,count); }
 #else
 bool JoSIM::detail::normal_pairs_available() { return false; }

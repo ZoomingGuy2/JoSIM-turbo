@@ -75,9 +75,8 @@ Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& 
         input.output_files.clear();
         input.output_files.emplace_back(written);
         Output output(input, matrix, simulation, true);
-        std::ifstream f(written);
         std::stringstream text;
-        text << f.rdbuf();
+        { std::ifstream f(written); text << f.rdbuf(); } // closed again, or Windows would not remove it
         r.output = text.str();
         std::filesystem::remove(written);
         std::filesystem::remove(file);
@@ -791,8 +790,9 @@ void random_circuits() {
 
 int main() {
     try {
-#if (defined(__x86_64__) || defined(__amd64__)) && (defined(__GNUC__) || defined(__clang__))
-        if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma")) { std::cout << "No AVX2: the domain solver is not available\n"; return 0; }
+        const auto probe = domains(models + "B1 1 0 ja\nI1 0 1 pwl(0 0 1p 50u)\n.tran 0.05p 5p\n.print v(1)");
+        const auto& why = probe.statistics.domainsDeclined;
+        if (why.find("needs a CPU") == 0 || why.find("not available") == 0) { std::cout << "Skipped: the domain solver " << why << "\n"; return 77; }
         branches();
         stacks();
         rest();
@@ -801,7 +801,6 @@ int main() {
         steps();
         output();
         random_circuits();
-#endif
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

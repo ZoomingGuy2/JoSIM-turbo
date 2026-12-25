@@ -11,8 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
-#include <immintrin.h>
+#include "CpuFeatures.hpp"
+#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
 #define JOSIM_AVX2_DEVICES 1
 #endif
 
