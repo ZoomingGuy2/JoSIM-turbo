@@ -1,63 +1,119 @@
 # Runtime and memory
 
-In phase mode the CLI keeps only the internal samples that the output file needs,
-so a larger print interval reduces the memory of the run as well as the size of
-the file. All internal samples of the requested traces are kept in voltage mode, by
-the general simulation path when the circuit has transmission lines, and for
-library callers unless they set `SimulationOptions::outputSamplesOnly`.
+JoSIM Turbo runs the transients of JoSIM 3.1.0 with the same equations, the same timestep
+and the same output. This page lists how long that takes and how much memory it needs,
+explains [how the new engine works](#domain-solver) and which circuits it covers, and shows how to
+[repeat the measurements](#reproducing-a-comparison). How right the results are is the subject of
+the [accuracy page](accuracy.md).
 
-If `N` samples are kept, the double arrays need roughly
+## Measured results
 
-\[
-M=8N(1+U+S)\ \text{bytes},\qquad N\le\lfloor TSTOP/h\rfloor,
-\]
+Whole runs on one core: start-up, reading the netlist, simulation and CSV file. Both
+programs got the same netlist, timestep and print step.
 
-where `U` is the number of retained matrix-unknown histories and `S` the number
-of requested applied-current-source histories. The extra history is time.
-A difference trace may require two histories; repeated requests may share one.
-With no explicit trace selection, JoSIM retains all matrix unknowns.
+| Circuit | Logic | Junctions | Timestep | Steps | JoSIM 3.1.0 | Turbo | Faster | Memory, JoSIM | Memory, Turbo | Largest difference |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| JTL string | RSFQ | 2,006 | 0.25 ps | 8,000 | 4.56 s | 0.061 s | 75× | 48 MiB | 40 MiB | 1 × 10⁻¹⁶ V |
+| Partial-product generator of an 8-bit multiplier | RSFQ | 3,904 | 0.25 ps | 4,000 | 5.64 s | 0.15 s | 37× | 87 MiB | 59 MiB | 1 × 10⁻¹³ V |
+| 4-bit Kogge–Stone adder | RSFQ | 2,095 | 0.25 ps | 4,000 | 2.53 s | 0.10 s | 25× | 65 MiB | 45 MiB | 1 × 10⁻¹⁴ V |
+| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 0.25 ps | 4,000 | 3.19 s | 0.24 s | 13× | 66 MiB | 49 MiB | identical |
+| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 0.25 ps | 24,000 | 57.7 s | 1.64 s | 32× ¹ | 140 MiB | 92 MiB | 1 × 10⁻¹¹ V |
+| Multiplexer | PCL | 1,060 | 0.1 ps | 23,450 | 6.79 s | 0.22 s | 31× | 37 MiB | 31 MiB | identical |
+| 8-bit Kogge–Stone adder | PCL | 1,105 | 0.02 ps | 658,100 | 188 s | 5.86 s | 32× | 141 MiB | 95 MiB | 1 × 10⁻¹⁰ V |
+| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 0.03125 ps | 48,000 | 231 s | 6.79 s | 34× | 10.9 GiB | 176 MiB | 2 × 10⁻¹¹ A |
 
-For example, 5.1 million samples with one retained unknown need about 81.6 MB
-for that unknown and time. Solver state, waveform data and output conversion
-need additional memory.
+- The baseline is the official Linux x86-64 binary of the
+  [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0), SHA-256
+  `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`. Turbo is version
+  0.1.0, compiled with GCC 16.2.1 as a normal Release build, with jemalloc and without
+  profile-guided optimization.
+- The computer is an Intel Core i9-12900K with Linux. All runs used one performance
+  core (logical CPU 2), one after the other, with nothing else running. JoSIM and Turbo took
+  turns. The table gives medians of five runs of each program for the small circuits and of
+  three for the multiply–accumulate unit. The 8-bit adder had two runs of JoSIM, the AQFP adder one, and both had
+  three of Turbo.
+- The clock was measured in every run by counting cycles. It was 2.6 to 2.8 GHz in all runs
+  except those of JoSIM for the multiply–accumulate unit, where the processor chose 2.5 GHz. The
+  factor marked ¹ is therefore for equal clocks; by time alone it would be 35.
+- Memory is the peak resident memory (`ru_maxrss`).
+- The largest difference is taken over all printed values. "Identical" means that both
+  output files are the same, byte for byte.
 
-Choose the run duration and requested traces with this storage in mind. A
-timestep restart halves the step and increases the sample count. Use `-V 1`
-to see the final internal step and number of samples. A smaller timestep should
-be chosen to resolve the circuit dynamics, not compensated for by output
-sampling alone.
+The JTL string, the 4-bit adder and the partial-product generator are in the repository
+([`ex_jtl_string.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir),
+[`ex_ksa4bit.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) and
+[`ex_gen_pp_ipht.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir)).
+The other netlists are not public. The complete records of all runs are in
+[benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
 
-JoSIM reserves storage for the kept samples in advance and avoids storing
-unrequested histories. Allocation failures produce an error with the requested
-size. An operating-system out-of-memory termination cannot be caught by JoSIM.
+**Thermal noise.** The noisy row is the 4-bit adder with `.temp 4.2` and `.neb 1T`. It gains less
+because drawing the random numbers takes the same time in both programs. Turbo draws the same
+numbers in the same order, so both output files are identical.
 
-Peak memory is not just the transient working set. The CLI releases cold
-parse-time layout before matrix construction, releases the retry-only expanded
-netlist, model table and node aliases during the transient (and reparses the
-original input only if a timestep retry needs them), releases generic devices
-and setup metadata once block state has copied them, and drops solver state
-before formatting. During output conversion, each requested matrix and
-source-current history is reference-counted and freed after the last trace that
-uses it. Result histories use pointer-sized slots rather than inline optionals.
-This prevents all input histories and all output traces from being live at the
-same time. Library callers keep the default history-retention behavior unless
-they opt into the `Output(..., true)`/`write_output(..., true)` overloads.
-These changes preserve double arithmetic and output values; there is no lossy
-compression. See [Memory wins](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins)
-and [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md)
-for the measurements and the full list of storage tricks.
+**AQFP.** Stock JoSIM keeps the history of all 7,517 lines for the whole run. For the complete
+3.6 ns that takes 26 GiB (an earlier run), more than was free on this computer, so the table
+compares the first 1.5 ns. Turbo keeps only what the lines and the requested outputs need:
+241 MiB for the complete run, which takes 15.6 s. How far the outputs of the complete runs
+agree is described [here](accuracy.md#turbo-and-josim-at-the-same-timestep).
 
-Nonlinear inductors require additional sparse solves and numerical
-factorizations during Newton correction. The cost depends on current excursion,
-timestep and matrix sparsity. Source samples and full waveform histories are
-not duplicated for each iteration. Constant-L circuits keep the single-solve
-path, including when `ALPHA=0` is written explicitly.
+### Without the new engine
 
+The new engine needs an x86-64 processor with AVX2 and FMA and a build with GCC or Clang.
+The packages for Windows, for Apple Silicon and for ARM Linux run the
+[block solver](#block-solver) with portable code instead. To see what that means, the same
+circuits were run with a build without the AVX2 parts, on the same computer:
+
+| Circuit | JoSIM 3.1.0 | Turbo, portable | Faster | Turbo, new engine |
+|---|---:|---:|---:|---:|
+| JTL string | 4.56 s | 1.00 s | 4.6× | 0.061 s |
+| Partial-product generator of an 8-bit multiplier | 5.64 s | 1.23 s | 4.6× | 0.15 s |
+| 4-bit Kogge–Stone adder | 2.53 s | 0.55 s | 4.6× | 0.10 s |
+| the same with thermal noise at 4.2 K | 3.19 s | 1.22 s | 2.6× | 0.24 s |
+| Multiply–accumulate unit on a multi-chip module | 57.7 s | 11.0 s | 4.8× ¹ | 1.64 s |
+| Multiplexer | 6.79 s | 0.90 s | 7.5× | 0.22 s |
+
+These are not measurements on those systems. They show how much of the gain comes from the algorithm of the
+block solver alone.
+
+### Circuits that the new engine does not take
+
+Some circuits run with other methods even where the new engine is available. The section on the
+[domain solver](#domain-solver) lists them. Examples, measured with other programs running on
+other cores:
+
+| Run | JoSIM 3.1.0 | Turbo | Faster |
+|---|---:|---:|---:|
+| JTL string in voltage mode (`-a 0`) | 7.19 s | 4.91 s | 1.5× |
+| 4-bit Kogge–Stone adder in voltage mode | 3.83 s | 2.61 s | 1.5× |
+| the same in phase mode with one `noise` source | 2.66 s | 1.48 s | 1.8× |
+| … with one controlled source | 2.68 s | 1.48 s | 1.8× |
+| … without `.print`, so that every signal is recorded | 14.5 s | 6.26 s | 2.3× |
+
+With `-A` the 4-bit adder runs on the block solver and takes 0.24 s at the timestep of its netlist.
+
+### Since version 0.0.4
+
+| Circuit | Steps | 0.0.4 | 0.1.0 | Faster | Peak memory |
+|---|---:|---:|---:|---:|---:|
+| 2,657-junction testbench with thermal noise and 154 lines | 9,088,000 | 2,479 s | 153 s | 16.2× | 6,563 → 584 MB |
+| 112-junction testbench with thermal noise | 2,640,000 | 26.0 s | 1.87 s | 13.9× | 218 → 32 MB |
+| JTL string | 8,000 | 0.36 s | 0.06 s | 5.9× | |
+| 32-bit AQFP adder, first 500 ps | 16,013 | 10.4 s | 2.46 s | 4.2× | 149 → 172 MB |
+| Partial-product generator | 4,000 | 0.54 s | 0.15 s | 3.5× | |
+| Multiply–accumulate unit | 24,000 | 4.58 s | 1.57 s | 2.9× | 67 → 90 MB |
+| 4-bit Kogge–Stone adder | 4,000 | 0.24 s | 0.10 s | 2.3× | |
+| 8-bit Kogge–Stone adder | 658,100 | 13.0 s | 5.93 s | 2.2× | 103 → 98 MB |
+| Multiplexer | 23,450 | 0.44 s | 0.22 s | 2.0× | |
+
+Eight copies of the first circuit side by side, one per core, take 3% longer than a
+single one; with 0.0.4 it is 22%. Short runs gain less because parsing takes a growing share.
+Square meshes of 576 to 10,000 junctions, which have no small separators, gained between
+nothing and 1.7×.
 
 ## Domain solver
 
-The CLI solves phase-mode circuits with a domain solver by default. Before the run
-starts it
+The domain solver is the new engine of version 0.1.0 and the default for phase-mode
+circuits. Before the run starts it
 
 1. reduces the network to the branches with a memory (junctions, capacitors,
    resistors and lines) and the inductors between them, in extended precision;
@@ -76,28 +132,10 @@ subcircuit, share their matrices and are processed four at a time. A group of
 domains whose phases repeat to within 10⁻¹² radians is skipped until something at
 its boundary, or a source, moves again.
 
-| Circuit | Steps | 0.0.4 | Now | Speedup | Peak memory, 0.0.4 → now |
-|---|---:|---:|---:|---:|---:|
-| 2,657-junction testbench with thermal noise and 154 lines | 9,088,000 | 2,479 s | 153 s | 16.2× | 6,563 → 584 MB |
-| 112-junction testbench with thermal noise | 2,640,000 | 26.0 s | 1.87 s | 13.9× | 218 → 32 MB |
-| JTL string | 8,000 | 0.36 s | 0.06 s | 5.9× | |
-| 32-bit AQFP KSA, first 500 ps | 16,013 | 10.4 s | 2.46 s | 4.2× | 149 → 172 MB |
-| gen_pp_ipht | 4,000 | 0.54 s | 0.15 s | 3.5× | |
-| 5,672-junction MAC MCM | 24,000 | 4.58 s | 1.57 s | 2.9× | 67 → 90 MB |
-| 4-bit Kogge–Stone adder | 4,000 | 0.24 s | 0.10 s | 2.3× | |
-| 8-bit PCL Kogge–Stone adder | 658,100 | 13.0 s | 5.93 s | 2.2× | 103 → 98 MB |
-| 1,060-junction MUX testbench | 23,450 | 0.44 s | 0.22 s | 2.0× | |
-
-These are whole runs, including parsing and CSV output, on one performance core of
-an i9-12900K. Eight copies of the first circuit side by side, one per core, take 3%
-longer than a single one; with 0.0.4 it is 22%. Short runs gain less because parsing
-takes a growing share. Square meshes of 576 to 10,000 junctions, which have no small
-separators, gained between nothing and 1.7×.
-
 The domain solver covers junctions with a single-harmonic current–phase relation,
 linear inductors with any mutual coupling, resistors, capacitors, lossless lines,
-independent sources and thermal noise. It needs a CPU with AVX2 and FMA, a timestep
-of at least 1 fs, and explicit traces. Controlled or random sources, nonlinear
+independent sources and thermal noise. It needs an x86-64 CPU with AVX2 and FMA, a build with GCC or Clang, a
+timestep of at least 1 fs, and explicit traces. Controlled or random sources, nonlinear
 inductors, capacitors with `IC=`, gate-controlled and temperature-dependent
 junctions, critical-current noise and voltage mode use the solvers described below.
 With `-A`/`--accuracy` so do circuits with a line whose delay is not a multiple of
@@ -108,7 +146,8 @@ off. It runs on one thread; use one process per core for sweeps.
 
 ## Block solver
 
-With `-b`/`--blocks`, and for circuits that the domain solver does not cover,
+The block solver is the engine of Turbo up to version 0.0.4. With `-b`/`--blocks`, and for
+circuits that the domain solver does not cover,
 eligible deterministic phase-mode circuits use a direct reduced layout and
 independent block execution. The CLI defaults to one worker (`--threads N`
 requests additional workers). Device kernels assemble directly in
@@ -120,9 +159,8 @@ for eligibility and single-worker controls.
 
 Worker-local waveform descriptions/cursors and solver buffers add storage
 proportional to circuit size. Full source waveforms are not precomputed or
-retained unless requested as output traces. The history estimate above remains
-applicable to the direct runtime.
-
+retained unless requested as output traces. The estimate of the histories [below](#memory)
+also applies here.
 
 The nodal runtime removes eligible auxiliary equations, including linear
 capacitor branch currents, currents in small mutually coupled inductor groups
@@ -178,133 +216,66 @@ RPN path, constructs components in place, and reserves exact capacity for the
 expanded device lists, node/label maps, and compressed matrix storage. Nodal
 and affine-expression plans use flat sorted sparse storage.
 
-## Measured results
+## Memory
 
-The baseline is the official Linux x86-64 binary from the
-[JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0).
-The tables in this document and the README are the 0.0.3 reference-suite
-measurements; the [0.0.4 release notes](releases/v0.0.4.md) report paired 0.0.4
-improvements against that release.
-The [runtime table](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#benchmarks) and the table below use
-medians of repeated paired end-to-end runs pinned to logical CPU 0 of an Intel
-Core i9-12900K, with one Turbo worker. Stock and Turbo ran the same deck,
-requested timestep and output grid, and their run order alternated between
-repetitions to reduce drift. Timings include startup, parsing, transient
-simulation and CSV writing. The 8-bit KSA stock baseline is one archived run;
-the full-AQFP stock baseline is one archived run; the other rows use three
-paired runs. The memory and runtime tables use the same final Turbo build:
-GCC 16.2.1 in Release mode, jemalloc with a 50 ms dirty-page decay, no PGO, and
-`-ffp-contract=off`. These measurements use the default rounded
-transmission-line delays.
+In phase mode the CLI keeps only the internal samples that the output file needs,
+so a larger print interval reduces the memory of the run as well as the size of
+the file. All internal samples of the requested traces are kept in voltage mode, by
+the general simulation path when the circuit has transmission lines, and for
+library callers unless they set `SimulationOptions::outputSamplesOnly`.
 
-Maximum absolute error is the largest difference across saved trace samples
-matched by timestamp and trace name; voltage and current are compared where both
-appear. `byte-identical` means the complete CSV file has the same SHA-256 digest.
+If `N` samples are kept, the double arrays need roughly
 
-| Circuit | Technology | Effective timestep | CSV rows | Original JoSIM 3.1.0 | JoSIM Turbo | Speedup | Max absolute error |
-|---|---|---:|---:|---:|---:|---:|---:|
-| 1,060-junction MUX testbench | PCL | 0.1 ps | 23,450 | 7.005 s | 0.445 s | 15.74× | byte-identical |
-| 8-bit PCL Kogge–Stone adder | PCL | 0.02 ps | 131,620 | 195.201 s | 13.179 s | 14.81× | 1 × 10⁻¹⁰ V |
-| 4-bit Kogge–Stone adder | RSFQ | 0.25 ps | 4,000 | 2.610 s | 0.286 s | 9.12× | 1 × 10⁻¹² V |
-| JTL string | RSFQ-style | 0.25 ps | 8,000 | 4.700 s | 0.444 s | 10.58× | 1 × 10⁻¹⁶ V |
-| gen_pp_ipht | RSFQ-style | 0.25 ps | 4,000 | 5.762 s | 0.627 s | 9.18× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | RSFQ | 0.25 ps | 24,000 | 58.438 s | 5.443 s | 10.74× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 3.587 ns (reduced) | AQFP | 0.03125 ps | 3,588 | 723.883 s | 77.911 s | 9.29× | 3.70 × 10⁻⁶ A |
+\[
+M=8N(1+U+S)\ \text{bytes},\qquad N\le\lfloor TSTOP/h\rfloor,
+\]
 
-The MUX timing deck prints power traces; its complete output is byte-identical.
-The separate MUX voltage-source validation deck has a maximum error of
-1 × 10⁻¹⁶ V. The 8-bit KSA row uses the voltage-output validation deck; its
-stock baseline is one archived run and Turbo is the median of three current
-runs. The full 3.587 ns AQFP deck is reduced by default and printed on a 1 ps
-grid to produce 3,588 CSV rows from 114,796 internal samples; its stock baseline
-is one archived run and Turbo is the median of three current runs. The full
-reduced path has a maximum current error of 3.70 × 10⁻⁶ A.
-The optional fractional line-delay comparison is described in
-[Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy) and the
-[accuracy benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md).
+where `U` is the number of retained matrix-unknown histories and `S` the number
+of requested applied-current-source histories. The extra history is time.
+A difference trace may require two histories; repeated requests may share one.
+With no explicit trace selection, JoSIM retains all matrix unknowns.
 
-The official `JoSIM-v3.1.0-linux-x64-rhel6.tar.gz` archive was verified against
-its published SHA-256. Its executable has SHA-256
-`62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-Turbo retained 7,802 of 65,515 solver unknowns on MAC MCM with one symmetric
-solve block and zero fallbacks. Merging 3,387 duplicate parallel capacitors
-reduced the expanded capacitor count from 7,004 to 3,617.
+For example, 5.1 million samples with one retained unknown need about 81.6 MB
+for that unknown and time. Solver state, waveform data and output conversion
+need additional memory.
 
-The 4-bit Kogge–Stone adder deck contains 241 `T` transmission-line elements.
-Turbo reduced the system from 24,410 to 2,159 unknowns with one symmetric solve
-block, 2,092 SIMD junction updates per step, and zero solver fallbacks. The JTL
-string retained 2,005 of 24,070 unknowns, gen_pp_ipht retained 3,782 of 46,384,
-and the MUX testbench retained 1,028 of 12,278 unknowns in four condensed
-blocks. The full AQFP reduced path retained 40,565 of 111,769 unknowns with
-8,908 SIMD junction updates.
+Choose the run duration and requested traces with this storage in mind. A
+timestep restart halves the step and increases the sample count. Use `-V 1`
+to see the final internal step and number of samples. A smaller timestep should
+be chosen to resolve the circuit dynamics, not compensated for by output
+sampling alone.
 
-### Memory benchmark
+JoSIM reserves storage for the kept samples in advance and avoids storing
+unrequested histories. Allocation failures produce an error with the requested
+size. An operating-system out-of-memory termination cannot be caught by JoSIM.
 
-End-to-end peak RSS on the same host, measured with the stock JoSIM 3.1.0
-binary and the default system-allocator Turbo build (`-m -V 1`, one worker)
-pinned to one logical CPU. Rows are medians of three paired runs, except the
-8-bit KSA stock row (one archived voltage-deck run) and the full-AQFP stock
-row (one archived run, because stock peaks near 26 GiB). The full records and harness are in
-[benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
+### Where the savings come from
 
-| Circuit | Stock RSS | Turbo RSS | RSS reduction | End-to-end speedup | Accuracy vs stock |
-|---|---:|---:|---:|---:|---|
-| 1,060-junction MUX testbench | 36.68 MiB | 23.97 MiB | 34.6% | 15.74× | byte-identical |
-| 8-bit PCL Kogge–Stone adder | 140.86 MiB | 103.64 MiB | 26.4% | 14.81× | 1 × 10⁻¹⁰ V |
-| 4-bit Kogge–Stone adder | 65.05 MiB | 29.98 MiB | 53.9% | 9.12× | 1 × 10⁻¹² V |
-| JTL string | 47.42 MiB | 30.60 MiB | 35.5% | 10.58× | 1 × 10⁻¹⁶ V |
-| gen_pp_ipht | 86.81 MiB | 46.89 MiB | 46.0% | 9.18× | 1 × 10⁻¹² V |
-| 5,672-junction MAC MCM | 139.27 MiB | 68.12 MiB | 51.1% | 10.74× | 1 × 10⁻¹³ V |
-| 32-bit AQFP KSA, 3.587 ns (reduced)* | 26,546.96 MiB | 253.77 MiB | 99.0% | 9.29× | 3.70 × 10⁻⁶ A |
+- **Lines keep only their delay.** Stock JoSIM stores the voltages and currents at both ends of every
+  line for the whole run. Turbo keeps the waves that are still travelling. In the AQFP
+  adder with 7,517 lines this is nearly all of the difference.
+- **Only printed samples are kept**, as described above.
+- **Small component records.** The state of coloured noise and the noise functions of junctions
+  and resistors, which few circuits use, are stored separately. The record of a component is 680 bytes
+  instead of 1,272. Names of subcircuit nodes are not copied into it.
+- **What is no longer needed is released early.** The parsed netlist goes before the matrix is
+  built, the generic component records once the solver has its own, the solver before
+  the output is formatted, and each history after the last trace that uses it. If a
+  timestep has to be halved, the CLI reads the netlist again. Library callers keep
+  everything unless they use the `Output(..., true)` and `write_output(..., true)` overloads.
+- **jemalloc** returns freed memory to the system after 50 ms. The build option
+  `-DJOSIM_USE_JEMALLOC=OFF` selects the system allocator; results do not change.
 
-\* The huge full-AQFP reduction is dominated by stock JoSIM retaining
-unrequested internal histories for all 7,517 ideal transmission lines; stock
-keeps roughly 30,000 line histories at 114,796 samples, or about 26 GiB. The CLI
-block runtime keeps only requested traces and bounded delay buffers, so this is
-primarily stock JoSIM's unoptimized handling of ideal transmission lines, not
-the new compact component-storage changes. The full 3.587 ns AQFP stock run
-took 723.883 s and peaked at 27,184,084 KiB; Turbo used the default reduced path
-and took 77.911 s (median of three). Its maximum current error on this deck is
-3.70 × 10⁻⁶ A. These figures predate the domain solver, and at that time the
-transient still kept its complete internal history. The output and
-cold-state releases above reduce peak around and after the solve. The memory
-tricks are detailed in the
-[README memory section](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#memory-wins).
+None of this changes the arithmetic or the output. The new engine stores small dense
+matrices, so small circuits need somewhat more memory than with the previous one.
 
-### Standalone example benchmarks
+### Nonlinear inductors
 
-The three standalone examples directly under `test/` are the corresponding rows
-of the paired table above. Their end-to-end timings (including startup and
-output) are repeated here for convenience.
-
-| Netlist | JoSIM 3.1.0 (ms) | JoSIM Turbo (ms) | Speedup | Max absolute error |
-|---|---:|---:|---:|---:|
-| [ex_gen_pp_ipht.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_gen_pp_ipht.cir) | 5,762.0 | 627.0 | 9.18× | 1 × 10⁻¹² V |
-| [ex_jtl_string.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_string.cir) | 4,700.0 | 444.0 | 10.58× | 1 × 10⁻¹⁶ V |
-| [ex_ksa4bit.cir](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_ksa4bit.cir) | 2,610.0 | 286.0 | 9.12× | 1 × 10⁻¹² V |
-
-[`ex_jtl_basic.cir`](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/test/ex_jtl_basic.cir) includes a 480-point model I–V
-sweep before its two-junction transient. To time only the transient, remove the
-`.IV` directive from a scratch copy.
-
-### Accuracy benchmark
-
-Lossless-line delays are rounded to the nearest internal timestep by default.
-The optional `-A`/`--accuracy` flag keeps fractional delays, using accepted
-history interpolation and implicit current-sample coupling for sub-step
-delays. The
-[AQFP Sum 11 four-junction benchmark](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/accuracy/README.md)
-is a small extraction from the larger AQFP Sum 11 run that preserves the point
-with the largest line-rounding error observed in the full simulation. On this
-testbench, enabling the flag reduced the 3339 ps current error against the
-WRspice physical-delay reference from 1.626582 µA to 0.183397 µA. It is
-intentionally off by default; see
-[Accuracy](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/README.md#accuracy)
-for the comparison table and the benchmark runner.
-
-The rounded result of this testbench depends on rounding errors and therefore on
-the solver and the platform's math library; the numbers above are those of 0.0.4.
-The fractional result remains stable.
+Nonlinear inductors require additional sparse solves and numerical
+factorizations during Newton correction. The cost depends on current excursion,
+timestep and matrix sparsity. Source samples and full waveform histories are
+not duplicated for each iteration. Constant-L circuits keep the single-solve
+path, including when `ALPHA=0` is written explicitly.
 
 ## Reproducing a comparison
 
@@ -318,18 +289,10 @@ taskset -c 0 "$ORIGINAL_JOSIM" -m -V 1 -o original.csv test/ex_ksa4bit.cir
 taskset -c 0 "$JOSIM_TURBO" -m -V 1 -o turbo.csv test/ex_ksa4bit.cir
 ```
 
-Compare matching trace columns at matching timestamps; the fast paths target an
-absolute error at or below `1e-9`. The MUX output is byte-identical and can be
-checked with `cmp original.csv turbo.csv`.
+Compare matching trace columns at matching timestamps. The
+[measurement script](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md)
+does all of this, and records the peak memory and the clock of each run.
 
 Use the same seed for stochastic runs supported by both executables. Record
 the effective step and output row count when they are available, since release
 differences in either can affect runtime and CSV agreement.
-
-The MAC MCM benchmark uses an external 6 ns testbench with 34 voltage traces.
-Copy `MAC_MCM_testbench.cir`, `MAC_MCM.cir` and
-`subcircuits/` to two separate scratch directories. Remove the trailing
-standalone `FCHECK` annotation from inductor lines in both copies, retaining
-the inductor values and all transient settings. Run each binary from its
-scratch directory using `-m -V 1 MAC_MCM_testbench.cir`. The testbench's
-`.FILE` directive writes `MAC_MCM.csv` in that directory.

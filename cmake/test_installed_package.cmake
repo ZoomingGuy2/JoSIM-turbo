@@ -20,7 +20,7 @@ run_checked("${CMAKE_COMMAND}" --install "${TEST_BINARY_DIR}" --prefix "${prefix
 set(relocated_prefix "${TEST_BINARY_DIR}/installed-consumer/relocated prefix")
 file(RENAME "${prefix}" "${relocated_prefix}")
 set(prefix "${relocated_prefix}")
-foreach(guide compatibility.md sweeps.md model_limits.md performance.md)
+foreach(guide compatibility.md sweeps.md model_limits.md performance.md accuracy.md)
   if(NOT EXISTS "${prefix}/docs/${guide}")
     message(FATAL_ERROR "Installed manual is missing ${guide}")
   endif()

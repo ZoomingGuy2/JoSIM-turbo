@@ -1,13 +1,18 @@
 # JoSIM - Superconducting Circuit Simulator
 
-Downloads are available from [GitHub Releases](https://github.com/JoeyDelp/JoSIM/releases).
-For source builds, see [Building JoSIM](DEVELOPMENT.md). The
-[changelog](https://github.com/JoeyDelp/JoSIM/blob/master/CHANGELOG.md) lists the changes in each version.
+This is the manual of [JoSIM Turbo](https://github.com/ZoomingGuy2/JoSIM-turbo), a version of
+[JoSIM](https://github.com/JoeyDelp/JoSIM) with a faster engine. Netlists, options and output
+files are those of JoSIM 3.1. The pages [Runtime and Memory](performance.md) and
+[Accuracy](accuracy.md) describe what is different.
 
-Version 3.1 adds capacitor initial voltages, `BETA_C` for constant-resistance
+Downloads are available from [GitHub Releases](https://github.com/ZoomingGuy2/JoSIM-turbo/releases).
+For source builds, see [Building JoSIM](DEVELOPMENT.md). The
+[changelog](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/CHANGELOG.md) lists the changes in each version.
+
+JoSIM 3.1 added capacitor initial voltages, `BETA_C` for constant-resistance
 junctions and quadratic nonlinear inductors. The
 [release notes](releases/v3.1.0.md) describe the new inputs and their limits.
-C++ applications must rebuild with matching 3.1 headers and libraries.
+C++ applications must be rebuilt with matching headers and libraries.
 
 ## Introduction
 
@@ -47,7 +52,7 @@ The JoSIM repository has the following layout. A quick description shows the pur
 ## Getting started
 
 Download and extract the archive for your operating system and architecture from
-[GitHub Releases](https://github.com/JoeyDelp/JoSIM/releases). The executable is
+[GitHub Releases](https://github.com/ZoomingGuy2/JoSIM-turbo/releases). The executable is
 in `bin/`. Add that directory to your `PATH`, or invoke the executable by its
 full path. The archive includes the C++ library and headers.
 
