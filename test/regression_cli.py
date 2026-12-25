@@ -443,6 +443,32 @@ class CliRegression(unittest.TestCase):
         for value, expected in zip(map(float, rows[-1][1:]), (10, 0, 10, 20, 1)):
             self.assertAlmostEqual(value, expected, delta=2e-6)
 
+    def test_requested_parallel_capacitors_are_not_merged(self):
+        deck = ("X1 OUTER N\nI1 0 N PWL(0 0 10p 100u)\n"
+                ".subckt OUTER P\nX2 CELL P\n.ends\n"
+                ".subckt CELL P\nC1 P 0 1p\nC2 P 0 3p\nR1 P 0 5\n.ends\n"
+                ".tran 0.1p 40p 0 0.1p\n.print {}\n.end\n")
+
+        def run(request, mode):
+            result, rows = self.run_deck(deck.format(request), extra=("-a", str(mode), "-V", "1"))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            count = int(re.search(r"Component count:\s*(\d+)", result.stdout).group(1))
+            return count, [float(row[1]) for row in rows[1:]]
+
+        for mode in (0, 1):
+            traces = {}
+            for name in ("C1", "C2"):
+                expected = run(f"I({name}|X2|X1)", mode)
+                for request in (f"I({name}.X2.X1)", f"@{name}.X2.X1[C]", f"DEVI {name}.X2.X1"):
+                    with self.subTest(mode=mode, request=request):
+                        self.assertEqual(run(request, mode), expected)
+                traces[name] = expected[1]
+            self.assertGreater(max(traces["C1"]), 1e-5)
+            for first, second in zip(traces["C1"], traces["C2"]):
+                self.assertAlmostEqual(second, 3 * first, delta=1e-10)
+            # Unrequested parallel capacitors must still collapse into one device.
+            self.assertEqual(run("V(N)", mode)[0], run("I(C1.X2.X1)", mode)[0] - 1)
+
     def test_formal_ground_pin_can_be_connected_to_a_node(self):
         deck = ("X1 TEST A B\nI1 0 A DC 1\nR0 B 0 5\n.subckt TEST IN GND\nR1 IN GND 10\n.ends\n"
                 ".tran 0.25p 20p\n.print V(A) V(B) V(GND.X1) V(IN.X1,GND.X1)\n.end\n")

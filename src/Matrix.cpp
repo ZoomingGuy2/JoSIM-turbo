@@ -119,13 +119,18 @@ void Matrix::setup(Input& iObj) {
 
 void Matrix::merge_parallel_capacitors(Input& iObj) {
     if (!spread.deterministic_capacitance()) { return; }
-    auto referenced=[&](const std::string& label) {
-        for (const auto& line : iObj.controls) {
-            for (const auto& token : line) {
-                if (token.find(label)!=std::string::npos) { return true; }
-            }
+    // Expanded labels use '|', but requests may use '.' as the subcircuit
+    // separator. Normalize them as find_relevant_traces does.
+    std::vector<std::string> requests;
+    for (const auto& line : iObj.controls) {
+        for (auto token : line) {
+            std::replace(token.begin(),token.end(),'.','|');
+            requests.push_back(std::move(token));
         }
-        return false;
+    }
+    auto referenced=[&](const std::string& label) {
+        return std::any_of(requests.begin(),requests.end(),
+            [&](const std::string& request) { return request.find(label)!=std::string::npos; });
     };
     struct Group {
         size_t first;

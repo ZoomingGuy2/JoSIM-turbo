@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed a capacitor in a subcircuit that was merged with a parallel one, and
+  could then not be printed, when it was requested with `.` as the separator.
+
 ## 0.0.4
 
 - Reduced SIMD device-packet state. Junction, resistor, capacitor and
