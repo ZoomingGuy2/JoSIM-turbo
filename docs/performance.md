@@ -60,12 +60,30 @@ compares the first 1.5 ns. Turbo keeps only what the lines and the requested out
 241 MiB for the complete run, which takes 15.6 s. How far the outputs of the complete runs
 agree is described [here](accuracy.md#turbo-and-josim-at-the-same-timestep).
 
-### Without the new engine
+### Windows, macOS and ARM
 
-The new engine needs an x86-64 processor with AVX2 and FMA and a build with GCC or Clang.
-The packages for Windows, for Apple Silicon and for ARM Linux run the
-[block solver](#block-solver) with portable code instead. To see what that means, the same
-circuits were run with a build without the AVX2 parts, on the same computer:
+All packages are built from the same code and contain the same engine. It computes with four numbers at a time:
+in one AVX2 register on Intel and AMD processors, in two NEON registers on ARM processors
+and Apple Silicon. The packages of this version ran the three public circuits on the computers that GitHub
+provides for tests, against the official JoSIM 3.1.0 package for the same system:
+
+| Computer | JTL string | 4-bit adder | Partial products | 4-bit adder, step 0.05 ps | 4-bit adder, noise |
+|---|---:|---:|---:|---:|---:|
+| Linux, Intel Xeon 6975P-C | 3.73 s → 0.060 s, **62×** | 2.11 s → 0.095 s, **22×** | 4.35 s → 0.15 s, **29×** | 9.38 s → 0.21 s, **44×** | 2.64 s → 0.23 s, **11×** |
+| Linux, ARM Neoverse-N2 | 4.04 s → 0.085 s, **48×** | 2.56 s → 0.16 s, **16×** | 5.39 s → 0.25 s, **22×** | 11.6 s → 0.47 s, **25×** | 3.39 s → 0.47 s, **7.1×** |
+| macOS, Apple M1 | 4.78 s → 0.054 s, **88×** | 2.60 s → 0.10 s, **25×** | 6.43 s → 0.15 s, **41×** | 13.0 s → 0.30 s, **44×** | 3.28 s → 0.36 s, **9.0×** |
+| macOS, Intel Core i7-8700B | 12.4 s → 0.12 s, **101×** | 5.97 s → 0.19 s, **31×** | 15.0 s → 0.30 s, **50×** | 27.5 s → 0.45 s, **61×** | 6.87 s → 0.43 s, **16×** |
+| Windows, AMD EPYC 9V74 | 3.44 s → 0.086 s, **40×** | 2.06 s → 0.13 s, **16×** | 4.11 s → 0.18 s, **22×** | 9.24 s → 0.28 s, **33×** | 2.69 s → 0.26 s, **10×** |
+
+Each time is the fastest of three runs of JoSIM or of seven of Turbo. These are virtual machines, so the numbers are
+less exact than those above. The last two columns are the 4-bit adder at a smaller timestep, and with thermal noise.
+On these computers the new engine is 2.2 to 12 times faster than the previous one (`-b`). At the timesteps
+of the netlists no printed voltage differs from JoSIM by more than 10⁻¹² V.
+
+### Intel and AMD processors without AVX2
+
+There Turbo runs the [block solver](#block-solver) with portable code. To see what that means, the
+circuits of the first table were run with a build without the AVX2 parts, on the same computer:
 
 | Circuit | JoSIM 3.1.0 | Turbo, portable | Faster | Turbo, new engine |
 |---|---:|---:|---:|---:|
@@ -76,12 +94,11 @@ circuits were run with a build without the AVX2 parts, on the same computer:
 | Multiply–accumulate unit on a multi-chip module | 57.7 s | 11.0 s | 4.8× ¹ | 1.64 s |
 | Multiplexer | 6.79 s | 0.90 s | 7.5× | 0.22 s |
 
-These are not measurements on those systems. They show how much of the gain comes from the algorithm of the
-block solver alone.
+A build with GCC (MinGW) on Windows uses this path on every processor.
 
 ### Circuits that the new engine does not take
 
-Some circuits run with other methods even where the new engine is available. The section on the
+Some circuits run with other methods. The section on the
 [domain solver](#domain-solver) lists them. Examples, measured on the same core (the faster of two runs):
 
 | Run | JoSIM 3.1.0 | Turbo | Faster |
@@ -137,8 +154,8 @@ its boundary, or a source, moves again.
 
 The domain solver covers junctions with a single-harmonic current–phase relation,
 linear inductors with any mutual coupling, resistors, capacitors, lossless lines,
-independent sources and thermal noise. It needs an x86-64 CPU with AVX2 and FMA, a build with GCC or Clang, a
-timestep of at least 1 fs, and explicit traces. Controlled or random sources, nonlinear
+independent sources and thermal noise. It needs a 64-bit ARM CPU, or an x86-64 CPU with AVX2 and FMA, a timestep of
+at least 1 fs, and explicit traces. Builds with GCC on Windows do not contain it. Controlled or random sources, nonlinear
 inductors, capacitors with `IC=`, gate-controlled and temperature-dependent
 junctions, critical-current noise and voltage mode use the solvers described below.
 With `-A`/`--accuracy` so do circuits with a line whose delay is not a multiple of

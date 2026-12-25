@@ -144,6 +144,10 @@ at most half a step, or up to a whole one for a line much shorter than the step.
 lines in a row, and it does not fall smoothly with the step: it vanishes when the step
 divides the delay.
 
+Turbo prints a warning if the rounding makes some lines more than 10% too long or too short and the errors
+of these lines add up to more than 0.1 ps and more than one timestep. It suggests a round timestep that keeps
+every line within 1%, or `-A`. JoSIM rounds without a message.
+
 With `-A` Turbo uses the exact delays at any step. It interpolates the recorded wave, and
 solves for the present sample where a line is shorter than one step. If a delay is not a
 multiple of the step, such a run uses the [previous engine](performance.md#block-solver).

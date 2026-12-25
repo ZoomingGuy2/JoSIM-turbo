@@ -16,6 +16,11 @@ ctest --test-dir build/dev -C Release --output-on-failure --timeout 90
 The executable is `build/dev/josim-cli`. With a multi-configuration generator on
 Windows, use `build/dev/Release/josim-cli.exe`.
 
+On Windows, add `-T ClangCL` to the first command to build with Clang, like the
+release package. Clang is part of Visual Studio ("C++ Clang tools for Windows").
+Microsoft's own compiler works too, but leaves out the AVX2 code of the previous engine. A
+build with GCC (MinGW) does not contain the [domain solver](performance.md#domain-solver).
+
 The default build links jemalloc when available. The CLI and worker keep
 jemalloc's allocation throughput but set a 50 ms dirty-page decay and zero
 muzzy decay so freed pages are returned promptly. Configure with

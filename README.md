@@ -58,9 +58,16 @@ time than the official program. The three circuits with a link are in this repos
 [repeat the measurement](benchmarks/memory/README.md). [Runtime and memory](docs/performance.md) has the
 details.
 
-**On Windows, on Macs with Apple Silicon and on ARM Linux** the new engine is not available yet, and
-Turbo uses its previous one. In a test on the computer above, that one ran six of these circuits
-2.6 to 7.5 times faster than JoSIM. See [Get it](#get-it).
+**Windows, Mac and ARM.** All packages contain the same engine. On the test computers of GitHub it ran
+the three circuits with a link 16 to 100 times faster than the official JoSIM for the same system:
+
+| Computer | JTL string | 4-bit adder | Partial products |
+|---|---:|---:|---:|
+| Linux, Intel Xeon 6975P-C | 62× | 22× | 29× |
+| Linux, ARM Neoverse-N2 | 48× | 16× | 22× |
+| macOS, Apple M1 | 88× | 25× | 41× |
+| macOS, Intel Core i7-8700B | 101× | 31× | 50× |
+| Windows, AMD EPYC 9V74 | 40× | 16× | 22× |
 
 ## Can I trust the results?
 
@@ -114,10 +121,11 @@ python3 timestep.py josim-cli my_circuit.cir
 ### Many short transmission lines?
 
 JoSIM rounds the delay of every line to a whole number of timesteps, at least one, and Turbo does the
-same by default. Neither program warns you. In the 32-bit AQFP adder the clock runs through 3,485 segments
-in series, and 2,584 of them have a delay of only 20 fs. At the timestep of the netlist each of these
-becomes 31 fs long. This adds up: the clock reaches the outputs 28 ps late, and some of them carry
-wrong bits, in both programs. Two things help:
+same by default. In the 32-bit AQFP adder the clock runs through 3,485 segments in series, and 2,584 of
+them have a delay of only 20 fs. At the timestep of the netlist each of these becomes 31 fs long. This
+adds up: the clock reaches the outputs 28 ps late, and some of them carry wrong bits, in both programs.
+JoSIM does not tell you. Turbo prints a warning if the delays in your netlist fit the timestep badly, and
+it suggests a better one. Two things help:
 
 - Choose a smaller timestep that divides your shortest delays. At 0.01 ps the outputs of the adder are
   typically within 0.03 ps of the right time, and Turbo needs 36 seconds for it.
@@ -128,25 +136,21 @@ All measurements are on the page [Accuracy](docs/accuracy.md).
 
 ## Get it
 
-> [!NOTE]
-> This page describes version 0.1.0, which is not released yet. The packages on the release
-> page are version 0.0.4, without the new engine. Until then,
-> [build it yourself](#build-it-yourself). It takes a few minutes.
-
 Download the package for your computer from the
 [latest release](https://github.com/ZoomingGuy2/JoSIM-turbo/releases/latest), unpack it and run
 `bin/josim-cli`. There is nothing to install.
 
-| Computer | Package | Engine |
-|---|---|---|
-| Linux, Intel or AMD | `linux-x64-rhel6` | new |
-| Mac with Intel processor | `macos-x86_64` | new |
-| Windows | `windows-x64` | previous |
-| Mac with Apple Silicon | `macos-arm64` | previous |
-| Linux, ARM | `linux-arm64-rhel7` | previous |
+| Computer | Package |
+|---|---|
+| Windows | `windows-x64` |
+| Mac with Apple Silicon | `macos-arm64` |
+| Mac with Intel processor | `macos-x86_64` |
+| Linux, Intel or AMD | `linux-x64-rhel6` |
+| Linux, ARM | `linux-arm64-rhel7` |
 
-The new engine needs a processor with AVX2. Intel Core has it since 2013, and every AMD Ryzen has it.
-On Windows you can use the Linux package inside WSL. Both engines give the same results.
+All packages are built from the same code and contain the same engine. An Intel or AMD processor needs AVX2 for
+it, which Intel Core has since 2013 and every AMD Ryzen has. On an older one Turbo uses its previous
+engine, which is slower and gives the same results.
 
 - **Linux:** keep the directories `bin` and `lib` together.
 - **macOS:** if the system refuses to open the program, run

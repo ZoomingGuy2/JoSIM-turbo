@@ -28,8 +28,8 @@ python3 -B tools/build_release.py \
 ```
 
 On Windows, add `--generator "Visual Studio 17 2022" --toolset ClangCL`: Clang is part of
-Visual Studio ("C++ Clang tools for Windows") and makes the simulator faster than
-Microsoft's own compiler, which works too. The Linux builds use the
+Visual Studio ("C++ Clang tools for Windows"). Microsoft's own compiler works too, but
+leaves out the AVX2 code of the previous engine. The Linux builds use the
 container images and commands in
 [build-release.yml](https://github.com/JoeyDelp/JoSIM/blob/master/.github/workflows/build-release.yml).
 Dependencies are downloaded before entering the Linux containers.

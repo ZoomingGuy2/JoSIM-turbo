@@ -1,14 +1,19 @@
 # Changelog
 
-## 0.1.0 — unreleased
+## 0.1.0
 
 - New default solver for phase-mode circuits. It cuts the network into small
   domains and solves their linear equations once, before the run starts. A step
   then multiplies small dense matrices and solves a small tree of equations
   between the domains. Identical domains share their matrices and run four at a
-  time (AVX2), and domains that have come to rest are skipped until something
+  time, and domains that have come to rest are skipped until something
   reaches them. The equations are the same as before: BDF2 with the junction
   phase predicted from the previous steps.
+- All packages contain this solver, built from the same code: Linux and macOS on
+  Intel, AMD and ARM processors, and Windows. It uses AVX2 and FMA on x86-64 and NEON on
+  64-bit ARM. x86-64 processors without AVX2 use the previous solver. The set-up calculates with
+  80-bit numbers, or with pairs of doubles where the platform has none. The
+  Windows package is built with Clang instead of Microsoft's compiler, which works too.
 - Whole runs on one core of an i9-12900K are 16.2× faster than 0.0.4 on a noisy
   2,657-junction testbench with 9.1 million steps, 13.9× on a 112-junction
   testbench, 5.9× on the JTL string, 4.2× on the 500 ps AQFP deck, 3.5× on
@@ -25,6 +30,12 @@
   With the same timestep and noise seed, two runs of a circuit agree in every bit
   of every value that both of them record, so an extra probe is harmless even in
   circuits that decide by a hair. This holds for the new solver only.
+- A warning appears when the delays of transmission lines fit the timestep badly, that is, when
+  rounding makes some lines more than 10% too long or too short and these errors
+  add up to more than 0.1 ps and one timestep. It suggests a timestep that fits.
+- Every solver shows its progress now. Before, only reference mode (`-r`) did, and long
+  runs looked as if they had stopped. `-m` still turns it off.
+- `FCHECK` after the value of an inductor, a mark of some layout tools, is ignored.
 - The CLI keeps only the samples that the output file needs. The 9.1-million-step
   testbench peaks at 584 MB instead of 6.6 GB.
 - A seed gives the same thermal noise as before, but not the same rounding.
@@ -43,6 +54,15 @@
 - Fixed "Non-finite solution" in reference mode on some large circuits. KLU's
   default pivot threshold can let the factors grow without bound; they are now
   checked and, if necessary, computed again with stricter pivoting.
+- Fixed a crash when the model of a junction does not exist, for example because its name is
+  misspelled. The program announced a default model and then crashed, as stock JoSIM does. It is
+  an error now, as the manual says.
+- Fixed `-A` with delays far longer than the run. It reserved memory for the whole delay, and could stop
+  without a message when there was not enough.
+- Fixed lost digits on Windows and Apple Silicon. The program passes some values on
+  as text, such as the sum of parallel capacitors, and wrote 16 digits there where a double needs 17.
+- A seed gives the same noise on every platform now. Microsoft's library drops the last 11 of
+  the 64 random bits of each number, so noise on Windows differed by rounding.
 - The shared library ABI is now version 13. Rebuild C++ consumers against these
   headers. The library keeps the previous solver unless
   `SimulationOptions::domains` is set.
