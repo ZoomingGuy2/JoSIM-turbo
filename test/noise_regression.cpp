@@ -70,6 +70,19 @@ static void reseed_and_rewind() {
     }
 }
 
+static void same_on_every_platform() {
+    // The first random number of this seed is very small, so that its last bits matter. Sine, cosine and logarithm may
+    // be rounded differently.
+    for (const bool several : {false, true}) {
+        double values[8];
+        Rng::start_run(82218);
+        if (several) { Rng::normals_noise(values, 8); }
+        else { for (double& value : values) { value = Rng::normal01_noise(); } }
+        require(std::abs(values[0] + 4.054985158189686) < 2e-14 && std::abs(values[1] - 2.2547302183884863) < 2e-14,
+                "A seed does not give the usual noise on this platform");
+    }
+}
+
 static void bulk_noise() {
     // Any mixture of single numbers and blocks is the same sequence, and leaves
     // the generator in the same place.
@@ -775,6 +788,7 @@ int main(int argc, char** argv) {
         if (selection != "all") { return 0; }
         white_noise();
         reseed_and_rewind();
+        same_on_every_platform();
         bulk_noise();
         power_law_spectrum();
         flux_units_and_delay();

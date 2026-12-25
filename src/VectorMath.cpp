@@ -51,8 +51,7 @@ JOSIM_NORMALS V plus(V a,V b) { return _mm256_add_pd(a,b); }
 JOSIM_NORMALS V minus(V a,V b) { return _mm256_sub_pd(a,b); }
 JOSIM_NORMALS V horner(V,V p) { return p; }
 template<class... C> JOSIM_NORMALS V horner(V x,V p,double c,C... rest) { return horner(x,mla(p,x,all(c)),rest...); }
-// Raw numbers divided by 2^64 and rounded to nearest, as std::generate_canonical
-// does it, but always below one.
+// Raw numbers divided by 2^64 and rounded to nearest, but always below one: the same as in Rng.cpp.
 JOSIM_NORMALS V unit(__m256i r) {
     const V hi=_mm256_castsi256_pd(_mm256_or_si256(_mm256_srli_epi64(r,32),_mm256_castpd_si256(all(0x1p84))));
     const V lo=_mm256_castsi256_pd(_mm256_blend_epi32(r,_mm256_castpd_si256(all(0x1p52)),0xAA));

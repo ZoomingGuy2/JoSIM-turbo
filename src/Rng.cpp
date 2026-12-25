@@ -65,15 +65,21 @@ std::mt19937_64& Rng::spread() {
     return spread_;
 }
 
+// 64 random bits as a number in [0, 1): divided by 2^64 and rounded to nearest, but always below one. The libraries of
+// GCC and Clang do the same in std::generate_canonical, but Microsoft's drops the last bits, and with them the same seed
+// would give other noise there.
+static double unit(uint64_t bits) {
+    return std::min(static_cast<double>(bits) / 18446744073709551616.0, 1.0 - std::numeric_limits<double>::epsilon() / 2);
+}
+
 double Rng::normal01_(std::mt19937_64& eng, BMState& st) {
     if (st.hasSpare) {
         st.hasSpare = false;
         return st.spare;
     }
 
-    // Use generate_canonical for deterministic [0,1)
-    double u1 = std::generate_canonical<double, 64>(eng);
-    double u2 = std::generate_canonical<double, 64>(eng);
+    double u1 = unit(eng());
+    double u2 = unit(eng());
 
     // avoid log(0)
     if (u1 <= 0.0) { u1 = std::numeric_limits<double>::min(); }
