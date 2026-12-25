@@ -48,14 +48,14 @@ timestep and the same output:
 
 | Circuit | Logic | Junctions | JoSIM 3.1.0 | Josaic | Faster | Memory |
 |---|---|---:|---:|---:|---:|---:|
-| [JTL string](test/ex_jtl_string.cir) | RSFQ | 2,006 | 4.57 s | 0.067 s | **68×** | 48 → 37 MiB |
-| [Partial-product generator of an 8-bit multiplier](test/ex_gen_pp_ipht.cir) | RSFQ | 3,904 | 5.62 s | 0.17 s | **32×** | 88 → 62 MiB |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2,095 | 2.53 s | 0.11 s | **23×** | 65 → 50 MiB |
-| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 3.15 s | 0.25 s | **13×** | 67 → 54 MiB |
-| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 54.4 s | 1.63 s | **33×** | 141 → 91 MiB |
-| Multiplexer | PCL | 1,060 | 6.79 s | 0.21 s | **33×** | 37 → 31 MiB |
-| 8-bit Kogge–Stone adder | PCL | 1,105 | 189 s | 5.81 s | **32×** | 141 → 92 MiB |
-| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 231 s | 7.06 s | **33×** | 10.9 GiB → 187 MiB |
+| [JTL string](test/ex_jtl_string.cir) | RSFQ | 2,006 | 4.57 s | 0.067 s | **68×** | 48 → 37 MiB |
+| [Partial-product generator of an 8-bit multiplier](test/ex_gen_pp_ipht.cir) | RSFQ | 3,904 | 5.62 s | 0.17 s | **32×** | 88 → 62 MiB |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2,095 | 2.53 s | 0.11 s | **23×** | 65 → 50 MiB |
+| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 3.15 s | 0.25 s | **13×** | 67 → 54 MiB |
+| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 54.4 s | 1.63 s | **33×** | 141 → 91 MiB |
+| Multiplexer | PCL | 1,060 | 6.79 s | 0.21 s | **33×** | 37 → 31 MiB |
+| 8-bit Kogge–Stone adder | PCL | 1,105 | 189 s | 5.81 s | **32×** | 141 → 92 MiB |
+| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 231 s | 7.06 s | **33×** | 10.9 GiB → 187 MiB |
 
 These are measured times on Linux with an Intel Core i9-12900K at 2.7 GHz. Both programs ran on the
 same core, in turns. Josaic was measured as version 0.1.0; version 1.0.0 has the same engine. If you build
