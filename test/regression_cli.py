@@ -289,7 +289,8 @@ class CliRegression(unittest.TestCase):
                 + ".model JM JJ(RTYPE=0 ICRIT=.1m CAP=.05p RN=8)\n.tran .1p 20p 0 .5p\n")
         # Without requests every node is recorded, which the new engine leaves to the previous one.
         for requests, extension, engine in ((".print V(1) P(2) I(L1)\n", "csv", []), (".print V(1) P(2) I(L1)\n", "dat", ["-b"]),
-                                            (".print V(1) P(2) I(L1)\n", "raw", ["-r"]), ("", "csv", []), ("", "raw", ["-r"])):
+                                            (".print V(1) P(2) I(L1)\n", "raw", ["-r"]), ("", "csv", []), ("", "raw", ["-r"]),
+                                            ("", "dat", ["-a", "0"])):
             with self.subTest(requests=requests, extension=extension, engine=engine), \
                     tempfile.TemporaryDirectory(prefix="progress-", dir=pathlib.Path.cwd()) as tmp:
                 root = pathlib.Path(tmp)
@@ -302,7 +303,7 @@ class CliRegression(unittest.TestCase):
                     text = (root / (name + "." + extension)).read_text()
                     files.append(re.sub(r"^(Title|Date): .*\n", "", text, flags=re.M))
                     shown.append(result.stdout)
-                self.assertIn("P(2)" if extension != "raw" else "P(2) Phase", files[0])
+                self.assertIn("V(2)" if "-a" in engine else "P(2)" if extension != "raw" else "P(2) Phase", files[0])
                 self.assertEqual(files[0], files[1])
                 self.assertNotIn("%", shown[0])
                 for status in ("Simulating", "Writing Output", *([] if requests else ["Formatting Output"])):

@@ -11,10 +11,15 @@
 #include <JoSIM/Rng.hpp>
 #include <JoSIM/Simulation.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <locale>
+#include <sstream>
 #include <stdexcept>
 #include <streambuf>
 #include <string>
@@ -391,6 +396,54 @@ void nonlinear_inductor_models() {
     check("1E-200", "1E-200", 1e100, 4e-100 / 3, 2e-200);
 }
 
+// A program that uses the library may have its own way to write numbers. The output follows it, and has the digits that
+// the faster way for the usual format writes.
+void output_in_another_number_format() {
+    struct Point : std::numpunct<char> { char do_decimal_point() const override { return ';'; } };
+    struct Restore {
+        std::locale global, shown = std::cout.getloc();
+        std::streambuf* buffer = std::cout.rdbuf();
+        ~Restore() { std::locale::global(global); std::cout.rdbuf(buffer); std::cout.imbue(shown); }
+    };
+    auto run = input();
+    run.argMin = false;
+    run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "2"}, std::nullopt}, {{"R1", "N", "0", "3"}, std::nullopt}};
+    JoSIM::Matrix matrix;
+    matrix.create_matrix(run);
+    run.controls = {{"PRINT", "V(N)"}, {"PRINT", "I(R1)"}};
+    JoSIM::find_relevant_traces(run, matrix);
+    run.argMin = true;
+    JoSIM::Simulation simulation(run, matrix);
+    run.argMin = false;
+    const std::locale usual = std::locale::classic(), other(usual, new Point);
+    for (const std::string name : {"library-output.csv", "library-output.dat", "library-output.raw", ""}) {
+        std::string texts[2];
+        for (const int changed : {0, 1}) {
+            run.cli_output_file.reset();
+            if (!name.empty()) { run.cli_output_file.emplace(name); }
+            std::ostringstream shown;
+            {
+                const Restore restore;
+                std::locale::global(changed ? other : usual);
+                std::cout.imbue(changed ? other : usual);
+                std::cout.rdbuf(shown.rdbuf());
+                JoSIM::Output output(run, matrix, simulation);
+            }
+            std::istringstream printed(shown.str());
+            std::ifstream file(name);
+            std::istream& lines = name.empty() ? static_cast<std::istream&>(printed) : file;
+            for (std::string line; std::getline(lines, line);) { if (line.rfind("Date:", 0) != 0) { texts[changed] += line + "\n"; } }
+        }
+        std::remove(name.c_str());
+        const auto written = std::count(texts[1].begin(), texts[1].end(), ';');
+        std::replace(texts[1].begin(), texts[1].end(), ';', '.');
+        const bool found = texts[0].find("6.666667e-01") != std::string::npos || texts[0].find("0.666667") != std::string::npos;
+        if (written < 5 || !found || texts[0] != texts[1]) {
+            throw std::runtime_error("Output in another number format has other digits: " + (name.empty() ? "terminal" : name));
+        }
+    }
+}
+
 void default_phase_history_for_postprocessing() {
     auto run = input();
     run.argAnal = JoSIM::AnalysisType::Phase;
@@ -536,6 +589,7 @@ int main(int argc, char** argv) {
         if (selected == "all" || selected == "model" || selected == "beta") { beta_c_models(); }
         if (selected == "all" || selected == "nonlinear") { nonlinear_inductor_models(); }
         incremental_matrix_values();
+        if (selected == "all" || selected == "output") { output_in_another_number_format(); }
         // Repeated failures exercise solver cleanup; sanitizers check allocations.
         for (int i = 0; i < 8; ++i) {
             if (selected == "all" || selected == "missing") { missing_model(); }
