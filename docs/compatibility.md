@@ -1,11 +1,13 @@
 # Updating
 
-## From JoSIM Turbo 0.1.0 to Josaic 1.0.0
+## From 0.1.0 to 1.0.0
 
-Only the name and the version number are new. The simulator is the same, and so are the command
-`josim-cli`, netlists, options, output files and results. The names of the packages now start with `Josaic`.
-C++ applications that ask for version 0.1.0 in `find_package` have to ask for 1.0.0; the library is still called
-`josim`, with the same ABI.
+The program is now called `josaic` instead of `josim-cli`. Change the name in your scripts, or give
+them [a link with the old one](index.md#timeex-and-other-tools). Netlists, options, output files and results
+stay the same.
+
+The C++ library `josim` and the helper `josim-worker` keep their names, and the ABI is the same. C++
+applications that ask for version 0.1.0 in `find_package` have to ask for 1.0.0.
 
 ## From JoSIM 3.1 to Josaic
 

@@ -44,7 +44,7 @@ VIN        4          0          pwl(0 0 300p 0 302.5p 827.13u 305p 0 600p 0 602
 保存した回路のディレクトリで、展開済みまたはインストール済み CLI を実行します：
 
 ````bash
-josim-cli -o ./ex_jtl_basic.csv ./ex_jtl_basic.cir -V 1
+josaic -o ./ex_jtl_basic.csv ./ex_jtl_basic.cir -V 1
 ````
 
 実行時間はビルドとホストに依存します。`-V 1` で実効内部グリッドを確認できます。下の端末画像は旧版の表示例です。

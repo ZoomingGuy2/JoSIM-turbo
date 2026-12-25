@@ -60,10 +60,10 @@ C++17、C11、CMake/CTest 3.21 以上、Python 3 が必要です。リポジト�
 cmake -S . -B build/dev -DCMAKE_BUILD_TYPE=Release
 cmake --build build/dev --config Release --parallel 4
 ctest --test-dir build/dev -C Release --output-on-failure --timeout 90
-build/dev/josim-cli -o build/example.csv test/ex_dcsfq_jtl_sink.cir
+build/dev/josaic -o build/example.csv test/ex_dcsfq_jtl_sink.cir
 ```
 
-Windows の複数構成ジェネレーターでは `build/dev/Release/josim-cli.exe` を使用します。
+Windows の複数構成ジェネレーターでは `build/dev/Release/josaic.exe` を使用します。
 オフライン準備、共有ライブラリ、インストール済みライブラリの利用は
 [開発手順](../DEVELOPMENT.md) と [C++ API](../API.md) を参照してください。
 既存 C++ アプリケーションは同じ版のヘッダーとライブラリで再コンパイルしてください。
@@ -71,17 +71,17 @@ Windows の複数構成ジェネレーターでは `build/dev/Release/josim-cli.
 
 #### TimExとその他のツール
 
-TimExのようないくつかのツールでは*josim-cli* を*josim*という名前にする必要があります。josimコマンドラインツール(*josim-cli*)は単体で実行可能なので、正しく機能するために特定のJoSIMの名前に依存しているファイルなどはどこにもないことになります。すなわち安全に名前を変えたり（TimExのような）外部ツールで必要な色々な名前の複製を作ったりすることが可能です。
+TimExのようないくつかのツールでは*josaic* を*josim*という名前にする必要があります。コマンドラインツール(*josaic*)は単体で実行可能なので、正しく機能するために特定のJoSIMの名前に依存しているファイルなどはどこにもないことになります。すなわち安全に名前を変えたり（TimExのような）外部ツールで必要な色々な名前の複製を作ったりすることが可能です。
 
 Unixシステムでは以下のようにシンボリックリンクを作ることができます：
 
 ```bash
-sudo ln -s /usr/local/bin/josim-cli /usr/local/bin/josim
+sudo ln -s /usr/local/bin/josaic /usr/local/bin/josim
 ```
 
-ここで最初のパスはソースで、二番目は指し示している先を表しています。シンボリックリンクは単純に他の名前で*josim-cli* を取得可能にしているだけなので、もし*josim-cli*がアップデートされた場合でも、*josim*はその変更を反映しています。
+ここで最初のパスはソースで、二番目は指し示している先を表しています。シンボリックリンクは単純に他の名前で*josaic* を取得可能にしているだけなので、もし*josaic*がアップデートされた場合でも、*josim*はその変更を反映しています。
 
-Windowsの場合は単純に*josim-cli*をリネームするかコピーして新しい名前をつけるのが一番いいです。
+Windowsの場合は単純に*josaic*をリネームするかコピーして新しい名前をつけるのが一番いいです。
 
 ### License
 JoSIMにはMITライセンスが適用されており、これは誰でもソースの再配布が可能・無償利用可能という非常に寛容なライセンスです。MITライセンスでは、MITライセンスと著作権表示がコピーされたソフトウェアに含まれている限りは所有の範囲内での利用を認めています。

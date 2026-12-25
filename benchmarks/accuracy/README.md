@@ -14,7 +14,7 @@ The script runs a netlist at several timesteps and compares each run with the on
 step:
 
 ```sh
-python3 benchmarks/accuracy/timestep.py build/dev/josim-cli test/ex_ksa4bit.cir \
+python3 benchmarks/accuracy/timestep.py build/dev/josaic test/ex_ksa4bit.cir \
   --steps 0.25,0.125,0.05,0.025,0.01,0.0025 -A
 ```
 
@@ -59,7 +59,7 @@ whole run, so a small circuit is enough to compare with a WRspice reference. The
 most 0.98 fs. Twice that step changes the current at 3339 ps by 0.0003 µA.
 
 ```sh
-python3 benchmarks/accuracy/run_accuracy.py build/dev/josim-cli
+python3 benchmarks/accuracy/run_accuracy.py build/dev/josaic
 ```
 
 | Mode | I(3339 ps) (µA) | Absolute error vs WRspice (µA) | RMS 3333–3344 ps (µA) | Descending crossing (ps) |

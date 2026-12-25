@@ -13,8 +13,8 @@ cmake --build build/dev --config Release --parallel 4
 ctest --test-dir build/dev -C Release --output-on-failure --timeout 90
 ```
 
-The executable is `build/dev/josim-cli`. With a multi-configuration generator on
-Windows, use `build/dev/Release/josim-cli.exe`.
+The executable is `build/dev/josaic`. With a multi-configuration generator on
+Windows, use `build/dev/Release/josaic.exe`.
 
 On Windows, add `-T ClangCL` to the first command to build with Clang, like the
 release package. Clang is part of Visual Studio ("C++ Clang tools for Windows").
@@ -85,11 +85,11 @@ The installed executable finds shared JoSIM relative to its installation.
 Windows applications using the shared library must make the installation's
 `bin` directory available to the DLL loader.
 
-For repeated local trials, build `josim-worker` alongside `josim-cli` with
+For repeated local trials, build `josim-worker` alongside `josaic` with
 `cmake --build build/dev --config Release --target josim-worker`. The worker
 uses a binary stdin/stdout protocol for compatible clients such as qCS. Use a
 worker and CLI built from the same revision. For direct netlist simulation,
-use `josim-cli`.
+use `josaic`.
 
 ## Tests and coverage
 

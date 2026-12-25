@@ -71,7 +71,7 @@ Josaic in every digit shown. The 4-bit adder has transmission lines and follows
 A late pulse also causes the largest voltage errors, because its edges are steep. In the
 multiply–accumulate unit the clock pulse leaves 1.4 ps late, 1.05 ns after it entered:
 
-![The clock output of the RSFQ multiply–accumulate unit at several timesteps](img/turbo_timestep.png)
+![The clock output of the RSFQ multiply–accumulate unit at several timesteps](img/timestep.png)
 
 **LC ladders need a small step.** This unit is worse at 0.25 ps than the square law predicts. It models its
 passive lines by LC ladders with a delay of about 0.3 ps per section, √(LC), and a step of 0.25 ps
@@ -88,7 +88,7 @@ step in the netlist:
 | 4-bit Kogge–Stone adder | 0.25 ps, 2.53 s | 159 fs | 0.005 ps, 2.06 s | 0.009 fs | 10,000× |
 | Partial-product generator | 0.25 ps, 5.62 s | 49.3 fs | 0.0039 ps, 5.25 s | 0.041 fs | 1,000× |
 | JTL string | 0.25 ps, 4.57 s | 88.6 fs | 0.0039 ps, 1.37 s | 0.040 fs | 2,000× |
-| Multiply–accumulate unit | 0.25 ps, 57.7 s | 1,362 fs | 0.01 ps, 44.7 s | 1.24 fs | 1,000× |
+| Multiply–accumulate unit | 0.25 ps, 54.4 s | 1,362 fs | 0.01 ps, 44.7 s | 1.24 fs | 1,000× |
 | Multiplexer | 0.1 ps, 6.79 s | 34.1 fs | 0.0031 ps, 3.78 s | 0.038 fs | 800× |
 | 8-bit Kogge–Stone adder | 0.02 ps, 189 s | 1.02 fs | 0.0025 ps, 46.8 s | 0.016 fs | 60× |
 
@@ -226,8 +226,8 @@ runs a netlist at several steps and prints a table like those above. It is a sin
 Python 3 and nothing else, and it writes nothing next to your netlist:
 
 ```sh
-python3 timestep.py josim-cli my_circuit.cir
-python3 timestep.py josim-cli my_circuit.cir --steps 0.25,0.1,0.05,0.01 -A
+python3 timestep.py josaic my_circuit.cir
+python3 timestep.py josaic my_circuit.cir --steps 0.25,0.1,0.05,0.01 -A
 ```
 
 Choose the largest step whose error you can live with. Compare it with what matters in your
@@ -237,8 +237,8 @@ step draws other noise.
 
 ## How this was measured
 
-- JoSIM 3.1.0 is the official Linux binary. Josaic was measured as version 0.1.0, the same simulator under its
-  old name: the errors come from a build with GCC 16.2.1, the times from the Linux package for download. At the
+- JoSIM 3.1.0 is the official Linux binary. Josaic was measured as version 0.1.0, which has the same
+  engine as version 1.0.0: the errors come from a build with GCC 16.2.1, the times from the Linux package for download. At the
   timesteps of the netlists both write the same files, byte for byte.
 - The longest runs of Josaic (the multiply–accumulate unit at 0.01 ps, the 8-bit adder at 0.0025 ps and the AQFP adder at 0.02 to 0.0025 ps)
   were timed while other programs ran on other cores. Alone they are a few percent faster.

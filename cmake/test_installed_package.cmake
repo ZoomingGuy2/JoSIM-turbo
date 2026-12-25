@@ -55,5 +55,5 @@ if(WIN32)
   # DLL discovery for this test process only; no machine/user PATH changes.
   set(ENV{PATH} "${prefix}/bin;$ENV{PATH}")
 endif()
-run_checked("${prefix}/bin/josim-cli${executable_suffix}" -v)
+run_checked("${prefix}/bin/josaic${executable_suffix}" -v)
 run_checked("${CMAKE_CTEST_COMMAND}" --test-dir "${consumer_build}" -C "${TEST_CONFIG}" --output-on-failure)

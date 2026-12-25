@@ -12,17 +12,17 @@ JoSIM requires an input file that follows the syntax as stipulated in the [Synta
 
 This input file does not require a specific extension, but a `.cir` extension is recommended to fit with universal circuit simulation standards. 
 
-Additionally, JoSIM allows the user the capability to feed input from standard input using the `-i` switch when running **josim-cli**. This command instructs JoSIM to read input from the command line, line by line, until the `.end` control card is received. This is ideal in a case where the output from another program is piped to **josim-cli**.
+Additionally, JoSIM allows the user the capability to feed input from standard input using the `-i` switch when running **josaic**. This command instructs JoSIM to read input from the command line, line by line, until the `.end` control card is received. This is ideal in a case where the output from another program is piped to **josaic**.
 
 ## CLI Options
 
-When **josim-cli** is used, JoSIM needs to check and handle any command line options that the user provided before continuing to [parse the input](#parse-input). 
+When **josaic** is used, JoSIM needs to check and handle any command line options that the user provided before continuing to [parse the input](#parse-input). 
 
 A CLI Options object is created from the handled command line options and fed to the input parser along with the input data.
 
 A list of available command line options can be displayed using the `-h`, but each command what action is performed by it is discussed here.
 
-Run `josim-cli -h` for the current option list. Long option names are lowercase,
+Run `josaic -h` for the current option list. Long option names are lowercase,
 for example `--analysis=0`, `--verbose=1` and `--sanity`. The short verbose
 option is uppercase `-V`.
 
@@ -73,7 +73,7 @@ outputs are not muted by `-m`. Level `0` disables verbose output.
 
 ### Version (-v):
 
-Only displays the version string for **josim-cli** and then exits. This string is always displayed by default for any command. This command, however, only displays the version string.
+Only displays the version string for **josaic** and then exits. This string is always displayed by default for any command. This command, however, only displays the version string.
 
 ### Solver (-x):
 

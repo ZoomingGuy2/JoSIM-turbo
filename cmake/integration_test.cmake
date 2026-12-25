@@ -10,7 +10,7 @@ function(add_integration_test)
 
   set(TEST_BUILD_DIR "${PROJECT_BINARY_DIR}/tests/integration/${TEST_NAME}")
 
-  set(JOSIM_COMMAND josim-cli)
+  set(JOSIM_COMMAND josaic)
 
   set(JOSIM_COMMAND ${JOSIM_COMMAND} "-m" "1")
 

@@ -54,9 +54,9 @@ and compares them with the weak-noise approximation.
 From the repository root, with a built simulator:
 
 ```bash
-build/dev/josim-cli -m 1 -V 1 -a 1 -o build/squid-noise.csv test/comp/squid_noise.cir
+build/dev/josaic -m 1 -V 1 -a 1 -o build/squid-noise.csv test/comp/squid_noise.cir
 python3 -B tools/qualify_squid_noise.py \
-  --binary build/dev/josim-cli --output artifacts/squid-noise
+  --binary build/dev/josaic --output artifacts/squid-noise
 ```
 
 Install the optional scientific dependencies described in the

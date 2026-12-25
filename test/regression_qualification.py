@@ -33,12 +33,12 @@ class QualificationRegression(unittest.TestCase):
             content = b"fixture, never executed"
             manifest = {"project": "Josaic", "version": "3.0.0", "target": target,
                         "source": {"revision": revision, "dirty": False}, "tests": {"status": "passed"},
-                        "files": [{"path": "bin/josim-cli", "size": len(content),
+                        "files": [{"path": "bin/josaic", "size": len(content),
                                    "sha256": hashlib.sha256(content).hexdigest()}]}
             encoded = json.dumps(manifest).encode()
             buffer = io.BytesIO()
             with tarfile.open(fileobj=buffer, mode="w:gz") as stream:
-                for filename, data in [("bin/josim-cli", content), ("MANIFEST.json", encoded)]:
+                for filename, data in [("bin/josaic", content), ("MANIFEST.json", encoded)]:
                     entry = tarfile.TarInfo(filename);entry.size = len(data);entry.mode = 0o644
                     stream.addfile(entry, io.BytesIO(data))
             downloads = {archive: buffer.getvalue(), name + ".manifest.json": encoded}
@@ -58,7 +58,7 @@ class QualificationRegression(unittest.TestCase):
                  mock.patch.dict("os.environ", {"JOSIM_GITHUB_API_TOKEN": "fixture-only"}):
                 result = prepare(root / "work", tag, revision, target)
             self.assertEqual(result["status"], "prepared")
-            self.assertEqual((root / "work/payload/bin/josim-cli").read_bytes(), content)
+            self.assertEqual((root / "work/payload/bin/josaic").read_bytes(), content)
             output = root / "wrong-request.json"
             command = [sys.executable, "-B", str(pathlib.Path(__file__).resolve().parents[1] / "tools/verify_release.py"),
                        "--tag", tag, "--revision", revision, "--target", "windows-x64",
@@ -87,11 +87,11 @@ class QualificationRegression(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="public-payload-") as temp:
             root = pathlib.Path(temp)
             (root / "bin").mkdir()
-            (root / "bin/josim-cli").write_bytes(b"fixture executable, never run")
-            content = (root / "bin/josim-cli").read_bytes()
+            (root / "bin/josaic").write_bytes(b"fixture executable, never run")
+            content = (root / "bin/josaic").read_bytes()
             manifest = {"project": "Josaic", "version": "3.0.0", "target": "linux-x64-rhel6",
                         "source": {"revision": "a" * 40, "dirty": False}, "tests": {"status": "passed"},
-                        "files": [{"path": "bin/josim-cli", "size": len(content), "sha256": hashlib.sha256(content).hexdigest()}]}
+                        "files": [{"path": "bin/josaic", "size": len(content), "sha256": hashlib.sha256(content).hexdigest()}]}
 
             def check(value):
                 data = json.dumps(value).encode()
@@ -130,10 +130,10 @@ class QualificationRegression(unittest.TestCase):
             root = pathlib.Path(temp)
             (root / "archive").write_bytes(b"fixture archive")
             (root / "payload/bin").mkdir(parents=True)
-            (root / "payload/bin/josim-cli").write_bytes(b"never executed")
+            (root / "payload/bin/josaic").write_bytes(b"never executed")
             manifest = {"project": "Josaic", "version": "3.0.0", "target": "linux-x64-rhel6",
                         "source": {"revision": "a" * 40, "dirty": False}, "tests": {"status": "passed"},
-                        "files": [{"path": "bin/josim-cli", "size": 14,
+                        "files": [{"path": "bin/josaic", "size": 14,
                                    "sha256": hashlib.sha256(b"never executed").hexdigest()}]}
             data = json.dumps(manifest).encode()
             (root / "sidecar").write_bytes(data)

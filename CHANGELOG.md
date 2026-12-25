@@ -2,12 +2,13 @@
 
 ## 1.0.0
 
-- JoSIM Turbo is now called Josaic, from *Josephson* and *mosaic*. The simulator is the one of 0.1.0; in the
-  program only the version number has changed. The command `josim-cli`, the C++ library `josim`,
-  netlists, options, output files and results stay the same.
+- New name: Josaic, from *Josephson* and *mosaic*. The program is now called `josaic` instead of `josim-cli`, so
+  it can be installed next to the original JoSIM. In scripts only this name has to change: options, netlists,
+  output files and results are those of 0.1.0.
 - The names of the packages start with `Josaic`, for example `Josaic-v1.0.0-windows-x64.zip`.
-- C++ applications that ask for version 0.1.0 in `find_package(josim …)` have to ask for 1.0.0. The
-  shared-library ABI is still version 13.
+- The C++ library `josim` and the helper `josim-worker` for persistent clients keep their names. C++ applications
+  that ask for version 0.1.0 in `find_package(josim …)` have to ask for 1.0.0. The shared-library ABI is still
+  version 13.
 
 ## 0.1.0
 
@@ -66,7 +67,7 @@
 - Fixed wrong printed currents of coupled inductors. When a printed coil was
   coupled to one that was not printed, and that one to a third, its current was
   wrong in most samples. Voltages, phases and the simulation itself were not
-  affected. All earlier Turbo releases have this error; stock JoSIM does not.
+  affected. All earlier releases of this fork have this error; stock JoSIM does not.
 - Fixed a capacitor in a subcircuit that was merged with a parallel one, and
   could then not be printed, when it was requested with `.` as the separator.
 - Fixed "Non-finite solution" in reference mode on some large circuits. KLU's

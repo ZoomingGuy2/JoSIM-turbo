@@ -263,7 +263,7 @@ def package(stage, artifact_dir, build, name, manifest):
             raise RuntimeError("Packaged payload hash mismatch: " + item["path"])
     deck = extracted / "package-smoke.cir"
     deck.write_text("V1 1 0 DC 1\nR1 1 0 1k\n.tran 1p 5p DST\n.print V(1)\n.end\n")
-    executable = extracted / "bin" / ("josim-cli.exe" if extension == ".zip" else "josim-cli")
+    executable = extracted / "bin" / ("josaic.exe" if extension == ".zip" else "josaic")
     command([executable, "-m", "1", "-o", "smoke.csv", deck], log=build / "package-smoke.log", cwd=extracted)
     with (extracted / "smoke.csv").open() as stream:
         rows = list(csv.reader(stream))
@@ -364,7 +364,7 @@ def main():
         match = re.fullmatch(r"([^/#:=][^:=]*):[^=]*=(.*)", line)
         if match:
             cache[match.group(1)] = match.group(2)
-    binary = stage / "bin" / ("josim-cli.exe" if os.name == "nt" else "josim-cli")
+    binary = stage / "bin" / ("josaic.exe" if os.name == "nt" else "josaic")
     abi = inspect_binary(binary, target, cache)
     if jemalloc_runtime is not None and target["system"] == "Linux":
         bundled_name = jemalloc_runtime.name

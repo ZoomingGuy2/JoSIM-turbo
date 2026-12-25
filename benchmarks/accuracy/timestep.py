@@ -29,7 +29,7 @@ def seconds(text):
 
 
 def program(text):
-    """A program given by its path or, like josim-cli, by a name that the shell would find."""
+    """A program given by its path or, like josaic, by a name that the shell would find."""
     found = shutil.which(text)
     if not found:
         raise argparse.ArgumentTypeError(f"cannot run '{text}': no such program")
@@ -180,12 +180,12 @@ def show(value, unit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("binary", type=program, help="josim-cli, or the path to it")
+    parser.add_argument("binary", type=program, help="josaic, or the path to it")
     parser.add_argument("netlist", type=Path)
     parser.add_argument("--steps", help="timesteps in ps, separated by commas; the smallest is the reference "
                                         "(default: the step of the netlist and 1/2, 1/4, 1/8, 1/16 and 1/64 of it)")
     parser.add_argument("--stock", type=program, metavar="BINARY",
-                        help="also run this josim-cli, for example the original JoSIM, at the step of the netlist")
+                        help="also run another program, for example the josim-cli of JoSIM, at the step of the netlist")
     parser.add_argument("-A", "--accuracy", action="store_true",
                         help="also run each step with exact line delays (-A), except the smallest")
     parser.add_argument("--window", type=float, default=3.0,
@@ -200,7 +200,7 @@ def main():
     steps = sorted(set(steps), reverse=True)
     if len(steps) < 2:
         parser.error("give at least two timesteps")
-    runs = [("Turbo" if args.stock else "", args.binary, [], step) for step in steps]
+    runs = [("Josaic" if args.stock else "", args.binary, [], step) for step in steps]
     if args.accuracy:
         runs += [("-A", args.binary, ["-A"], step) for step in steps[:-1]]
     if args.stock:

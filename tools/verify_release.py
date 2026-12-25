@@ -194,7 +194,7 @@ def execute(work, result, output):
         raise RuntimeError("Prepared archive changed before native execution")
     payload = work / "payload"
     verify_payload(payload, (work / result["manifest"]).read_bytes(), result["tag"], result["revision"], target)
-    binary = payload / "bin" / ("josim-cli.exe" if target == "windows-x64" else "josim-cli")
+    binary = payload / "bin" / ("josaic.exe" if target == "windows-x64" else "josaic")
     binary_digest = sha256(binary)
     root = pathlib.Path(__file__).resolve().parent.parent
     result["verification_source"] = source_identity(root, None)

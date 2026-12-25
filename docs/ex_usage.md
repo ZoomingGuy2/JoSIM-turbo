@@ -45,7 +45,7 @@ The simulation executes for a total of 1000ps and produces a result every 0.25ps
 From the directory containing this circuit, run an extracted or installed CLI:
 
 ````bash
-josim-cli -o ./ex_jtl_basic.csv ./ex_jtl_basic.cir -V 1
+josaic -o ./ex_jtl_basic.csv ./ex_jtl_basic.cir -V 1
 ````
 
 Runtime depends on the build and host. `-V 1` reports the effective internal grid. The terminal image below is an illustration from an earlier version.

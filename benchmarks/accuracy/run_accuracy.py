@@ -78,7 +78,7 @@ def summarize(rows, reference):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=Path, help="path to josim-cli")
+    parser.add_argument("binary", type=Path, help="path to josaic")
     parser.add_argument("--check", action="store_true", help="fail if accuracy does not improve")
     args = parser.parse_args()
     binary = args.binary.resolve()

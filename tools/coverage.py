@@ -131,7 +131,7 @@ def main():
         raise RuntimeError("No execution profiles were produced")
     profile = output / "coverage.profdata"
     run([args.llvm_profdata, "merge", "-sparse", *raw, "-o", profile], "merge.log")
-    executable = build / "josim-cli"
+    executable = build / "josaic"
     regressions = sorted(path for path in (build / "test").glob("josim-*-regression") if path.is_file())
     options = [executable, *["-object=" + str(path) for path in regressions], "-instr-profile=" + str(profile)]
     run([args.llvm_cov, "export", *options, *files], "coverage.json")

@@ -24,7 +24,7 @@ tokens_t CliOptions::argv_to_tokens(const int64_t& argc, const char** argv) {
         Errors::cli_errors(CLIErrors::TOO_FEW_ARGUMENTS);
     }
     tokens_t tokens(argc - 1);
-    // Loop through arguments, starting at 1 (0 is josim-cli)
+    // Loop through arguments, starting at 1 (0 is josaic)
     for (int64_t i = 1; i < argc; ++i) {
         // Add the arguments at the appropriate position
         tokens.at(i - 1) = std::string(argv[i]);
@@ -232,8 +232,8 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
 void CliOptions::display_help() {
     // Format the help interface
     // Preamble
-    std::cout << "JoSIM help interface\n";
-    std::cout << "====================\n";
+    std::cout << "Josaic help interface\n";
+    std::cout << "=====================\n";
     // Analysis type
     // ---------------------------------------------------------------------------
     std::cout << std::setw(16) << std::left << "-a" << std::setw(3) << std::left << "|"
@@ -294,29 +294,29 @@ void CliOptions::display_help() {
     // Verbose switch
     // ---------------------------------------------------------------------------
     std::cout << std::setw(16) << std::left << "-V" << std::setw(3) << std::left << "|"
-              << "Runs JoSIM in verbose mode." << std::endl;
+              << "Runs Josaic in verbose mode." << std::endl;
     std::cout << std::setw(16) << std::left << "--verbose=" << std::setw(3) << std::left << "|"
               << "Default level 1; 0 disables verbosity; 2 and 3 add detail." << std::endl;
     std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
     // Version info
     // ---------------------------------------------------------------------------
     std::cout << std::setw(16) << std::left << "-v" << std::setw(3) << std::left << "|"
-              << "Displays the JoSIM version info only." << std::endl;
+              << "Displays the Josaic version info only." << std::endl;
     std::cout << std::setw(16) << std::left << "--version" << std::setw(3) << std::left << "|"
               << " " << std::endl;
     std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
 
     // ---------------------------------------------------------------------------
     std::cout << std::endl;
-    std::cout << "Example command: josim -o ./output.csv test.cir" << std::endl;
+    std::cout << "Example command: josaic -o ./output.csv test.cir" << std::endl;
     std::cout << std::endl;
     exit(0);
 }
 
 void CliOptions::version_info() {
     std::cout << std::endl;
-    std::cout << "JoSIM: Josephson Junction Superconductive SPICE Circuit Simulator" << std::endl;
-    std::cout << "Copyright (C) 2020 by Johannes Delport (jdelport@sun.ac.za)" << std::endl;
+    std::cout << "Josaic: Josephson Junction Superconductive SPICE Circuit Simulator" << std::endl;
+    std::cout << "Based on JoSIM, Copyright (C) 2020 by Johannes Delport (jdelport@sun.ac.za)" << std::endl;
     std::cout << "v" << VERSION << "." << GIT_COMMIT_HASH << " compiled on " << __DATE__ << " at " << __TIME__
               << std::endl;
 #ifndef NDEBUG

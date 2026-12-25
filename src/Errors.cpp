@@ -29,22 +29,22 @@ void Errors::cli_errors(CLIErrors errorCode, string_o message) {
             throw std::runtime_error(formattedMessage);
         case CLIErrors::TOO_FEW_ARGUMENTS:
             formattedMessage += "Missing input arguments\n";
-            formattedMessage += "Usage: josim [options] input_netlist\n\n";
+            formattedMessage += "Usage: josaic [options] input_netlist\n\n";
             formattedMessage += "For further help use the -h switch";
             throw std::runtime_error(formattedMessage);
         case CLIErrors::INVALID_ANALYSIS:
             formattedMessage += "Invalid analysis type specified. 0 - Voltage, 1 - Phase.\n";
-            formattedMessage += "Usage: josim [options] input_netlist\n\n";
+            formattedMessage += "Usage: josaic [options] input_netlist\n\n";
             formattedMessage += "For further help use the -h switch";
             throw std::runtime_error(formattedMessage);
         case CLIErrors::INVALID_SOLVER:
             formattedMessage += "Solver selection has been retired. KLU is the supported solver.\n";
-            formattedMessage += "Usage: josim [options] input_netlist\n\n";
+            formattedMessage += "Usage: josaic [options] input_netlist\n\n";
             formattedMessage += "For further help use the -h switch";
             throw std::runtime_error(formattedMessage);
         case CLIErrors::INVALID_INTEGRATION:
             formattedMessage += "Invalid integration method specified. 0 - Trapezoidal, 1 - Gear.\n";
-            formattedMessage += "Usage: josim [options] input_netlist\n\n";
+            formattedMessage += "Usage: josaic [options] input_netlist\n\n";
             formattedMessage += "For further help use the -h switch";
             throw std::runtime_error(formattedMessage);
         case CLIErrors::NO_ANALYSIS:
@@ -70,7 +70,7 @@ void Errors::cli_errors(CLIErrors errorCode, string_o message) {
             break;
         case CLIErrors::INVALID_CONVENTION:
             formattedMessage += "Invalid subcircuit convention specified. 0 - JSIM, 1 - WRspice.\n";
-            formattedMessage += "Usage: josim [options] input_netlist\n\n";
+            formattedMessage += "Usage: josaic [options] input_netlist\n\n";
             formattedMessage += "For further help use the -h switch";
             throw std::runtime_error(formattedMessage);
         case CLIErrors::INPUT_SAME_OUTPUT:
@@ -91,7 +91,7 @@ void Errors::cli_errors(CLIErrors errorCode, string_o message) {
             break;
         case CLIErrors::INVALID_MINIMAL:
             formattedMessage += "Invalid minimal output specified. 0 - Off, 1 - On.\n";
-            formattedMessage += "Usage: josim [options] input_netlist\n\n";
+            formattedMessage += "Usage: josaic [options] input_netlist\n\n";
             formattedMessage += "For further help use the -h switch";
             throw std::runtime_error(formattedMessage);
         default:

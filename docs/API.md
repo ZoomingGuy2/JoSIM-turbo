@@ -12,7 +12,7 @@ target_link_libraries(my_simulator PRIVATE josim::josim)
 
 Use headers and libraries from the same installation. Shared libraries use ABI
 version 13 in this release. Applications built for an earlier ABI must be rebuilt;
-these include JoSIM Turbo up to 0.0.4 (ABI 12) and upstream JoSIM 3.1 (ABI 4).
+these include versions up to 0.0.4 (ABI 12) and upstream JoSIM 3.1 (ABI 4).
 
 ## Running a circuit
 

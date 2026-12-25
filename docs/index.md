@@ -1,10 +1,9 @@
 # Josaic - Superconducting Circuit Simulator
 
 This is the manual of [Josaic](https://github.com/ZoomingGuy2/Josaic), a fork of
-[JoSIM](https://github.com/JoeyDelp/JoSIM) with a faster engine. Up to version 0.1.0 it was called
-JoSIM Turbo. Netlists, options and output files are those of JoSIM 3.1, and so is most of this
-manual: what it says about JoSIM applies to Josaic too. The pages [Runtime and Memory](performance.md) and
-[Accuracy](accuracy.md) describe what is different.
+[JoSIM](https://github.com/JoeyDelp/JoSIM) with a faster engine. Netlists, options and output files are
+those of JoSIM 3.1, and so is most of this manual: what it says about JoSIM applies to Josaic too. The pages
+[Runtime and Memory](performance.md) and [Accuracy](accuracy.md) describe what is different.
 
 Downloads are available from [GitHub Releases](https://github.com/ZoomingGuy2/Josaic/releases).
 For source builds, see [Building JoSIM](DEVELOPMENT.md). The
@@ -60,7 +59,7 @@ full path. The archive includes the C++ library and headers.
 For example, from the repository root with a local build:
 
 ```bash
-build/dev/josim-cli -o build/example.csv test/ex_dcsfq_jtl_sink.cir
+build/dev/josaic -o build/example.csv test/ex_dcsfq_jtl_sink.cir
 ```
 
 On multi-configuration Windows builds the executable is under
@@ -78,17 +77,17 @@ Further guides:
 
 #### TimeEx and other tools
 
-Some tools, such as TimEx, require *josim-cli* to be named *josim*. Since the josim command line executable (*josim-cli*) is a singular executable, this means that there are no files that rely on its specific naming for JoSIM to function correctly. It can thus safely be renamed or copies made thereof with varying names as required by external tools (such as TimEx).
+Some tools, such as TimEx, start a program called *josim*, and scripts written for JoSIM start *josim-cli*. The program of Josaic is called *josaic*. It has the same options and does not depend on its name, so you can give such a tool a link with the name that it expects.
 
 Under Unix systems a symbolic link can be established through:
 
 ```bash
-sudo ln -s /usr/local/bin/josim-cli /usr/local/bin/josim
+sudo ln -s /usr/local/bin/josaic /usr/local/bin/josim
 ```
 
-Where the first path is the source and the second is the destination. If *josim-cli* is updated *josim* will reflect this since the symbolic link simply makes *josim-cli* obtainable through another name.
+Where the first path is the source and the second is the destination. If *josaic* is updated *josim* will reflect this since the symbolic link simply makes *josaic* obtainable through another name.
 
-On Windows it is best to simply rename *josim-cli* or to make a copy thereof with a new name.
+On Windows it is best to make a copy of *josaic.exe* with the other name.
 
 ### License
 

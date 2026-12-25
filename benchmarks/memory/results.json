@@ -5,7 +5,7 @@
     "clock": "governor powersave, 2.69 GHz measured; see clock_ghz of each run",
     "system": "Linux 7.3.7, 31 GiB of memory",
     "stock": "JoSIM 3.1.0, official Linux x86-64 binary, SHA-256 62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8",
-    "turbo": "JoSIM Turbo 0.1.0; \"build\" names the build of each case"
+    "josaic": "Josaic, version 0.1.0; \"build\" names the build of each case"
   },
   "cases": {
     "mux": {
@@ -50,7 +50,7 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
         "seconds": 0.206409,
         "rss_kb": 31644,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -138,7 +138,7 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
         "seconds": 0.110026,
         "rss_kb": 51460,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -228,7 +228,7 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
         "seconds": 0.246744,
         "rss_kb": 55212,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -316,7 +316,7 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
         "seconds": 0.0672063,
         "rss_kb": 37792,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -406,7 +406,7 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
         "seconds": 0.173529,
         "rss_kb": 63060,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -482,7 +482,7 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
         "seconds": 1.62615,
         "rss_kb": 93280,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -537,7 +537,7 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
         "seconds": 5.81361,
         "rss_kb": 94126.0,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -577,7 +577,32 @@
           }
         ]
       },
-      "turbo": {
+      "josaic": {
+        "seconds": 7.061,
+        "rss_kb": 191437,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "note": "other programs were running on other cores; output byte-identical to that of own_build",
+        "runs": [
+          {
+            "seconds": 7.06,
+            "rss_kb": 192717,
+            "clock_ghz": 2.69,
+            "other_cores": 9.36
+          },
+          {
+            "seconds": 7.062,
+            "rss_kb": 190157,
+            "clock_ghz": 2.68,
+            "other_cores": 9.35
+          }
+        ]
+      },
+      "rss_reduction_percent": 98.3315,
+      "speedup": 32.6581,
+      "largest_difference": {
+        "A": 2e-11
+      },
+      "own_build": {
         "seconds": 6.79364,
         "rss_kb": 179812,
         "build": "GCC 16.2.1, Release build with jemalloc",
@@ -601,15 +626,10 @@
             "clock_ghz": 2.69163
           }
         ]
-      },
-      "rss_reduction_percent": 98.4328,
-      "speedup": 33.9434,
-      "largest_difference": {
-        "A": 2e-11
       }
     },
     "aqfp_full": {
-      "turbo": {
+      "josaic": {
         "seconds": 16.2038,
         "rss_kb": 259728,
         "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
@@ -627,10 +647,10 @@
     }
   },
   "portable_build": {
-    "note": "Turbo built without the AVX2 parts, that is, with the previous engine and portable code; GCC 16.2.1",
+    "note": "Josaic built without the AVX2 parts, that is, with the previous engine and portable code; GCC 16.2.1",
     "cases": {
       "mux": {
-        "turbo": {
+        "josaic": {
           "seconds": 0.900903,
           "rss_kb": 28088,
           "runs": [
@@ -656,7 +676,7 @@
         }
       },
       "ksa4bit": {
-        "turbo": {
+        "josaic": {
           "seconds": 0.551248,
           "rss_kb": 42520,
           "runs": [
@@ -682,7 +702,7 @@
         }
       },
       "ksa4bit_noise": {
-        "turbo": {
+        "josaic": {
           "seconds": 1.22205,
           "rss_kb": 58608,
           "runs": [
@@ -708,7 +728,7 @@
         }
       },
       "jtl_string": {
-        "turbo": {
+        "josaic": {
           "seconds": 0.997306,
           "rss_kb": 36600,
           "runs": [
@@ -734,7 +754,7 @@
         }
       },
       "gen_pp_ipht": {
-        "turbo": {
+        "josaic": {
           "seconds": 1.23484,
           "rss_kb": 54664,
           "runs": [
@@ -760,7 +780,7 @@
         }
       },
       "mac_mcm": {
-        "turbo": {
+        "josaic": {
           "seconds": 11.0164,
           "rss_kb": 75112,
           "runs": [
@@ -787,7 +807,7 @@
       }
     },
     "same_session": {
-      "note": "JoSIM 3.1.0 and the normal build of Turbo with GCC 16.2.1, measured together with the portable build",
+      "note": "JoSIM 3.1.0 and the normal build of Josaic with GCC 16.2.1, measured together with the portable build",
       "cases": {
         "mux": {
           "stock": {
@@ -826,7 +846,7 @@
               }
             ]
           },
-          "turbo": {
+          "josaic": {
             "seconds": 0.221585,
             "rss_kb": 31772,
             "runs": [
@@ -903,7 +923,7 @@
               }
             ]
           },
-          "turbo": {
+          "josaic": {
             "seconds": 0.100822,
             "rss_kb": 46068,
             "runs": [
@@ -982,7 +1002,7 @@
               }
             ]
           },
-          "turbo": {
+          "josaic": {
             "seconds": 0.23672,
             "rss_kb": 49812,
             "runs": [
@@ -1059,7 +1079,7 @@
               }
             ]
           },
-          "turbo": {
+          "josaic": {
             "seconds": 0.0605018,
             "rss_kb": 41108,
             "runs": [
@@ -1138,7 +1158,7 @@
               }
             ]
           },
-          "turbo": {
+          "josaic": {
             "seconds": 0.151352,
             "rss_kb": 60476,
             "runs": [
@@ -1205,7 +1225,7 @@
               }
             ]
           },
-          "turbo": {
+          "josaic": {
             "seconds": 1.64059,
             "rss_kb": 93924,
             "runs": [
@@ -1238,7 +1258,7 @@
       }
     }
   },
-  "stock_with_the_compiler_of_turbo": {
+  "stock_with_the_compiler_of_josaic": {
     "note": "JoSIM 3.1.0 built from commit 098537c with GCC 16.2.1: \"gcc16\" with -O3, \"gcc16-native\" with -O3 -march=native",
     "cases": {
       "ksa4": {
@@ -1266,7 +1286,7 @@
             "clock_ghz": 2.6982
           }
         ],
-        "turbo": [
+        "josaic": [
           {
             "seconds": 0.100388,
             "rss_kb": 44268,
@@ -1300,7 +1320,7 @@
             "clock_ghz": 2.68989
           }
         ],
-        "turbo": [
+        "josaic": [
           {
             "seconds": 0.060139,
             "rss_kb": 41260,
@@ -1334,7 +1354,7 @@
             "clock_ghz": 2.68923
           }
         ],
-        "turbo": [
+        "josaic": [
           {
             "seconds": 0.151243,
             "rss_kb": 60144,
@@ -1368,7 +1388,7 @@
             "clock_ghz": 2.69245
           }
         ],
-        "turbo": [
+        "josaic": [
           {
             "seconds": 0.218599,
             "rss_kb": 32332,
@@ -1392,7 +1412,7 @@
             "clock_ghz": 2.4051
           }
         ],
-        "turbo": [
+        "josaic": [
           {
             "seconds": 1.63395,
             "rss_kb": 97920,
@@ -1412,7 +1432,7 @@
     }
   },
   "packages_on_other_computers": {
-    "note": "Packages of both programs on the test computers of GitHub, seconds: the fastest and the median of seven runs, or of three for JoSIM 3.1.0 on Linux and Windows. If a computer was measured twice, this is the run in which JoSIM was faster. \"previous\" is Turbo with -b.",
+    "note": "Packages of both programs on the test computers of GitHub, seconds: the fastest and the median of seven runs, or of three for JoSIM 3.1.0 on Linux and Windows. If a computer was measured twice, this is the run in which JoSIM was faster. \"previous\" is Josaic with -b.",
     "computers": {
       "linux-x64-rhel6": {
         "processor": "AMD EPYC 7763 64-Core Processor",
@@ -1722,32 +1742,32 @@
     }
   },
   "not_covered_by_the_new_engine": {
-    "note": "seconds, the faster of two runs; build of Turbo: GCC 16.2.1, Release build with jemalloc",
+    "note": "seconds, the faster of two runs; build of Josaic: GCC 16.2.1, Release build with jemalloc",
     "cases": {
       "JTL, voltage mode": {
         "stock": 6.20278,
-        "turbo": 4.71166
+        "josaic": 4.71166
       },
       "KSA4, voltage mode": {
         "stock": 3.30325,
-        "turbo": 2.49041
+        "josaic": 2.49041
       },
       "KSA4, one noise source": {
         "stock": 2.53077,
-        "turbo": 1.48861
+        "josaic": 1.48861
       },
       "KSA4, one controlled source": {
         "stock": 2.52297,
-        "turbo": 1.49133
+        "josaic": 1.49133
       },
       "KSA4, nothing printed": {
         "stock": 13.7762,
-        "turbo": 6.15446
+        "josaic": 6.15446
       }
     }
   },
   "small_steps": {
-    "note": "Turbo at other timesteps; the key is circuit:timestep in ps, and :A means exact line delays. Runs with a \"note\" were made while other programs ran on other cores.",
+    "note": "Josaic at other timesteps; the key is circuit:timestep in ps, and :A means exact line delays. Runs with a \"note\" were made while other programs ran on other cores.",
     "cases": {
       "genpp:0.00390625": {
         "seconds": 5.24701,

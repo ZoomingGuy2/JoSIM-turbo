@@ -18,5 +18,5 @@ build/science/bin/python -B tools/qualify_buffer.py \
 ctest --test-dir build/dev -R regression::buffer --output-on-failure --no-tests=error
 ```
 
-Add `--binary build/dev/josim-cli --plot` to compare JoSIM waveforms and produce
+Add `--binary build/dev/josaic --plot` to compare JoSIM waveforms and produce
 PNG/PDF plots. Review changes to the generator, data and tolerances together.

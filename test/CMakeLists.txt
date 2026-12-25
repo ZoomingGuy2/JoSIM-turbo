@@ -234,19 +234,19 @@ if(BUILD_TESTING)
   set_tests_properties(regression::qualification PROPERTIES TIMEOUT 30)
   add_test(NAME regression::gate
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/regression_gate.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::gate PROPERTIES TIMEOUT 90)
   add_test(NAME regression::cli
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/regression_cli.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::cli PROPERTIES TIMEOUT 90)
   add_test(NAME regression::accuracy
            COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/benchmarks/accuracy/run_accuracy.py
-                   $<TARGET_FILE:josim-cli> --check)
+                   $<TARGET_FILE:josaic> --check)
   set_tests_properties(regression::accuracy PROPERTIES TIMEOUT 45)
   add_test(NAME regression::timestep
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_timestep.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::timestep PROPERTIES TIMEOUT 90)
   add_executable(josim-junction-regression junction_numerics.cpp)
   target_link_libraries(josim-junction-regression PRIVATE josim)
@@ -255,23 +255,23 @@ if(BUILD_TESTING)
   set_tests_properties(regression::junction_numerics PROPERTIES TIMEOUT 90)
   add_test(NAME regression::numerics
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/regression_numerics.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::numerics PROPERTIES TIMEOUT 90)
   add_test(NAME regression::capacitor_ic
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_capacitor_ic.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::capacitor_ic PROPERTIES TIMEOUT 45)
   add_test(NAME regression::nonlinear_inductor
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_nonlinear_inductor.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::nonlinear_inductor PROPERTIES TIMEOUT 60)
   add_test(NAME regression::buffer
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/regression_buffer.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::buffer PROPERTIES TIMEOUT 90)
   add_test(NAME regression::sweep
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_sweep.py
-                   $<TARGET_FILE:josim-cli>)
+                   $<TARGET_FILE:josaic>)
   set_tests_properties(regression::sweep PROPERTIES TIMEOUT 90)
   add_test(NAME regression::installed_package
     COMMAND ${CMAKE_COMMAND}

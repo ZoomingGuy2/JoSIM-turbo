@@ -17,17 +17,15 @@ programs got the same netlist, timestep and print step.
 | Partial-product generator of an 8-bit multiplier | RSFQ | 3,904 | 0.25 ps | 4,000 | 5.62 s | 0.17 s | 32× | 88 MiB | 62 MiB | 1 × 10⁻¹³ V |
 | 4-bit Kogge–Stone adder | RSFQ | 2,095 | 0.25 ps | 4,000 | 2.53 s | 0.11 s | 23× | 65 MiB | 50 MiB | 1 × 10⁻¹⁴ V |
 | the same with thermal noise at 4.2 K | RSFQ | 2,095 | 0.25 ps | 4,000 | 3.15 s | 0.25 s | 13× | 67 MiB | 54 MiB | identical |
-| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 0.25 ps | 24,000 | 57.7 s | 1.63 s | 33× ¹ | 141 MiB | 91 MiB | 1 × 10⁻¹¹ V |
+| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 0.25 ps | 24,000 | 54.4 s | 1.63 s | 33× | 141 MiB | 91 MiB | 1 × 10⁻¹¹ V |
 | Multiplexer | PCL | 1,060 | 0.1 ps | 23,450 | 6.79 s | 0.21 s | 33× | 37 MiB | 31 MiB | identical |
 | 8-bit Kogge–Stone adder | PCL | 1,105 | 0.02 ps | 658,100 | 189 s | 5.81 s | 32× | 141 MiB | 92 MiB | 1 × 10⁻¹⁰ V |
-| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 0.03125 ps | 48,000 | 231 s | 6.79 s | 34× | 10.9 GiB | 176 MiB | 2 × 10⁻¹¹ A |
+| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 0.03125 ps | 48,000 | 231 s | 7.06 s | 33× | 10.9 GiB | 187 MiB | 2 × 10⁻¹¹ A |
 
 - The baseline is the official Linux x86-64 binary of the
   [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0), SHA-256
   `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-  Josaic is the Linux x86-64 package of version 0.1.0, the same simulator under its old name. Only the row of the AQFP adder
-  comes from a build with GCC 16.2.1. In a direct comparison this run took 6.69 s with that build and 7.06 s
-  with the package.
+  Josaic is the Linux x86-64 package of version 0.1.0, which has the same engine as version 1.0.0.
 - Both packages were built with GCC 8.3.1. To see how much the compiler matters,
   JoSIM 3.1.0 was also built from its source with GCC 16.2.1 for this processor
   (`-O3 -march=native`). It then needs between 9% less (partial-product generator) and 6% more time (multiply–accumulate unit)
@@ -35,10 +33,11 @@ programs got the same netlist, timestep and print step.
 - The computer is an Intel Core i9-12900K with Linux. All runs used one performance
   core (logical CPU 2), one after the other. JoSIM and Josaic took turns. A run counted only if all other
   programs together kept less than half a core busy. The table gives medians of five runs of each program,
-  three for the multiply–accumulate unit and two for the 8-bit adder. The AQFP adder ran once with JoSIM and three times with Josaic.
+  three for the multiply–accumulate unit and two for the 8-bit adder. The AQFP adder ran once with JoSIM and
+  twice with Josaic; during these two runs other programs used other cores.
 - The clock was measured in every run by counting cycles. The median was 2.7 GHz for each
   circuit and program, except for JoSIM with the multiply–accumulate unit: there the processor chose 2.5 GHz in
-  two of the three runs. The factor marked ¹ is therefore for equal clocks; by time alone it would be 35.
+  two of the three runs, which took 57.7 and 57.8 s. The table gives the third run, at 2.7 GHz.
 - Memory is the peak resident memory (`ru_maxrss`).
 - The largest difference is taken over all printed values. "Identical" means that both
   output files are the same, byte for byte.
@@ -93,8 +92,11 @@ Josaic in this table come from GCC 16.2.1:
 | Partial-product generator of an 8-bit multiplier | 5.64 s | 1.23 s | 4.6× | 0.15 s |
 | 4-bit Kogge–Stone adder | 2.53 s | 0.55 s | 4.6× | 0.10 s |
 | the same with thermal noise at 4.2 K | 3.19 s | 1.22 s | 2.6× | 0.24 s |
-| Multiply–accumulate unit on a multi-chip module | 57.7 s | 11.0 s | 4.8× ¹ | 1.64 s |
+| Multiply–accumulate unit on a multi-chip module | 57.7 s | 11.0 s | 4.8× | 1.64 s |
 | Multiplexer | 6.79 s | 0.90 s | 7.5× | 0.22 s |
+
+JoSIM ran the multiply–accumulate unit at 2.5 GHz here, everything else ran at 2.7 GHz. The factor of this row is for
+equal clocks.
 
 A build with GCC (MinGW) on Windows uses this path on every processor.
 

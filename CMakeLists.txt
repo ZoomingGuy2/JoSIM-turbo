@@ -185,7 +185,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   endif()
 endif()
 
-add_executable(josim-cli src/josim.cpp)
+add_executable(josaic src/josim.cpp)
 add_executable(josim-worker src/worker.cpp src/PhaseEvents.cpp)
 target_link_libraries(josim-worker PRIVATE josim suitesparse::klu)
 make_target_static(josim-worker)
@@ -196,13 +196,13 @@ target_include_directories(phase-events-probe PRIVATE include)
 target_compile_options(phase-events-probe PRIVATE ${josim_no_contraction})
 
 # Dependencies
-target_link_libraries(josim-cli PRIVATE josim)
-target_link_libraries(josim-cli PRIVATE suitesparse::klu)
+target_link_libraries(josaic PRIVATE josim)
+target_link_libraries(josaic PRIVATE suitesparse::klu)
 
 # Properties
-make_target_static(josim-cli)
-target_add_warnings(josim-cli)
-josim_instrument_target(josim-cli)
+make_target_static(josaic)
+target_add_warnings(josaic)
+josim_instrument_target(josaic)
 
 # Default allocator: jemalloc reduces setup/allocation overhead for large
 # netlists. The CLI and worker set a short dirty-page decay and zero muzzy decay
@@ -216,14 +216,14 @@ set(JOSIM_JEMALLOC_RUNTIME_LIBRARY "" CACHE FILEPATH "Bundled jemalloc runtime l
 if(JOSIM_USE_JEMALLOC)
   find_library(JEMALLOC_LIBRARY NAMES jemalloc)
   if(JEMALLOC_LIBRARY)
-    target_link_libraries(josim-cli PRIVATE ${JEMALLOC_LIBRARY})
+    target_link_libraries(josaic PRIVATE ${JEMALLOC_LIBRARY})
     target_link_libraries(josim-worker PRIVATE ${JEMALLOC_LIBRARY})
-    target_compile_definitions(josim-cli PRIVATE JOSIM_HAS_JEMALLOC=1)
+    target_compile_definitions(josaic PRIVATE JOSIM_HAS_JEMALLOC=1)
     target_compile_definitions(josim-worker PRIVATE JOSIM_HAS_JEMALLOC=1)
-    target_sources(josim-cli PRIVATE src/JemallocConf.cpp)
+    target_sources(josaic PRIVATE src/JemallocConf.cpp)
     target_sources(josim-worker PRIVATE src/JemallocConf.cpp)
     if(JOSIM_BUNDLE_JEMALLOC AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-      set_target_properties(josim-cli PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+      set_target_properties(josaic PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
       set_target_properties(josim-worker PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
       if(JOSIM_JEMALLOC_RUNTIME_LIBRARY)
         install(FILES "${JOSIM_JEMALLOC_RUNTIME_LIBRARY}" DESTINATION lib)
@@ -254,9 +254,9 @@ add_subdirectory(test)
 include(GNUInstallDirs)
 if(BUILD_SHARED_LIBS)
   if(APPLE)
-    set_target_properties(josim-cli PROPERTIES INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
+    set_target_properties(josaic PROPERTIES INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
   elseif(UNIX)
-    set_target_properties(josim-cli PROPERTIES INSTALL_RPATH "\$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+    set_target_properties(josaic PROPERTIES INSTALL_RPATH "\$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
   endif()
 endif()
 
@@ -276,7 +276,7 @@ install(DIRECTORY docs/ DESTINATION docs PATTERN "context" EXCLUDE)
 
 # Install targets
 install(
-  TARGETS josim josim-cli josim-worker
+  TARGETS josim josaic josim-worker
   EXPORT josim-targets
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

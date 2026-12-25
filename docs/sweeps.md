@@ -12,7 +12,7 @@ drives RX, giving the independent check \(V=IR\). Run from the repository root:
 
 ```bash
 python3 -B tools/circuit_sweep.py \
-  --binary build/dev/josim-cli \
+  --binary build/dev/josaic \
   --template test/param/sweep_resistance.cir.in \
   --values 1,2,3,4,5 --trace 'V(N)' \
   --start 1e-11 --stop 1.8e-11 --output artifacts/resistance-sweep
@@ -51,7 +51,7 @@ For an independently checkable circuit example:
 
 ```bash
 python3 -B tools/circuit_sweep.py \
-  --binary build/dev/josim-cli \
+  --binary build/dev/josaic \
   --template test/param/sweep_squid_bias.cir.in \
   --values=-0.0002,0,0.0002 --trace 'V(N)' \
   --start 5e-10 --stop 9.9e-10 --output artifacts/squid-iv-sweep

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare end-to-end time, peak RSS and output of stock JoSIM and JoSIM Turbo."""
+"""Compare end-to-end time, peak RSS and output of stock JoSIM and Josaic."""
 
 import argparse
 import csv
@@ -125,9 +125,8 @@ def largest_difference(first, second):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stock", type=Path, required=True, help="upstream JoSIM 3.1.0 josim-cli")
-    parser.add_argument("--turbo", type=Path, default=REPO / "build/release-beta-local/josim-cli",
-                        help="JoSIM Turbo josim-cli (default: build/release-beta-local/josim-cli)")
+    parser.add_argument("--stock", type=Path, required=True, help="josim-cli of JoSIM 3.1.0")
+    parser.add_argument("--josaic", type=Path, default=REPO / "build/dev/josaic", help="Josaic (default: build/dev/josaic)")
     parser.add_argument("--case", action="append", default=[], metavar="NAME=NETLIST",
                         help="case to measure; repeatable (default: ksa4bit, jtl_string and gen_pp_ipht)")
     parser.add_argument("--repeats", type=int, default=3, help="paired repetitions per case (default: 3)")
@@ -139,8 +138,8 @@ def main():
     parser.add_argument("--json", type=Path, help="write the complete measurements as JSON")
     args = parser.parse_args()
     args.stock = args.stock.resolve()
-    args.turbo = args.turbo.resolve()
-    for binary in (args.stock, args.turbo):
+    args.josaic = args.josaic.resolve()
+    for binary in (args.stock, args.josaic):
         if not binary.is_file():
             parser.error(f"binary not found: {binary}")
     cases = []
@@ -155,28 +154,28 @@ def main():
         with tempfile.TemporaryDirectory(prefix=f"josim-memory-{name}-") as directory:
             root = Path(directory)
             deck = stage(source, root / "case")
-            runs = {"stock": [], "turbo": []}
+            runs = {"stock": [], "josaic": []}
             warm_up(args.cpu)
             for repeat in range(args.repeats):
-                order = ("stock", "turbo") if repeat % 2 == 0 else ("turbo", "stock")
+                order = ("stock", "josaic") if repeat % 2 == 0 else ("josaic", "stock")
                 for kind in order:
                     if kind == "stock" and repeat >= stock_repeats:
                         continue
-                    binary = args.stock if kind == "stock" else args.turbo
+                    binary = args.stock if kind == "stock" else args.josaic
                     record = run(binary, deck.parent,
                                  ["-m", "-V", "1", "-o", f"{name}-{kind}.csv", deck.name], args.cpu)
                     runs[kind].append(record)
                     clock = f"  {record['clock_ghz']:.2f} GHz" if "clock_ghz" in record else ""
-                    print(f"{name:12s} {kind:5s} run {repeat + 1}: {record['seconds']:8.3f} s  "
+                    print(f"{name:12s} {kind:6s} run {repeat + 1}: {record['seconds']:8.3f} s  "
                           f"{record['rss_kb'] / 1024:8.2f} MiB{clock}", flush=True)
             outputs = {kind: deck.parent / f"{name}-{kind}.csv" for kind in runs}
             summary = {kind: {"seconds": statistics.median(r["seconds"] for r in values),
                               "rss_kb": statistics.median(r["rss_kb"] for r in values),
                               "runs": values} for kind, values in runs.items() if values}
             if runs["stock"]:
-                summary["rss_reduction_percent"] = 100 * (1 - summary["turbo"]["rss_kb"] / summary["stock"]["rss_kb"])
-                summary["speedup"] = summary["stock"]["seconds"] / summary["turbo"]["seconds"]
-                summary["largest_difference"] = largest_difference(outputs["stock"], outputs["turbo"])
+                summary["rss_reduction_percent"] = 100 * (1 - summary["josaic"]["rss_kb"] / summary["stock"]["rss_kb"])
+                summary["speedup"] = summary["stock"]["seconds"] / summary["josaic"]["seconds"]
+                summary["largest_difference"] = largest_difference(outputs["stock"], outputs["josaic"])
                 print(f"{name:12s} largest difference: {summary['largest_difference']}", flush=True)
             if args.keep:
                 args.keep.mkdir(parents=True, exist_ok=True)
@@ -184,16 +183,16 @@ def main():
                     if path.is_file():
                         shutil.copy2(path, args.keep / path.name)
             results[name] = summary
-    print("\n| Circuit | Stock time | Turbo time | Speedup | Stock RSS | Turbo RSS | RSS reduction |")
+    print("\n| Circuit | Stock time | Josaic time | Speedup | Stock RSS | Josaic RSS | RSS reduction |")
     print("|---|---:|---:|---:|---:|---:|---:|")
     for name, item in results.items():
-        turbo = item["turbo"]
+        josaic = item["josaic"]
         if "stock" not in item:
-            print(f"| {name} | – | {turbo['seconds']:.3f} s | – | – | {turbo['rss_kb'] / 1024:.2f} MiB | – |")
+            print(f"| {name} | – | {josaic['seconds']:.3f} s | – | – | {josaic['rss_kb'] / 1024:.2f} MiB | – |")
             continue
         stock = item["stock"]
-        print(f"| {name} | {stock['seconds']:.3f} s | {turbo['seconds']:.3f} s | {item['speedup']:.1f}× | "
-              f"{stock['rss_kb'] / 1024:.2f} MiB | {turbo['rss_kb'] / 1024:.2f} MiB | "
+        print(f"| {name} | {stock['seconds']:.3f} s | {josaic['seconds']:.3f} s | {item['speedup']:.1f}× | "
+              f"{stock['rss_kb'] / 1024:.2f} MiB | {josaic['rss_kb'] / 1024:.2f} MiB | "
               f"{item['rss_reduction_percent']:.1f}% |")
     if args.json:
         args.json.write_text(json.dumps(results, indent=2) + "\n")
