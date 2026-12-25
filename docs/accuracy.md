@@ -88,7 +88,7 @@ step in the netlist:
 | 4-bit Kogge–Stone adder | 0.25 ps, 2.53 s | 159 fs | 0.005 ps, 2.03 s | 0.009 fs | 10,000× |
 | Partial-product generator | 0.25 ps, 5.64 s | 49.3 fs | 0.0039 ps, 5.29 s | 0.041 fs | 1,000× |
 | JTL string | 0.25 ps, 4.56 s | 88.6 fs | 0.0039 ps, 1.40 s | 0.040 fs | 2,000× |
-| Multiply–accumulate unit | 0.25 ps, 57.7 s | 1,362 fs | 0.01 ps, 43.2 s | 1.24 fs | 1,000× |
+| Multiply–accumulate unit | 0.25 ps, 57.7 s | 1,362 fs | 0.01 ps, 42.3 s | 1.24 fs | 1,000× |
 | Multiplexer | 0.1 ps, 6.79 s | 34.1 fs | 0.0031 ps, 3.76 s | 0.038 fs | 800× |
 | 8-bit Kogge–Stone adder | 0.02 ps, 188 s | 1.02 fs | 0.0025 ps, 43.0 s | 0.016 fs | 60× |
 
@@ -164,9 +164,11 @@ them are multiples of 0.01 ps. Largest pulse shift and largest voltage error:
 
 ### AQFP adder with 7,517 line segments
 
-The 32-bit AQFP adder models its clock lines by many short segments. 2,584 of them have a
+The clock of the 32-bit AQFP adder is a single line that runs through all 3,484 gates. The netlist
+builds it from 3,485 short segments in series, 690 ps long in total. 2,584 of them have a
 delay of 20 fs. The netlist asks for a step of 1 ps, which JoSIM lowers to 0.03125 ps, still
-more than 20 fs. Each of these segments then takes 31.25 fs.
+more than 20 fs. Each of these segments then takes 31.25 fs. Added up along the line, the rounding of all
+segments delays the clock by 28.1 ps at the output gates. That explains the first row of the table:
 
 | Timestep | Delays | Off by | Bits that differ | Time |
 |---:|---|---:|---:|---:|
@@ -174,7 +176,7 @@ more than 20 fs. Each of these segments then takes 31.25 fs.
 | 0.02 ps | rounded | 0.25 ps early | 27 | 24.1 s |
 | 0.01 ps | rounded | 0.03 ps early | 17 | 36.0 s |
 | 0.005 ps | rounded | 0.03 ps late | 22 | 73.0 s |
-| 0.0025 ps | rounded | 0.01 ps late | 13 | 149 s |
+| 0.0025 ps | rounded | 0.01 ps late | 13 | 147 s |
 | 0.03125 ps | exact (`-A`) | less than 0.001 ps | 9 | about 18 min |
 | 0.001 ps | whole steps | reference |  | about 10 min |
 

@@ -734,33 +734,206 @@
       }
     }
   },
+  "stock_with_the_compiler_of_turbo": {
+    "note": "JoSIM 3.1.0 built from commit 098537c with GCC 16.2.1: \"gcc16\" with -O3, \"gcc16-native\" with -O3 -march=native",
+    "cases": {
+      "ksa4": {
+        "official": [
+          {
+            "seconds": 2.52848,
+            "rss_kb": 68196,
+            "cpu_seconds": 2.52007,
+            "clock_ghz": 2.68589
+          }
+        ],
+        "gcc16": [
+          {
+            "seconds": 2.47014,
+            "rss_kb": 70520,
+            "cpu_seconds": 2.43059,
+            "clock_ghz": 2.69366
+          }
+        ],
+        "gcc16-native": [
+          {
+            "seconds": 2.41117,
+            "rss_kb": 70724,
+            "cpu_seconds": 2.40353,
+            "clock_ghz": 2.6982
+          }
+        ],
+        "turbo": [
+          {
+            "seconds": 0.100388,
+            "rss_kb": 44268,
+            "cpu_seconds": 0.100523,
+            "clock_ghz": 2.6873
+          }
+        ]
+      },
+      "jtl": {
+        "official": [
+          {
+            "seconds": 4.56344,
+            "rss_kb": 49048,
+            "cpu_seconds": 4.55009,
+            "clock_ghz": 2.68555
+          }
+        ],
+        "gcc16": [
+          {
+            "seconds": 4.23552,
+            "rss_kb": 56384,
+            "cpu_seconds": 4.22218,
+            "clock_ghz": 2.68686
+          }
+        ],
+        "gcc16-native": [
+          {
+            "seconds": 4.19703,
+            "rss_kb": 56780,
+            "cpu_seconds": 4.18366,
+            "clock_ghz": 2.68989
+          }
+        ],
+        "turbo": [
+          {
+            "seconds": 0.060139,
+            "rss_kb": 41260,
+            "cpu_seconds": 0.060456,
+            "clock_ghz": 2.63479
+          }
+        ]
+      },
+      "genpp": {
+        "official": [
+          {
+            "seconds": 5.61404,
+            "rss_kb": 89784,
+            "cpu_seconds": 5.56055,
+            "clock_ghz": 2.67896
+          }
+        ],
+        "gcc16": [
+          {
+            "seconds": 5.11075,
+            "rss_kb": 94568,
+            "cpu_seconds": 5.09249,
+            "clock_ghz": 2.67791
+          }
+        ],
+        "gcc16-native": [
+          {
+            "seconds": 5.09473,
+            "rss_kb": 95340,
+            "cpu_seconds": 5.07727,
+            "clock_ghz": 2.68923
+          }
+        ],
+        "turbo": [
+          {
+            "seconds": 0.151243,
+            "rss_kb": 60144,
+            "cpu_seconds": 0.151412,
+            "clock_ghz": 2.73705
+          }
+        ]
+      },
+      "mux": {
+        "official": [
+          {
+            "seconds": 6.78532,
+            "rss_kb": 38140,
+            "cpu_seconds": 6.76643,
+            "clock_ghz": 2.68467
+          }
+        ],
+        "gcc16": [
+          {
+            "seconds": 6.84948,
+            "rss_kb": 40640,
+            "cpu_seconds": 6.79902,
+            "clock_ghz": 2.68333
+          }
+        ],
+        "gcc16-native": [
+          {
+            "seconds": 6.71811,
+            "rss_kb": 41356,
+            "cpu_seconds": 6.69913,
+            "clock_ghz": 2.69245
+          }
+        ],
+        "turbo": [
+          {
+            "seconds": 0.218599,
+            "rss_kb": 32332,
+            "cpu_seconds": 0.218625,
+            "clock_ghz": 2.70084
+          }
+        ]
+      },
+      "mac": {
+        "gcc16-native": [
+          {
+            "seconds": 61.0773,
+            "rss_kb": 166808,
+            "cpu_seconds": 60.7886,
+            "clock_ghz": 2.38811
+          },
+          {
+            "seconds": 60.5967,
+            "rss_kb": 165840,
+            "cpu_seconds": 60.2848,
+            "clock_ghz": 2.4051
+          }
+        ],
+        "turbo": [
+          {
+            "seconds": 1.63395,
+            "rss_kb": 97920,
+            "cpu_seconds": 1.62912,
+            "clock_ghz": 2.679
+          }
+        ],
+        "official": [
+          {
+            "seconds": 57.4259,
+            "rss_kb": 144144,
+            "cpu_seconds": 57.0943,
+            "clock_ghz": 2.48769
+          }
+        ]
+      }
+    }
+  },
   "not_covered_by_the_new_engine": {
-    "note": "seconds of one run each, the faster of two; other programs were running on other cores",
+    "note": "seconds, the faster of two runs",
     "cases": {
       "JTL, voltage mode": {
-        "stock": 7.19431,
-        "turbo": 4.9066
+        "stock": 6.20278,
+        "turbo": 4.71166
       },
       "KSA4, voltage mode": {
-        "stock": 3.83289,
-        "turbo": 2.60633
+        "stock": 3.30325,
+        "turbo": 2.49041
       },
       "KSA4, one noise source": {
-        "stock": 2.65601,
-        "turbo": 1.48036
+        "stock": 2.53077,
+        "turbo": 1.48861
       },
       "KSA4, one controlled source": {
-        "stock": 2.67506,
-        "turbo": 1.47651
+        "stock": 2.52297,
+        "turbo": 1.49133
       },
       "KSA4, nothing printed": {
-        "stock": 14.5249,
-        "turbo": 6.2566
+        "stock": 13.7762,
+        "turbo": 6.15446
       }
     }
   },
   "small_steps": {
-    "note": "Turbo at other timesteps; the key is circuit:timestep in ps, and :A means exact line delays. The runs aqfp:0.0025 and mac:0.01 had other programs next to them on other cores.",
+    "note": "Turbo at other timesteps; the key is circuit:timestep in ps, and :A means exact line delays.",
     "cases": {
       "jtl:0.00390625": {
         "seconds": 1.39882,
@@ -1063,26 +1236,26 @@
         ]
       },
       "aqfp:0.0025": {
-        "seconds": 148.732,
-        "rss_kb": 273748,
+        "seconds": 146.9,
+        "rss_kb": 265476,
         "runs": [
           {
-            "seconds": 148.732,
-            "rss_kb": 273748,
-            "cpu_seconds": 148.097,
-            "clock_ghz": 2.68903
+            "seconds": 146.9,
+            "rss_kb": 265476,
+            "cpu_seconds": 146.234,
+            "clock_ghz": 2.68941
           }
         ]
       },
       "mac:0.01": {
-        "seconds": 43.21,
-        "rss_kb": 103216,
+        "seconds": 42.3285,
+        "rss_kb": 94860,
         "runs": [
           {
-            "seconds": 43.21,
-            "rss_kb": 103216,
-            "cpu_seconds": 43.0905,
-            "clock_ghz": 2.68791
+            "seconds": 42.3285,
+            "rss_kb": 94860,
+            "cpu_seconds": 42.1689,
+            "clock_ghz": 2.68866
           }
         ]
       }

@@ -27,6 +27,10 @@ programs got the same netlist, timestep and print step.
   `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`. Turbo is version
   0.1.0, compiled with GCC 16.2.1 as a normal Release build, with jemalloc and without
   profile-guided optimization.
+- The official binary was built with GCC 8.3.1 and without AVX2. To see how much that matters,
+  JoSIM 3.1.0 was also built from its source with GCC 16.2.1 for this processor
+  (`-O3 -march=native`). It then needs between 9% less (partial-product generator) and 6% more time (multiply–accumulate unit)
+  than the official binary, measured on five of the circuits. So the compiler is not what makes the difference.
 - The computer is an Intel Core i9-12900K with Linux. All runs used one performance
   core (logical CPU 2), one after the other, with nothing else running. JoSIM and Turbo took
   turns. The table gives medians of five runs of each program for the small circuits and of
@@ -78,16 +82,15 @@ block solver alone.
 ### Circuits that the new engine does not take
 
 Some circuits run with other methods even where the new engine is available. The section on the
-[domain solver](#domain-solver) lists them. Examples, measured with other programs running on
-other cores:
+[domain solver](#domain-solver) lists them. Examples, measured on the same core (the faster of two runs):
 
 | Run | JoSIM 3.1.0 | Turbo | Faster |
 |---|---:|---:|---:|
-| JTL string in voltage mode (`-a 0`) | 7.19 s | 4.91 s | 1.5× |
-| 4-bit Kogge–Stone adder in voltage mode | 3.83 s | 2.61 s | 1.5× |
-| the same in phase mode with one `noise` source | 2.66 s | 1.48 s | 1.8× |
-| … with one controlled source | 2.68 s | 1.48 s | 1.8× |
-| … without `.print`, so that every signal is recorded | 14.5 s | 6.26 s | 2.3× |
+| JTL string in voltage mode (`-a 0`) | 6.20 s | 4.71 s | 1.3× |
+| 4-bit Kogge–Stone adder in voltage mode | 3.30 s | 2.49 s | 1.3× |
+| the same in phase mode with one `noise` source | 2.53 s | 1.49 s | 1.7× |
+| … with one controlled source | 2.52 s | 1.49 s | 1.7× |
+| … without `.print`, so that every signal is recorded | 13.8 s | 6.15 s | 2.2× |
 
 With `-A` the 4-bit adder runs on the block solver and takes 0.24 s at the timestep of its netlist.
 

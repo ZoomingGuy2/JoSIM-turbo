@@ -52,7 +52,9 @@ timestep and the same output:
 ¹ The processor ran JoSIM at 2.5 instead of 2.7 GHz here. The factor is for equal clocks.
 
 These are measured times on Linux with an Intel Core i9-12900K at 2.7 GHz, against the official
-JoSIM 3.1.0. The three circuits with a link are in this repository, so you can
+JoSIM 3.1.0. Both programs ran on the same core, in turns. The compiler is not what makes the
+difference: JoSIM built with the compiler of Turbo, for this processor, needs between 9% less and 6% more
+time than the official program. The three circuits with a link are in this repository, so you can
 [repeat the measurement](benchmarks/memory/README.md). [Runtime and memory](docs/performance.md) has the
 details.
 
@@ -111,9 +113,11 @@ python3 timestep.py josim-cli my_circuit.cir
 
 ### Many short transmission lines?
 
-JoSIM rounds the delay of every line to a whole number of timesteps, and Turbo does the same by
-default. In the 32-bit AQFP adder, 2,584 segments of 20 fs become 31 fs long that way. The outputs come
-28 ps late and some of them carry wrong bits, in both programs. Two things help:
+JoSIM rounds the delay of every line to a whole number of timesteps, at least one, and Turbo does the
+same by default. Neither program warns you. In the 32-bit AQFP adder the clock runs through 3,485 segments
+in series, and 2,584 of them have a delay of only 20 fs. At the timestep of the netlist each of these
+becomes 31 fs long. This adds up: the clock reaches the outputs 28 ps late, and some of them carry
+wrong bits, in both programs. Two things help:
 
 - Choose a smaller timestep that divides your shortest delays. At 0.01 ps the outputs of the adder are
   typically within 0.03 ps of the right time, and Turbo needs 36 seconds for it.
@@ -178,7 +182,7 @@ have cores; [this helper](docs/sweeps.md) prepares and collects the runs.
 ## Limits
 
 Turbo takes the same netlists as JoSIM 3.1.0, but not all of them can use the new engine. The following run
-with older methods, which were still 1.5 to 2.3 times faster than JoSIM in our tests:
+with older methods, which were still 1.3 to 2.2 times faster than JoSIM in our tests:
 
 - netlists without `.print`, `.plot` or `.save`, because then every signal is recorded;
 - voltage mode (`-a 0`); phase mode is the default;
