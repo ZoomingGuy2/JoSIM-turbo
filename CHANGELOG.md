@@ -14,12 +14,14 @@
   64-bit ARM. x86-64 processors without AVX2 use the previous solver. The set-up calculates with
   80-bit numbers, or with pairs of doubles where the platform has none. The
   Windows package is built with Clang instead of Microsoft's compiler, which works too.
-- Whole runs on one core of an i9-12900K are 16.2× faster than 0.0.4 on a noisy
+- Whole runs on one core of an i9-12900K, with both versions built by GCC 16, are 16.2× faster than 0.0.4 on a noisy
   2,657-junction testbench with 9.1 million steps, 13.9× on a 112-junction
   testbench, 5.9× on the JTL string, 4.2× on the 500 ps AQFP deck, 3.5× on
   `gen_pp_ipht`, 2.9× on MAC MCM, 2.3× on the 4-bit KSA, 2.2× on the 8-bit KSA
-  and 2.0× on the MUX. Dense meshes of junctions gain little. Compared with stock
-  JoSIM 3.1.0 this makes 25 to 75× on these decks, and 13× on the 4-bit KSA with
+  and 2.0× on the MUX. Dense meshes of junctions gain little. The Linux x86-64 package gains more,
+  5 to 13× on these decks, because the solver of 0.0.4 needs a fast sine from the system's library, which
+  that package does without. Compared with stock
+  JoSIM 3.1.0 the package is 20 to 65× faster on these decks, and 13× on the 4-bit KSA with
   thermal noise. On the RSFQ and PCL decks no printed voltage differs from stock JoSIM by more
   than 10⁻¹⁰ V; see [runtime and memory](docs/performance.md#measured-results).
 - `-b`/`--blocks` selects the previous solver, which also takes over by itself
@@ -48,6 +50,10 @@
   the numbers itself now, in about 25 ns each. The C++ library needs 200 ns or more, or 85 ns with
   `std::to_chars`, which the compiler of the Linux packages does not have. That took up to a third
   of a run with the new solver. Raw files and terminal output gain in the same way.
+- Thermal noise takes less time, with the same numbers. The generator of the C++ library that the
+  Linux x86-64 package is built with jumps on a random bit, which no processor can predict; without that jump
+  a number takes 2.9 instead of 9.5 ns. On ARM the normally distributed numbers are now calculated with
+  vector instructions, as before on x86-64 only.
 - Fixed wrong printed currents of coupled inductors. When a printed coil was
   coupled to one that was not printed, and that one to a third, its current was
   wrong in most samples. Voltages, phases and the simulation itself were not

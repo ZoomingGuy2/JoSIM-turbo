@@ -1,6 +1,6 @@
 # JoSIM Turbo
 
-**JoSIM with a new engine: typically 25 to 75 times faster. Same netlists, same commands, same
+**JoSIM with a new engine: typically 20 to 65 times faster. Same netlists, same commands, same
 waveforms.**
 
 JoSIM Turbo simulates superconducting circuits over time: RSFQ, AQFP, PCL, SQUIDs and
@@ -25,7 +25,7 @@ josim-cli -o result.csv my_circuit.cir
   thousands of runs. 1,000 runs of the 4-bit adder below take JoSIM 42 minutes and Turbo
   less than 2, on one core.
 - **Your circuit is big.** The 32-bit AQFP adder below has 8,908 junctions and 7,517 line
-  segments. For its full 3.6 ns JoSIM needs 26 GiB of memory. Turbo needs 0.24 GiB and
+  segments. For its full 3.6 ns JoSIM needs 26 GiB of memory. Turbo needs 0.25 GiB and
   16 seconds, so it runs on a laptop.
 - **You need accurate timing.** At a timestep of 0.25 ps, as in the RSFQ circuits below, pulses are
   up to 1.4 ps off. With Turbo you can make the step so small that this error almost vanishes, and
@@ -40,34 +40,35 @@ timestep and the same output:
 
 | Circuit | Logic | Junctions | JoSIM 3.1.0 | JoSIM Turbo | Faster | Memory |
 |---|---|---:|---:|---:|---:|---:|
-| [JTL string](test/ex_jtl_string.cir) | RSFQ | 2,006 | 4.56 s | 0.061 s | **75×** | 48 → 40 MiB |
-| [Partial-product generator of an 8-bit multiplier](test/ex_gen_pp_ipht.cir) | RSFQ | 3,904 | 5.64 s | 0.15 s | **37×** | 87 → 59 MiB |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2,095 | 2.53 s | 0.10 s | **25×** | 65 → 45 MiB |
-| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 3.19 s | 0.24 s | **13×** | 66 → 49 MiB |
-| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 57.7 s | 1.64 s | **32×** ¹ | 140 → 92 MiB |
-| Multiplexer | PCL | 1,060 | 6.79 s | 0.22 s | **31×** | 37 → 31 MiB |
-| 8-bit Kogge–Stone adder | PCL | 1,105 | 188 s | 5.86 s | **32×** | 141 → 95 MiB |
-| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 231 s | 6.79 s | **34×** | 10.9 GiB → 176 MiB |
+| [JTL string](test/ex_jtl_string.cir) | RSFQ | 2,006 | 4.57 s | 0.067 s | **68×** | 48 → 37 MiB |
+| [Partial-product generator of an 8-bit multiplier](test/ex_gen_pp_ipht.cir) | RSFQ | 3,904 | 5.62 s | 0.17 s | **32×** | 88 → 62 MiB |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2,095 | 2.53 s | 0.11 s | **23×** | 65 → 50 MiB |
+| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 3.15 s | 0.25 s | **13×** | 67 → 54 MiB |
+| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 57.7 s | 1.63 s | **33×** ¹ | 141 → 91 MiB |
+| Multiplexer | PCL | 1,060 | 6.79 s | 0.21 s | **33×** | 37 → 31 MiB |
+| 8-bit Kogge–Stone adder | PCL | 1,105 | 189 s | 5.81 s | **32×** | 141 → 92 MiB |
+| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 231 s | 6.79 s | **34×** ² | 10.9 GiB → 176 MiB |
 
-¹ The processor ran JoSIM at 2.5 instead of 2.7 GHz here. The factor is for equal clocks.
+¹ The processor lowered its clock from 2.7 to 2.5 GHz in two of the three JoSIM runs. The factor is for equal clocks.
 
-These are measured times on Linux with an Intel Core i9-12900K at 2.7 GHz, against the official
-JoSIM 3.1.0. Both programs ran on the same core, in turns. The compiler is not what makes the
-difference: JoSIM built with the compiler of Turbo, for this processor, needs between 9% less and 6% more
-time than the official program. The three circuits with a link are in this repository, so you can
+² Measured with a local build of the same code. The package needs 6% more time for this circuit.
+
+These are measured times on Linux with an Intel Core i9-12900K at 2.7 GHz. Both programs ran on the
+same core, in turns. If you build JoSIM yourself with a newer compiler, for this processor only, it
+needs between 9% less and 6% more time. The three circuits with a link are in this repository, so you can
 [repeat the measurement](benchmarks/memory/README.md). [Runtime and memory](docs/performance.md) has the
 details.
 
 **Windows, Mac and ARM.** All packages contain the same engine. On the test computers of GitHub it ran
-the three circuits with a link 16 to 100 times faster than the official JoSIM for the same system:
+the three circuits with a link 17 to 103 times faster than the official JoSIM for the same system:
 
 | Computer | JTL string | 4-bit adder | Partial products |
 |---|---:|---:|---:|
-| Linux, Intel Xeon 6975P-C | 62× | 22× | 29× |
-| Linux, ARM Neoverse-N2 | 48× | 16× | 22× |
-| macOS, Apple M1 | 88× | 25× | 41× |
-| macOS, Intel Core i7-8700B | 101× | 31× | 50× |
-| Windows, AMD EPYC 9V74 | 40× | 16× | 22× |
+| Linux, AMD EPYC 7763 | 46× | 18× | 23× |
+| Linux, ARM Neoverse-N2 | 53× | 18× | 23× |
+| macOS, Apple M1 | 103× | 25× | 48× |
+| macOS, Intel Core i7-8700B | 54× | 20× | 41× |
+| Windows, AMD EPYC 7763 | 41× | 17× | 21× |
 
 ## Can I trust the results?
 
@@ -110,7 +111,7 @@ less time for the blue curve than JoSIM for the orange one.*
 
 At the same step, JoSIM and Turbo are off by the same amount. A good start for RSFQ circuits is a step of
 0.05 ps: it kept all pulses in these circuits within 41 fs, and Turbo still ran
-7 to 49 times faster than JoSIM at 0.25 ps. To check your own circuit, save the script
+7 to 45 times faster than JoSIM at 0.25 ps. To check your own circuit, save the script
 [`timestep.py`](benchmarks/accuracy/timestep.py). It runs a netlist at several steps and shows how far
 each result is off:
 
@@ -128,7 +129,7 @@ JoSIM does not tell you. Turbo prints a warning if the delays in your netlist fi
 it suggests a better one. Two things help:
 
 - Choose a smaller timestep that divides your shortest delays. At 0.01 ps the outputs of the adder are
-  typically within 0.03 ps of the right time, and Turbo needs 36 seconds for it.
+  typically within 0.03 ps of the right time, and Turbo needs 37 seconds for it.
 - Or add `-A`. Turbo then uses the exact delays at any timestep, but on its previous, slower
   engine.
 
@@ -196,7 +197,7 @@ with older methods, which were still 1.3 to 2.2 times faster than JoSIM in our t
 - runs in which more than 200 junctions are above their gap voltage at the same time.
 
 `-A` runs on the previous engine if a line delay is not a multiple of the timestep. That is slower than the new one,
-but 11 times faster than JoSIM on the 4-bit adder. With `-V 1`, a line that starts with `Domains`
+but 4.5 times faster than JoSIM on the 4-bit adder. With `-V 1`, a line that starts with `Domains`
 shows that the new engine ran.
 
 Also keep in mind:

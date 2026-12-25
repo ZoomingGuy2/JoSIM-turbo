@@ -13,32 +13,32 @@ programs got the same netlist, timestep and print step.
 
 | Circuit | Logic | Junctions | Timestep | Steps | JoSIM 3.1.0 | Turbo | Faster | Memory, JoSIM | Memory, Turbo | Largest difference |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| JTL string | RSFQ | 2,006 | 0.25 ps | 8,000 | 4.56 s | 0.061 s | 75× | 48 MiB | 40 MiB | 1 × 10⁻¹⁶ V |
-| Partial-product generator of an 8-bit multiplier | RSFQ | 3,904 | 0.25 ps | 4,000 | 5.64 s | 0.15 s | 37× | 87 MiB | 59 MiB | 1 × 10⁻¹³ V |
-| 4-bit Kogge–Stone adder | RSFQ | 2,095 | 0.25 ps | 4,000 | 2.53 s | 0.10 s | 25× | 65 MiB | 45 MiB | 1 × 10⁻¹⁴ V |
-| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 0.25 ps | 4,000 | 3.19 s | 0.24 s | 13× | 66 MiB | 49 MiB | identical |
-| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 0.25 ps | 24,000 | 57.7 s | 1.64 s | 32× ¹ | 140 MiB | 92 MiB | 1 × 10⁻¹¹ V |
-| Multiplexer | PCL | 1,060 | 0.1 ps | 23,450 | 6.79 s | 0.22 s | 31× | 37 MiB | 31 MiB | identical |
-| 8-bit Kogge–Stone adder | PCL | 1,105 | 0.02 ps | 658,100 | 188 s | 5.86 s | 32× | 141 MiB | 95 MiB | 1 × 10⁻¹⁰ V |
+| JTL string | RSFQ | 2,006 | 0.25 ps | 8,000 | 4.57 s | 0.067 s | 68× | 48 MiB | 37 MiB | 1 × 10⁻¹⁶ V |
+| Partial-product generator of an 8-bit multiplier | RSFQ | 3,904 | 0.25 ps | 4,000 | 5.62 s | 0.17 s | 32× | 88 MiB | 62 MiB | 1 × 10⁻¹³ V |
+| 4-bit Kogge–Stone adder | RSFQ | 2,095 | 0.25 ps | 4,000 | 2.53 s | 0.11 s | 23× | 65 MiB | 50 MiB | 1 × 10⁻¹⁴ V |
+| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 0.25 ps | 4,000 | 3.15 s | 0.25 s | 13× | 67 MiB | 54 MiB | identical |
+| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 0.25 ps | 24,000 | 57.7 s | 1.63 s | 33× ¹ | 141 MiB | 91 MiB | 1 × 10⁻¹¹ V |
+| Multiplexer | PCL | 1,060 | 0.1 ps | 23,450 | 6.79 s | 0.21 s | 33× | 37 MiB | 31 MiB | identical |
+| 8-bit Kogge–Stone adder | PCL | 1,105 | 0.02 ps | 658,100 | 189 s | 5.81 s | 32× | 141 MiB | 92 MiB | 1 × 10⁻¹⁰ V |
 | 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 0.03125 ps | 48,000 | 231 s | 6.79 s | 34× | 10.9 GiB | 176 MiB | 2 × 10⁻¹¹ A |
 
 - The baseline is the official Linux x86-64 binary of the
   [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0), SHA-256
-  `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`. Turbo is version
-  0.1.0, compiled with GCC 16.2.1 as a normal Release build, with jemalloc and without
-  profile-guided optimization.
-- The official binary was built with GCC 8.3.1 and without AVX2. To see how much that matters,
+  `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
+  Turbo is the Linux x86-64 package of version 0.1.0. Only the row of the AQFP adder
+  comes from a build with GCC 16.2.1. In a direct comparison this run took 6.69 s with that build and 7.06 s
+  with the package.
+- Both packages were built with GCC 8.3.1. To see how much the compiler matters,
   JoSIM 3.1.0 was also built from its source with GCC 16.2.1 for this processor
   (`-O3 -march=native`). It then needs between 9% less (partial-product generator) and 6% more time (multiply–accumulate unit)
-  than the official binary, measured on five of the circuits. So the compiler is not what makes the difference.
+  than the official binary, measured on five of the circuits.
 - The computer is an Intel Core i9-12900K with Linux. All runs used one performance
-  core (logical CPU 2), one after the other, with nothing else running. JoSIM and Turbo took
-  turns. The table gives medians of five runs of each program for the small circuits and of
-  three for the multiply–accumulate unit. The 8-bit adder had two runs of JoSIM, the AQFP adder one, and both had
-  three of Turbo.
-- The clock was measured in every run by counting cycles. It was 2.6 to 2.8 GHz in all runs
-  except those of JoSIM for the multiply–accumulate unit, where the processor chose 2.5 GHz. The
-  factor marked ¹ is therefore for equal clocks; by time alone it would be 35.
+  core (logical CPU 2), one after the other. JoSIM and Turbo took turns. A run counted only if all other
+  programs together kept less than half a core busy. The table gives medians of five runs of each program,
+  three for the multiply–accumulate unit and two for the 8-bit adder. The AQFP adder ran once with JoSIM and three times with Turbo.
+- The clock was measured in every run by counting cycles. The median was 2.7 GHz for each
+  circuit and program, except for JoSIM with the multiply–accumulate unit: there the processor chose 2.5 GHz in
+  two of the three runs. The factor marked ¹ is therefore for equal clocks; by time alone it would be 35.
 - Memory is the peak resident memory (`ru_maxrss`).
 - The largest difference is taken over all printed values. "Identical" means that both
   output files are the same, byte for byte.
@@ -50,14 +50,15 @@ The JTL string, the 4-bit adder and the partial-product generator are in the rep
 The other netlists are not public. The complete records of all runs are in
 [benchmarks/memory](https://github.com/ZoomingGuy2/JoSIM-turbo/blob/master/benchmarks/memory/README.md).
 
-**Thermal noise.** The noisy row is the 4-bit adder with `.temp 4.2` and `.neb 1T`. It gains less
-because drawing the random numbers takes the same time in both programs. Turbo draws the same
-numbers in the same order, so both output files are identical.
+**Thermal noise.** The noisy row is the 4-bit adder with `.temp 4.2` and `.neb 1T`. It gains less because
+Turbo spends more than half of this run on random numbers, and those take 0.62 s in JoSIM and
+0.14 s in Turbo. Turbo draws the same numbers in the same order, so both output files are
+identical.
 
 **AQFP.** Stock JoSIM keeps the history of all 7,517 lines for the whole run. For the complete
 3.6 ns that takes 26 GiB (an earlier run), more than was free on this computer, so the table
 compares the first 1.5 ns. Turbo keeps only what the lines and the requested outputs need:
-241 MiB for the complete run, which takes 15.6 s. How far the outputs of the complete runs
+254 MiB for the complete run, which takes 16.2 s. How far the outputs of the complete runs
 agree is described [here](accuracy.md#turbo-and-josim-at-the-same-timestep).
 
 ### Windows, macOS and ARM
@@ -69,21 +70,22 @@ provides for tests, against the official JoSIM 3.1.0 package for the same system
 
 | Computer | JTL string | 4-bit adder | Partial products | 4-bit adder, step 0.05 ps | 4-bit adder, noise |
 |---|---:|---:|---:|---:|---:|
-| Linux, Intel Xeon 6975P-C | 3.73 s → 0.060 s, **62×** | 2.11 s → 0.095 s, **22×** | 4.35 s → 0.15 s, **29×** | 9.38 s → 0.21 s, **44×** | 2.64 s → 0.23 s, **11×** |
-| Linux, ARM Neoverse-N2 | 4.04 s → 0.085 s, **48×** | 2.56 s → 0.16 s, **16×** | 5.39 s → 0.25 s, **22×** | 11.6 s → 0.47 s, **25×** | 3.39 s → 0.47 s, **7.1×** |
-| macOS, Apple M1 | 4.78 s → 0.054 s, **88×** | 2.60 s → 0.10 s, **25×** | 6.43 s → 0.15 s, **41×** | 13.0 s → 0.30 s, **44×** | 3.28 s → 0.36 s, **9.0×** |
-| macOS, Intel Core i7-8700B | 12.4 s → 0.12 s, **101×** | 5.97 s → 0.19 s, **31×** | 15.0 s → 0.30 s, **50×** | 27.5 s → 0.45 s, **61×** | 6.87 s → 0.43 s, **16×** |
-| Windows, AMD EPYC 9V74 | 3.44 s → 0.086 s, **40×** | 2.06 s → 0.13 s, **16×** | 4.11 s → 0.18 s, **22×** | 9.24 s → 0.28 s, **33×** | 2.69 s → 0.26 s, **10×** |
+| Linux, AMD EPYC 7763 | 3.79 s → 0.082 s, **46×** | 2.23 s → 0.13 s, **18×** | 4.82 s → 0.21 s, **23×** | 10.0 s → 0.31 s, **32×** | 3.17 s → 0.27 s, **12×** |
+| Linux, ARM Neoverse-N2 | 4.12 s → 0.078 s, **53×** | 2.65 s → 0.15 s, **18×** | 5.45 s → 0.24 s, **23×** | 11.9 s → 0.45 s, **26×** | 3.34 s → 0.34 s, **9.8×** |
+| macOS, Apple M1 | 5.26 s → 0.051 s, **103×** | 3.14 s → 0.12 s, **25×** | 7.38 s → 0.15 s, **48×** | 13.7 s → 0.30 s, **45×** | 3.46 s → 0.25 s, **14×** |
+| macOS, Intel Core i7-8700B | 5.12 s → 0.095 s, **54×** | 2.92 s → 0.15 s, **20×** | 9.89 s → 0.24 s, **41×** | 14.4 s → 0.36 s, **39×** | 3.87 s → 0.37 s, **10×** |
+| Windows, AMD EPYC 7763 | 4.25 s → 0.10 s, **41×** | 2.49 s → 0.15 s, **17×** | 4.54 s → 0.22 s, **21×** | 11.2 s → 0.35 s, **32×** | 3.21 s → 0.36 s, **8.9×** |
 
-Each time is the fastest of three runs of JoSIM or of seven of Turbo. These are virtual machines, so the numbers are
+Each time is the fastest of seven runs, or of three for JoSIM on Linux and Windows. These are virtual machines, so the numbers are
 less exact than those above. The last two columns are the 4-bit adder at a smaller timestep, and with thermal noise.
-On these computers the new engine is 2.2 to 12 times faster than the previous one (`-b`). At the timesteps
+On these computers the new engine is 3.0 to 13 times faster than the previous one (`-b`). At the timesteps
 of the netlists no printed voltage differs from JoSIM by more than 10⁻¹² V.
 
 ### Intel and AMD processors without AVX2
 
 There Turbo runs the [block solver](#block-solver) with portable code. To see what that means, the
-circuits of the first table were run with a build without the AVX2 parts, on the same computer:
+circuits of the first table were run with a build without the AVX2 parts, on the same computer. Both builds of
+Turbo in this table come from GCC 16.2.1:
 
 | Circuit | JoSIM 3.1.0 | Turbo, portable | Faster | Turbo, new engine |
 |---|---:|---:|---:|---:|
@@ -109,9 +111,18 @@ Some circuits run with other methods. The section on the
 | … with one controlled source | 2.52 s | 1.49 s | 1.7× |
 | … without `.print`, so that every signal is recorded | 13.8 s | 6.15 s | 2.2× |
 
-With `-A` the 4-bit adder runs on the block solver and takes 0.24 s at the timestep of its netlist.
+These times come from a build with GCC 16.2.1. The package takes the same time to within 3 %, and a quarter less in
+the last row, because it writes numbers faster.
+
+With `-A` the 4-bit adder runs on the block solver and takes 0.56 s at the timestep of its netlist.
+The block solver is faster if you build Turbo yourself with a recent GCC on Linux, because it then uses
+the vectorized sine of the system's math library: the same run took 0.24 s with GCC 16.2.1. The packages
+are built for older systems, which do not have it.
 
 ### Since version 0.0.4
+
+Both versions were compiled with GCC 16.2.1 for this comparison. The packages gain more: that of 0.1.0 for Linux
+x86-64 runs the circuits of the first table 5 to 13 times faster than that of 0.0.4.
 
 | Circuit | Steps | 0.0.4 | 0.1.0 | Faster | Peak memory |
 |---|---:|---:|---:|---:|---:|
@@ -222,8 +233,9 @@ updates; steady-state packets omit histories used only for final diagnostics
 and flush them during the final steps. It reuses settled bias stamps and shares
 phase histories with eligible shunts. Reconstructed outputs are certified by
 checking the values that were produced rather than rescanning the complete RHS.
-CSV and DAT output use
-buffered scientific notation where the C++ library supports it.
+The numbers
+in output files are formatted by the program itself, with the same characters as the C++ library
+but several times faster; this does not depend on the compiler.
 
 The default build links jemalloc when available. The CLI and worker configure
 a 50 ms dirty-page decay and zero muzzy decay, keeping allocation throughput

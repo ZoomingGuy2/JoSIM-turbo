@@ -1,504 +1,565 @@
 {
   "environment": {
-    "date": "2026-12-24",
+    "date": "2026-12-24 and 2026-12-25",
     "processor": "Intel Core i9-12900K, one performance core (logical CPU 2)",
     "clock": "governor powersave, 2.69 GHz measured; see clock_ghz of each run",
     "system": "Linux 7.3.7, 31 GiB of memory",
     "stock": "JoSIM 3.1.0, official Linux x86-64 binary, SHA-256 62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8",
-    "turbo": "JoSIM Turbo 0.1.0, GCC 16.2.1, Release build with jemalloc"
+    "turbo": "JoSIM Turbo 0.1.0; \"build\" names the build of each case"
   },
   "cases": {
     "mux": {
       "stock": {
-        "seconds": 6.79481,
-        "rss_kb": 38248,
+        "seconds": 6.78533,
+        "rss_kb": 38228,
         "runs": [
           {
-            "seconds": 6.78946,
+            "seconds": 6.78205,
+            "rss_kb": 37496,
+            "cpu_seconds": 6.76342,
+            "clock_ghz": 2.68389,
+            "other_cores": 0.02
+          },
+          {
+            "seconds": 6.81795,
             "rss_kb": 37628,
-            "cpu_seconds": 6.77027,
-            "clock_ghz": 2.68452
+            "cpu_seconds": 6.76448,
+            "clock_ghz": 2.68528,
+            "other_cores": 0.06
           },
           {
-            "seconds": 6.8166,
-            "rss_kb": 38300,
-            "cpu_seconds": 6.76474,
-            "clock_ghz": 2.68752
+            "seconds": 6.78197,
+            "rss_kb": 38228,
+            "cpu_seconds": 6.76294,
+            "clock_ghz": 2.68718,
+            "other_cores": 0.08
           },
           {
-            "seconds": 6.76905,
-            "rss_kb": 38248,
-            "cpu_seconds": 6.74986,
-            "clock_ghz": 2.68478
+            "seconds": 6.80946,
+            "rss_kb": 38320,
+            "cpu_seconds": 6.75712,
+            "clock_ghz": 2.68696,
+            "other_cores": 0.04
           },
           {
-            "seconds": 6.79481,
-            "rss_kb": 37484,
-            "cpu_seconds": 6.77536,
-            "clock_ghz": 2.68675
-          },
-          {
-            "seconds": 6.82118,
-            "rss_kb": 38312,
-            "cpu_seconds": 6.76666,
-            "clock_ghz": 2.6844
+            "seconds": 6.78533,
+            "rss_kb": 38668,
+            "cpu_seconds": 6.76631,
+            "clock_ghz": 2.68474,
+            "other_cores": 0.02
           }
         ]
       },
       "turbo": {
-        "seconds": 0.221585,
-        "rss_kb": 31772,
+        "seconds": 0.206409,
+        "rss_kb": 31644,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.220473,
+            "seconds": 0.206569,
+            "rss_kb": 31644,
+            "cpu_seconds": 0.206718,
+            "clock_ghz": 2.67487,
+            "other_cores": 0.06
+          },
+          {
+            "seconds": 0.204935,
+            "rss_kb": 31524,
+            "cpu_seconds": 0.205063,
+            "clock_ghz": 2.74328,
+            "other_cores": 0.07
+          },
+          {
+            "seconds": 0.206409,
+            "rss_kb": 32824,
+            "cpu_seconds": 0.206685,
+            "clock_ghz": 2.70341,
+            "other_cores": 0.06
+          },
+          {
+            "seconds": 0.20514,
+            "rss_kb": 31640,
+            "cpu_seconds": 0.205241,
+            "clock_ghz": 2.66256,
+            "other_cores": 0.12
+          },
+          {
+            "seconds": 0.206461,
             "rss_kb": 32784,
-            "cpu_seconds": 0.220457,
-            "clock_ghz": 2.6633
-          },
-          {
-            "seconds": 0.221585,
-            "rss_kb": 31628,
-            "cpu_seconds": 0.22143,
-            "clock_ghz": 2.68655
-          },
-          {
-            "seconds": 0.223059,
-            "rss_kb": 30516,
-            "cpu_seconds": 0.223076,
-            "clock_ghz": 2.70479
-          },
-          {
-            "seconds": 0.22147,
-            "rss_kb": 31772,
-            "cpu_seconds": 0.221398,
-            "clock_ghz": 2.71576
-          },
-          {
-            "seconds": 0.222816,
-            "rss_kb": 32480,
-            "cpu_seconds": 0.222806,
-            "clock_ghz": 2.69186
+            "cpu_seconds": 0.206525,
+            "clock_ghz": 2.74798,
+            "other_cores": 0.06
           }
         ]
       },
-      "rss_reduction_percent": 16.9316,
-      "speedup": 30.6646,
+      "rss_reduction_percent": 17.223,
+      "speedup": 32.8732,
       "largest_difference": "byte-identical"
     },
     "ksa4bit": {
       "stock": {
-        "seconds": 2.53193,
-        "rss_kb": 66804,
+        "seconds": 2.53296,
+        "rss_kb": 66856,
         "runs": [
           {
-            "seconds": 2.53211,
-            "rss_kb": 68152,
-            "cpu_seconds": 2.52407,
-            "clock_ghz": 2.68215
+            "seconds": 2.5299,
+            "rss_kb": 67992,
+            "cpu_seconds": 2.5215,
+            "clock_ghz": 2.68865,
+            "other_cores": 0.05
           },
           {
-            "seconds": 2.53323,
-            "rss_kb": 67504,
-            "cpu_seconds": 2.52528,
-            "clock_ghz": 2.68607
+            "seconds": 2.57777,
+            "rss_kb": 66576,
+            "cpu_seconds": 2.53677,
+            "clock_ghz": 2.68755,
+            "other_cores": 0.05
           },
           {
-            "seconds": 2.53103,
-            "rss_kb": 66804,
-            "cpu_seconds": 2.52316,
-            "clock_ghz": 2.69086
+            "seconds": 2.53084,
+            "rss_kb": 67576,
+            "cpu_seconds": 2.52336,
+            "clock_ghz": 2.68584,
+            "other_cores": 0.03
           },
           {
-            "seconds": 2.53193,
-            "rss_kb": 66748,
-            "cpu_seconds": 2.52383,
-            "clock_ghz": 2.68662
+            "seconds": 2.56321,
+            "rss_kb": 66836,
+            "cpu_seconds": 2.52238,
+            "clock_ghz": 2.68749,
+            "other_cores": 0.04
           },
           {
-            "seconds": 2.53101,
-            "rss_kb": 66540,
-            "cpu_seconds": 2.52245,
-            "clock_ghz": 2.68589
+            "seconds": 2.53296,
+            "rss_kb": 66856,
+            "cpu_seconds": 2.52513,
+            "clock_ghz": 2.68596,
+            "other_cores": 0.03
           }
         ]
       },
       "turbo": {
-        "seconds": 0.100822,
-        "rss_kb": 46068,
+        "seconds": 0.110026,
+        "rss_kb": 51460,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.100457,
-            "rss_kb": 46308,
-            "cpu_seconds": 0.10077,
-            "clock_ghz": 2.70572
+            "seconds": 0.109395,
+            "rss_kb": 51496,
+            "cpu_seconds": 0.10959,
+            "clock_ghz": 2.70369,
+            "other_cores": 0.09
           },
           {
-            "seconds": 0.100815,
-            "rss_kb": 46068,
-            "cpu_seconds": 0.101061,
-            "clock_ghz": 2.68169
+            "seconds": 0.110026,
+            "rss_kb": 51444,
+            "cpu_seconds": 0.110245,
+            "clock_ghz": 2.70971,
+            "other_cores": 0.09
           },
           {
-            "seconds": 0.10093,
-            "rss_kb": 45700,
-            "cpu_seconds": 0.101194,
-            "clock_ghz": 2.66297
+            "seconds": 0.109304,
+            "rss_kb": 53452,
+            "cpu_seconds": 0.10959,
+            "clock_ghz": 2.67373,
+            "other_cores": 0.0
           },
           {
-            "seconds": 0.100822,
-            "rss_kb": 45540,
-            "cpu_seconds": 0.101078,
-            "clock_ghz": 2.64304
+            "seconds": 0.110292,
+            "rss_kb": 51460,
+            "cpu_seconds": 0.110582,
+            "clock_ghz": 2.79799,
+            "other_cores": 0.17
           },
           {
-            "seconds": 0.101448,
-            "rss_kb": 47728,
-            "cpu_seconds": 0.101696,
-            "clock_ghz": 2.63679
+            "seconds": 0.114742,
+            "rss_kb": 51344,
+            "cpu_seconds": 0.115053,
+            "clock_ghz": 2.67521,
+            "other_cores": 0.13
           }
         ]
       },
-      "rss_reduction_percent": 31.0401,
-      "speedup": 25.1127,
+      "rss_reduction_percent": 23.0286,
+      "speedup": 23.0215,
       "largest_difference": {
         "V": 1e-14
       }
     },
     "ksa4bit_noise": {
       "stock": {
-        "seconds": 3.1894,
-        "rss_kb": 67876,
+        "seconds": 3.15449,
+        "rss_kb": 68508,
         "runs": [
           {
-            "seconds": 3.14902,
-            "rss_kb": 67876,
-            "cpu_seconds": 3.13854,
-            "clock_ghz": 2.6904
+            "seconds": 3.15509,
+            "rss_kb": 67628,
+            "cpu_seconds": 3.14449,
+            "clock_ghz": 2.68976,
+            "other_cores": 0.03
           },
           {
-            "seconds": 3.15596,
-            "rss_kb": 67136,
-            "cpu_seconds": 3.14487,
-            "clock_ghz": 2.69149
+            "seconds": 3.15227,
+            "rss_kb": 67132,
+            "cpu_seconds": 3.14175,
+            "clock_ghz": 2.68634,
+            "other_cores": 0.03
           },
           {
-            "seconds": 3.19284,
-            "rss_kb": 68528,
-            "cpu_seconds": 3.18172,
-            "clock_ghz": 2.68677
+            "seconds": 3.15495,
+            "rss_kb": 68700,
+            "cpu_seconds": 3.14447,
+            "clock_ghz": 2.68756,
+            "other_cores": 0.05
           },
           {
-            "seconds": 3.22733,
-            "rss_kb": 67716,
-            "cpu_seconds": 3.21665,
-            "clock_ghz": 2.68238
+            "seconds": 3.13452,
+            "rss_kb": 68556,
+            "cpu_seconds": 3.12388,
+            "clock_ghz": 2.6758,
+            "other_cores": 0.02
           },
           {
-            "seconds": 3.1894,
-            "rss_kb": 68076,
-            "cpu_seconds": 3.17944,
-            "clock_ghz": 2.68704
+            "seconds": 3.15449,
+            "rss_kb": 68508,
+            "cpu_seconds": 3.1441,
+            "clock_ghz": 2.68277,
+            "other_cores": 0.03
           }
         ]
       },
       "turbo": {
-        "seconds": 0.23672,
-        "rss_kb": 49812,
+        "seconds": 0.246744,
+        "rss_kb": 55212,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.268692,
-            "rss_kb": 47256,
-            "cpu_seconds": 0.235257,
-            "clock_ghz": 2.69597
+            "seconds": 0.24825,
+            "rss_kb": 55308,
+            "cpu_seconds": 0.248258,
+            "clock_ghz": 2.66619,
+            "other_cores": 0.44
           },
           {
-            "seconds": 0.234751,
-            "rss_kb": 50920,
-            "cpu_seconds": 0.234694,
-            "clock_ghz": 2.66666
+            "seconds": 0.25319,
+            "rss_kb": 53124,
+            "cpu_seconds": 0.252987,
+            "clock_ghz": 2.67759,
+            "other_cores": 0.07
           },
           {
-            "seconds": 0.237247,
-            "rss_kb": 49812,
-            "cpu_seconds": 0.237235,
-            "clock_ghz": 2.66689
+            "seconds": 0.246322,
+            "rss_kb": 59492,
+            "cpu_seconds": 0.246251,
+            "clock_ghz": 2.66424,
+            "other_cores": 0.05
           },
           {
-            "seconds": 0.235868,
-            "rss_kb": 46412,
-            "cpu_seconds": 0.235871,
-            "clock_ghz": 2.72743
+            "seconds": 0.246215,
+            "rss_kb": 55060,
+            "cpu_seconds": 0.246229,
+            "clock_ghz": 2.70515,
+            "other_cores": 0.06
           },
           {
-            "seconds": 0.23672,
-            "rss_kb": 50884,
-            "cpu_seconds": 0.236523,
-            "clock_ghz": 2.68732
+            "seconds": 0.246744,
+            "rss_kb": 55212,
+            "cpu_seconds": 0.246755,
+            "clock_ghz": 2.66696,
+            "other_cores": 0.09
           }
         ]
       },
-      "rss_reduction_percent": 26.6132,
-      "speedup": 13.4733,
+      "rss_reduction_percent": 19.408,
+      "speedup": 12.7845,
       "largest_difference": "byte-identical"
     },
     "jtl_string": {
       "stock": {
-        "seconds": 4.55899,
-        "rss_kb": 48828,
+        "seconds": 4.57008,
+        "rss_kb": 49104,
         "runs": [
           {
-            "seconds": 4.56914,
-            "rss_kb": 49764,
-            "cpu_seconds": 4.55494,
-            "clock_ghz": 2.68037
+            "seconds": 4.56564,
+            "rss_kb": 48708,
+            "cpu_seconds": 4.55194,
+            "clock_ghz": 2.67926,
+            "other_cores": 0.03
           },
           {
-            "seconds": 4.59722,
-            "rss_kb": 48552,
-            "cpu_seconds": 4.55176,
-            "clock_ghz": 2.68593
+            "seconds": 4.57486,
+            "rss_kb": 50048,
+            "cpu_seconds": 4.56052,
+            "clock_ghz": 2.68862,
+            "other_cores": 0.03
           },
           {
-            "seconds": 4.55899,
-            "rss_kb": 48668,
-            "cpu_seconds": 4.54468,
-            "clock_ghz": 2.6821
+            "seconds": 4.59782,
+            "rss_kb": 48816,
+            "cpu_seconds": 4.55156,
+            "clock_ghz": 2.68138,
+            "other_cores": 0.24
           },
           {
-            "seconds": 4.54937,
-            "rss_kb": 48828,
-            "cpu_seconds": 4.53509,
-            "clock_ghz": 2.68226
+            "seconds": 4.55479,
+            "rss_kb": 49104,
+            "cpu_seconds": 4.54071,
+            "clock_ghz": 2.6815,
+            "other_cores": 0.03
           },
           {
-            "seconds": 4.55766,
-            "rss_kb": 49752,
-            "cpu_seconds": 4.54337,
-            "clock_ghz": 2.68356
+            "seconds": 4.57008,
+            "rss_kb": 49696,
+            "cpu_seconds": 4.55618,
+            "clock_ghz": 2.68624,
+            "other_cores": 0.04
           }
         ]
       },
       "turbo": {
-        "seconds": 0.0605018,
-        "rss_kb": 41108,
+        "seconds": 0.0672063,
+        "rss_kb": 37792,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.0607437,
-            "rss_kb": 41112,
-            "cpu_seconds": 0.061083,
-            "clock_ghz": 2.69534
+            "seconds": 0.0673912,
+            "rss_kb": 37676,
+            "cpu_seconds": 0.067822,
+            "clock_ghz": 2.67625,
+            "other_cores": 0.17
           },
           {
-            "seconds": 0.059729,
-            "rss_kb": 40800,
-            "cpu_seconds": 0.060099,
-            "clock_ghz": 2.77276
+            "seconds": 0.0677099,
+            "rss_kb": 41716,
+            "cpu_seconds": 0.068261,
+            "clock_ghz": 2.80924,
+            "other_cores": 0.28
           },
           {
-            "seconds": 0.0608249,
-            "rss_kb": 40964,
-            "cpu_seconds": 0.061145,
-            "clock_ghz": 2.71369
+            "seconds": 0.0671985,
+            "rss_kb": 37820,
+            "cpu_seconds": 0.067475,
+            "clock_ghz": 2.72577,
+            "other_cores": 0.03
           },
           {
-            "seconds": 0.0604267,
-            "rss_kb": 41108,
-            "cpu_seconds": 0.060758,
-            "clock_ghz": 2.69689
+            "seconds": 0.0671775,
+            "rss_kb": 37792,
+            "cpu_seconds": 0.067775,
+            "clock_ghz": 2.65958,
+            "other_cores": 0.03
           },
           {
-            "seconds": 0.0605018,
-            "rss_kb": 41120,
-            "cpu_seconds": 0.060811,
-            "clock_ghz": 2.79515
+            "seconds": 0.0672063,
+            "rss_kb": 37672,
+            "cpu_seconds": 0.067617,
+            "clock_ghz": 2.51549,
+            "other_cores": 0.03
           }
         ]
       },
-      "rss_reduction_percent": 15.8106,
-      "speedup": 75.3529,
+      "rss_reduction_percent": 23.0368,
+      "speedup": 68.0008,
       "largest_difference": {
         "V": 1e-16
       }
     },
     "gen_pp_ipht": {
       "stock": {
-        "seconds": 5.6444,
-        "rss_kb": 89532,
+        "seconds": 5.6228,
+        "rss_kb": 89624,
         "runs": [
           {
-            "seconds": 5.85113,
-            "rss_kb": 89608,
-            "cpu_seconds": 5.83033,
-            "clock_ghz": 2.62922
+            "seconds": 5.66878,
+            "rss_kb": 89392,
+            "cpu_seconds": 5.65082,
+            "clock_ghz": 2.68732,
+            "other_cores": 0.03
           },
           {
-            "seconds": 5.64266,
-            "rss_kb": 89380,
-            "cpu_seconds": 5.58946,
-            "clock_ghz": 2.68362
+            "seconds": 5.61031,
+            "rss_kb": 89428,
+            "cpu_seconds": 5.59183,
+            "clock_ghz": 2.6843,
+            "other_cores": 0.03
           },
           {
-            "seconds": 5.63076,
-            "rss_kb": 89540,
-            "cpu_seconds": 5.61147,
-            "clock_ghz": 2.67847
+            "seconds": 5.84593,
+            "rss_kb": 89660,
+            "cpu_seconds": 5.82651,
+            "clock_ghz": 2.63195,
+            "other_cores": 0.03
           },
           {
-            "seconds": 5.6444,
-            "rss_kb": 89532,
-            "cpu_seconds": 5.62493,
-            "clock_ghz": 2.68172
+            "seconds": 5.55218,
+            "rss_kb": 89624,
+            "cpu_seconds": 5.53298,
+            "clock_ghz": 2.67784,
+            "other_cores": 0.04
           },
           {
-            "seconds": 5.67278,
-            "rss_kb": 89364,
-            "cpu_seconds": 5.652,
-            "clock_ghz": 2.68268
+            "seconds": 5.6228,
+            "rss_kb": 89792,
+            "cpu_seconds": 5.57115,
+            "clock_ghz": 2.6843,
+            "other_cores": 0.03
           }
         ]
       },
       "turbo": {
-        "seconds": 0.151352,
-        "rss_kb": 60476,
+        "seconds": 0.173529,
+        "rss_kb": 63060,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.152555,
-            "rss_kb": 59836,
-            "cpu_seconds": 0.152794,
-            "clock_ghz": 2.73124
+            "seconds": 0.172093,
+            "rss_kb": 63304,
+            "cpu_seconds": 0.172132,
+            "clock_ghz": 2.75294,
+            "other_cores": 0.1
           },
           {
-            "seconds": 0.150519,
-            "rss_kb": 60668,
-            "cpu_seconds": 0.15065,
-            "clock_ghz": 2.62373
+            "seconds": 0.175348,
+            "rss_kb": 66588,
+            "cpu_seconds": 0.175279,
+            "clock_ghz": 2.6577,
+            "other_cores": 0.14
           },
           {
-            "seconds": 0.151352,
-            "rss_kb": 59672,
-            "cpu_seconds": 0.151425,
-            "clock_ghz": 2.67705
+            "seconds": 0.173529,
+            "rss_kb": 63040,
+            "cpu_seconds": 0.174369,
+            "clock_ghz": 2.69966,
+            "other_cores": 0.09
           },
           {
-            "seconds": 0.149152,
-            "rss_kb": 60476,
-            "cpu_seconds": 0.149121,
-            "clock_ghz": 2.66347
+            "seconds": 0.172821,
+            "rss_kb": 63060,
+            "cpu_seconds": 0.17278,
+            "clock_ghz": 2.71688,
+            "other_cores": 0.1
           },
           {
-            "seconds": 0.15417,
-            "rss_kb": 61064,
-            "cpu_seconds": 0.154296,
-            "clock_ghz": 2.65971
+            "seconds": 0.18156,
+            "rss_kb": 62972,
+            "cpu_seconds": 0.181512,
+            "clock_ghz": 2.71623,
+            "other_cores": 0.05
           }
         ]
       },
-      "rss_reduction_percent": 32.4532,
-      "speedup": 37.2933,
+      "rss_reduction_percent": 29.6394,
+      "speedup": 32.4027,
       "largest_difference": {
         "V": 1e-13
       }
     },
     "mac_mcm": {
       "stock": {
-        "seconds": 57.6806,
-        "rss_kb": 143604,
+        "seconds": 57.6555,
+        "rss_kb": 144772,
         "runs": [
           {
-            "seconds": 58.0081,
-            "rss_kb": 144460,
-            "cpu_seconds": 57.7291,
-            "clock_ghz": 2.46523
+            "seconds": 57.6555,
+            "rss_kb": 144772,
+            "cpu_seconds": 57.3094,
+            "clock_ghz": 2.47749,
+            "other_cores": 0.04
           },
           {
-            "seconds": 57.6806,
-            "rss_kb": 143368,
-            "cpu_seconds": 57.3709,
-            "clock_ghz": 2.47845
+            "seconds": 57.8351,
+            "rss_kb": 145792,
+            "cpu_seconds": 57.5246,
+            "clock_ghz": 2.47583,
+            "other_cores": 0.04
           },
           {
-            "seconds": 57.1008,
-            "rss_kb": 143604,
-            "cpu_seconds": 56.7965,
-            "clock_ghz": 2.48699
+            "seconds": 54.4257,
+            "rss_kb": 143636,
+            "cpu_seconds": 54.1359,
+            "clock_ghz": 2.69263,
+            "other_cores": 0.04
           }
         ]
       },
       "turbo": {
-        "seconds": 1.64059,
-        "rss_kb": 93924,
+        "seconds": 1.62615,
+        "rss_kb": 93280,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 1.63402,
-            "rss_kb": 92228,
-            "cpu_seconds": 1.6296,
-            "clock_ghz": 2.6821
+            "seconds": 1.62615,
+            "rss_kb": 93908,
+            "cpu_seconds": 1.62204,
+            "clock_ghz": 2.69195,
+            "other_cores": 0.08
           },
           {
-            "seconds": 1.6555,
-            "rss_kb": 93924,
-            "cpu_seconds": 1.65085,
-            "clock_ghz": 2.69295
+            "seconds": 1.62361,
+            "rss_kb": 93280,
+            "cpu_seconds": 1.61934,
+            "clock_ghz": 2.69306,
+            "other_cores": 0.02
           },
           {
-            "seconds": 1.64059,
-            "rss_kb": 96620,
-            "cpu_seconds": 1.63588,
-            "clock_ghz": 2.6988
+            "seconds": 1.6299,
+            "rss_kb": 92772,
+            "cpu_seconds": 1.62555,
+            "clock_ghz": 2.70212,
+            "other_cores": 0.08
           }
         ]
       },
-      "rss_reduction_percent": 34.5951,
-      "speedup": 35.1586,
+      "rss_reduction_percent": 35.5677,
+      "speedup": 35.4552,
       "largest_difference": {
         "V": 1e-11
       }
     },
     "ksa8bit": {
       "stock": {
-        "seconds": 188.432,
-        "rss_kb": 144052.0,
+        "seconds": 188.522,
+        "rss_kb": 144318.0,
         "runs": [
           {
-            "seconds": 188.575,
-            "rss_kb": 144044,
-            "cpu_seconds": 187.868,
-            "clock_ghz": 2.68346
+            "seconds": 188.444,
+            "rss_kb": 143888,
+            "cpu_seconds": 187.615,
+            "clock_ghz": 2.68341,
+            "other_cores": 0.06
           },
           {
-            "seconds": 188.288,
-            "rss_kb": 144060,
-            "cpu_seconds": 187.551,
-            "clock_ghz": 2.68362
+            "seconds": 188.601,
+            "rss_kb": 144748,
+            "cpu_seconds": 187.34,
+            "clock_ghz": 2.68388,
+            "other_cores": 0.21
           }
         ]
       },
       "turbo": {
-        "seconds": 5.85967,
-        "rss_kb": 97304,
+        "seconds": 5.81361,
+        "rss_kb": 94126.0,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 5.84949,
-            "rss_kb": 97304,
-            "cpu_seconds": 5.83704,
-            "clock_ghz": 2.69059
+            "seconds": 5.82819,
+            "rss_kb": 96268,
+            "cpu_seconds": 5.78004,
+            "clock_ghz": 2.69343,
+            "other_cores": 0.04
           },
           {
-            "seconds": 5.85967,
-            "rss_kb": 95608,
-            "cpu_seconds": 5.84733,
-            "clock_ghz": 2.68949
-          },
-          {
-            "seconds": 5.96307,
-            "rss_kb": 100008,
-            "cpu_seconds": 5.95075,
-            "clock_ghz": 2.68808
+            "seconds": 5.79903,
+            "rss_kb": 91984,
+            "cpu_seconds": 5.78673,
+            "clock_ghz": 2.69158,
+            "other_cores": 0.05
           }
         ]
       },
-      "rss_reduction_percent": 32.4522,
-      "speedup": 32.1574,
+      "rss_reduction_percent": 34.7788,
+      "speedup": 32.4277,
       "largest_difference": {
         "V": 1e-10
       }
@@ -519,6 +580,7 @@
       "turbo": {
         "seconds": 6.79364,
         "rss_kb": 179812,
+        "build": "GCC 16.2.1, Release build with jemalloc",
         "runs": [
           {
             "seconds": 6.91563,
@@ -548,33 +610,24 @@
     },
     "aqfp_full": {
       "turbo": {
-        "seconds": 15.5564,
-        "rss_kb": 247004,
+        "seconds": 16.2038,
+        "rss_kb": 259728,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 15.5564,
-            "rss_kb": 211452,
-            "cpu_seconds": 15.5093,
-            "clock_ghz": 2.68701
-          },
-          {
-            "seconds": 15.6514,
-            "rss_kb": 247504,
-            "cpu_seconds": 15.5727,
-            "clock_ghz": 2.6861
-          },
-          {
-            "seconds": 15.4861,
-            "rss_kb": 247004,
-            "cpu_seconds": 15.4077,
-            "clock_ghz": 2.68752
+            "seconds": 16.2038,
+            "rss_kb": 259728,
+            "cpu_seconds": 16.1033,
+            "clock_ghz": 2.68613,
+            "other_cores": 9.32
           }
-        ]
+        ],
+        "note": "other programs were running on other cores"
       }
     }
   },
   "portable_build": {
-    "note": "Turbo built without the AVX2 parts, that is, with the previous engine and portable code",
+    "note": "Turbo built without the AVX2 parts, that is, with the previous engine and portable code; GCC 16.2.1",
     "cases": {
       "mux": {
         "turbo": {
@@ -730,6 +783,457 @@
               "clock_ghz": 2.68603
             }
           ]
+        }
+      }
+    },
+    "same_session": {
+      "note": "JoSIM 3.1.0 and the normal build of Turbo with GCC 16.2.1, measured together with the portable build",
+      "cases": {
+        "mux": {
+          "stock": {
+            "seconds": 6.79481,
+            "rss_kb": 38248,
+            "runs": [
+              {
+                "seconds": 6.78946,
+                "rss_kb": 37628,
+                "cpu_seconds": 6.77027,
+                "clock_ghz": 2.68452
+              },
+              {
+                "seconds": 6.8166,
+                "rss_kb": 38300,
+                "cpu_seconds": 6.76474,
+                "clock_ghz": 2.68752
+              },
+              {
+                "seconds": 6.76905,
+                "rss_kb": 38248,
+                "cpu_seconds": 6.74986,
+                "clock_ghz": 2.68478
+              },
+              {
+                "seconds": 6.79481,
+                "rss_kb": 37484,
+                "cpu_seconds": 6.77536,
+                "clock_ghz": 2.68675
+              },
+              {
+                "seconds": 6.82118,
+                "rss_kb": 38312,
+                "cpu_seconds": 6.76666,
+                "clock_ghz": 2.6844
+              }
+            ]
+          },
+          "turbo": {
+            "seconds": 0.221585,
+            "rss_kb": 31772,
+            "runs": [
+              {
+                "seconds": 0.220473,
+                "rss_kb": 32784,
+                "cpu_seconds": 0.220457,
+                "clock_ghz": 2.6633
+              },
+              {
+                "seconds": 0.221585,
+                "rss_kb": 31628,
+                "cpu_seconds": 0.22143,
+                "clock_ghz": 2.68655
+              },
+              {
+                "seconds": 0.223059,
+                "rss_kb": 30516,
+                "cpu_seconds": 0.223076,
+                "clock_ghz": 2.70479
+              },
+              {
+                "seconds": 0.22147,
+                "rss_kb": 31772,
+                "cpu_seconds": 0.221398,
+                "clock_ghz": 2.71576
+              },
+              {
+                "seconds": 0.222816,
+                "rss_kb": 32480,
+                "cpu_seconds": 0.222806,
+                "clock_ghz": 2.69186
+              }
+            ]
+          },
+          "rss_reduction_percent": 16.9316,
+          "speedup": 30.6646,
+          "largest_difference": "byte-identical"
+        },
+        "ksa4bit": {
+          "stock": {
+            "seconds": 2.53193,
+            "rss_kb": 66804,
+            "runs": [
+              {
+                "seconds": 2.53211,
+                "rss_kb": 68152,
+                "cpu_seconds": 2.52407,
+                "clock_ghz": 2.68215
+              },
+              {
+                "seconds": 2.53323,
+                "rss_kb": 67504,
+                "cpu_seconds": 2.52528,
+                "clock_ghz": 2.68607
+              },
+              {
+                "seconds": 2.53103,
+                "rss_kb": 66804,
+                "cpu_seconds": 2.52316,
+                "clock_ghz": 2.69086
+              },
+              {
+                "seconds": 2.53193,
+                "rss_kb": 66748,
+                "cpu_seconds": 2.52383,
+                "clock_ghz": 2.68662
+              },
+              {
+                "seconds": 2.53101,
+                "rss_kb": 66540,
+                "cpu_seconds": 2.52245,
+                "clock_ghz": 2.68589
+              }
+            ]
+          },
+          "turbo": {
+            "seconds": 0.100822,
+            "rss_kb": 46068,
+            "runs": [
+              {
+                "seconds": 0.100457,
+                "rss_kb": 46308,
+                "cpu_seconds": 0.10077,
+                "clock_ghz": 2.70572
+              },
+              {
+                "seconds": 0.100815,
+                "rss_kb": 46068,
+                "cpu_seconds": 0.101061,
+                "clock_ghz": 2.68169
+              },
+              {
+                "seconds": 0.10093,
+                "rss_kb": 45700,
+                "cpu_seconds": 0.101194,
+                "clock_ghz": 2.66297
+              },
+              {
+                "seconds": 0.100822,
+                "rss_kb": 45540,
+                "cpu_seconds": 0.101078,
+                "clock_ghz": 2.64304
+              },
+              {
+                "seconds": 0.101448,
+                "rss_kb": 47728,
+                "cpu_seconds": 0.101696,
+                "clock_ghz": 2.63679
+              }
+            ]
+          },
+          "rss_reduction_percent": 31.0401,
+          "speedup": 25.1127,
+          "largest_difference": {
+            "V": 1e-14
+          }
+        },
+        "ksa4bit_noise": {
+          "stock": {
+            "seconds": 3.1894,
+            "rss_kb": 67876,
+            "runs": [
+              {
+                "seconds": 3.14902,
+                "rss_kb": 67876,
+                "cpu_seconds": 3.13854,
+                "clock_ghz": 2.6904
+              },
+              {
+                "seconds": 3.15596,
+                "rss_kb": 67136,
+                "cpu_seconds": 3.14487,
+                "clock_ghz": 2.69149
+              },
+              {
+                "seconds": 3.19284,
+                "rss_kb": 68528,
+                "cpu_seconds": 3.18172,
+                "clock_ghz": 2.68677
+              },
+              {
+                "seconds": 3.22733,
+                "rss_kb": 67716,
+                "cpu_seconds": 3.21665,
+                "clock_ghz": 2.68238
+              },
+              {
+                "seconds": 3.1894,
+                "rss_kb": 68076,
+                "cpu_seconds": 3.17944,
+                "clock_ghz": 2.68704
+              }
+            ]
+          },
+          "turbo": {
+            "seconds": 0.23672,
+            "rss_kb": 49812,
+            "runs": [
+              {
+                "seconds": 0.268692,
+                "rss_kb": 47256,
+                "cpu_seconds": 0.235257,
+                "clock_ghz": 2.69597
+              },
+              {
+                "seconds": 0.234751,
+                "rss_kb": 50920,
+                "cpu_seconds": 0.234694,
+                "clock_ghz": 2.66666
+              },
+              {
+                "seconds": 0.237247,
+                "rss_kb": 49812,
+                "cpu_seconds": 0.237235,
+                "clock_ghz": 2.66689
+              },
+              {
+                "seconds": 0.235868,
+                "rss_kb": 46412,
+                "cpu_seconds": 0.235871,
+                "clock_ghz": 2.72743
+              },
+              {
+                "seconds": 0.23672,
+                "rss_kb": 50884,
+                "cpu_seconds": 0.236523,
+                "clock_ghz": 2.68732
+              }
+            ]
+          },
+          "rss_reduction_percent": 26.6132,
+          "speedup": 13.4733,
+          "largest_difference": "byte-identical"
+        },
+        "jtl_string": {
+          "stock": {
+            "seconds": 4.55899,
+            "rss_kb": 48828,
+            "runs": [
+              {
+                "seconds": 4.56914,
+                "rss_kb": 49764,
+                "cpu_seconds": 4.55494,
+                "clock_ghz": 2.68037
+              },
+              {
+                "seconds": 4.59722,
+                "rss_kb": 48552,
+                "cpu_seconds": 4.55176,
+                "clock_ghz": 2.68593
+              },
+              {
+                "seconds": 4.55899,
+                "rss_kb": 48668,
+                "cpu_seconds": 4.54468,
+                "clock_ghz": 2.6821
+              },
+              {
+                "seconds": 4.54937,
+                "rss_kb": 48828,
+                "cpu_seconds": 4.53509,
+                "clock_ghz": 2.68226
+              },
+              {
+                "seconds": 4.55766,
+                "rss_kb": 49752,
+                "cpu_seconds": 4.54337,
+                "clock_ghz": 2.68356
+              }
+            ]
+          },
+          "turbo": {
+            "seconds": 0.0605018,
+            "rss_kb": 41108,
+            "runs": [
+              {
+                "seconds": 0.0607437,
+                "rss_kb": 41112,
+                "cpu_seconds": 0.061083,
+                "clock_ghz": 2.69534
+              },
+              {
+                "seconds": 0.059729,
+                "rss_kb": 40800,
+                "cpu_seconds": 0.060099,
+                "clock_ghz": 2.77276
+              },
+              {
+                "seconds": 0.0608249,
+                "rss_kb": 40964,
+                "cpu_seconds": 0.061145,
+                "clock_ghz": 2.71369
+              },
+              {
+                "seconds": 0.0604267,
+                "rss_kb": 41108,
+                "cpu_seconds": 0.060758,
+                "clock_ghz": 2.69689
+              },
+              {
+                "seconds": 0.0605018,
+                "rss_kb": 41120,
+                "cpu_seconds": 0.060811,
+                "clock_ghz": 2.79515
+              }
+            ]
+          },
+          "rss_reduction_percent": 15.8106,
+          "speedup": 75.3529,
+          "largest_difference": {
+            "V": 1e-16
+          }
+        },
+        "gen_pp_ipht": {
+          "stock": {
+            "seconds": 5.6444,
+            "rss_kb": 89532,
+            "runs": [
+              {
+                "seconds": 5.85113,
+                "rss_kb": 89608,
+                "cpu_seconds": 5.83033,
+                "clock_ghz": 2.62922
+              },
+              {
+                "seconds": 5.64266,
+                "rss_kb": 89380,
+                "cpu_seconds": 5.58946,
+                "clock_ghz": 2.68362
+              },
+              {
+                "seconds": 5.63076,
+                "rss_kb": 89540,
+                "cpu_seconds": 5.61147,
+                "clock_ghz": 2.67847
+              },
+              {
+                "seconds": 5.6444,
+                "rss_kb": 89532,
+                "cpu_seconds": 5.62493,
+                "clock_ghz": 2.68172
+              },
+              {
+                "seconds": 5.67278,
+                "rss_kb": 89364,
+                "cpu_seconds": 5.652,
+                "clock_ghz": 2.68268
+              }
+            ]
+          },
+          "turbo": {
+            "seconds": 0.151352,
+            "rss_kb": 60476,
+            "runs": [
+              {
+                "seconds": 0.152555,
+                "rss_kb": 59836,
+                "cpu_seconds": 0.152794,
+                "clock_ghz": 2.73124
+              },
+              {
+                "seconds": 0.150519,
+                "rss_kb": 60668,
+                "cpu_seconds": 0.15065,
+                "clock_ghz": 2.62373
+              },
+              {
+                "seconds": 0.151352,
+                "rss_kb": 59672,
+                "cpu_seconds": 0.151425,
+                "clock_ghz": 2.67705
+              },
+              {
+                "seconds": 0.149152,
+                "rss_kb": 60476,
+                "cpu_seconds": 0.149121,
+                "clock_ghz": 2.66347
+              },
+              {
+                "seconds": 0.15417,
+                "rss_kb": 61064,
+                "cpu_seconds": 0.154296,
+                "clock_ghz": 2.65971
+              }
+            ]
+          },
+          "rss_reduction_percent": 32.4532,
+          "speedup": 37.2933,
+          "largest_difference": {
+            "V": 1e-13
+          }
+        },
+        "mac_mcm": {
+          "stock": {
+            "seconds": 57.6806,
+            "rss_kb": 143604,
+            "runs": [
+              {
+                "seconds": 58.0081,
+                "rss_kb": 144460,
+                "cpu_seconds": 57.7291,
+                "clock_ghz": 2.46523
+              },
+              {
+                "seconds": 57.6806,
+                "rss_kb": 143368,
+                "cpu_seconds": 57.3709,
+                "clock_ghz": 2.47845
+              },
+              {
+                "seconds": 57.1008,
+                "rss_kb": 143604,
+                "cpu_seconds": 56.7965,
+                "clock_ghz": 2.48699
+              }
+            ]
+          },
+          "turbo": {
+            "seconds": 1.64059,
+            "rss_kb": 93924,
+            "runs": [
+              {
+                "seconds": 1.63402,
+                "rss_kb": 92228,
+                "cpu_seconds": 1.6296,
+                "clock_ghz": 2.6821
+              },
+              {
+                "seconds": 1.6555,
+                "rss_kb": 93924,
+                "cpu_seconds": 1.65085,
+                "clock_ghz": 2.69295
+              },
+              {
+                "seconds": 1.64059,
+                "rss_kb": 96620,
+                "cpu_seconds": 1.63588,
+                "clock_ghz": 2.6988
+              }
+            ]
+          },
+          "rss_reduction_percent": 34.5951,
+          "speedup": 35.1586,
+          "largest_difference": {
+            "V": 1e-11
+          }
         }
       }
     }
@@ -908,62 +1412,62 @@
     }
   },
   "packages_on_other_computers": {
-    "note": "Packages of both programs on the test computers of GitHub, seconds: the fastest and the median of three runs of JoSIM 3.1.0 and of seven of Turbo. \"previous\" is Turbo with -b.",
+    "note": "Packages of both programs on the test computers of GitHub, seconds: the fastest and the median of seven runs, or of three for JoSIM 3.1.0 on Linux and Windows. If a computer was measured twice, this is the run in which JoSIM was faster. \"previous\" is Turbo with -b.",
     "computers": {
       "linux-x64-rhel6": {
-        "processor": "Intel(R) Xeon(R) 6975P-C",
+        "processor": "AMD EPYC 7763 64-Core Processor",
         "cpus": 4,
         "circuits": {
           "JTL string": {
-            "stock_best": 3.735,
-            "stock_median": 3.834,
-            "previous_best": 0.499,
-            "new_best": 0.06,
-            "new_median": 0.061,
+            "stock_best": 3.787,
+            "stock_median": 3.84,
+            "previous_best": 0.751,
+            "new_best": 0.082,
+            "new_median": 0.083,
             "largest_difference": {
               "previous V": 1e-16,
               "new V": 1e-16
             }
           },
           "4-bit adder": {
-            "stock_best": 2.11,
-            "stock_median": 2.121,
-            "previous_best": 0.313,
-            "new_best": 0.095,
-            "new_median": 0.097,
+            "stock_best": 2.229,
+            "stock_median": 2.231,
+            "previous_best": 0.445,
+            "new_best": 0.126,
+            "new_median": 0.128,
             "largest_difference": {
               "previous V": 1e-15,
               "new V": 1e-14
             }
           },
           "partial products": {
-            "stock_best": 4.35,
-            "stock_median": 4.361,
-            "previous_best": 0.739,
-            "new_best": 0.148,
-            "new_median": 0.149,
+            "stock_best": 4.823,
+            "stock_median": 4.929,
+            "previous_best": 0.923,
+            "new_best": 0.209,
+            "new_median": 0.218,
             "largest_difference": {
               "previous V": 1e-12,
               "new V": 1e-13
             }
           },
           "4-bit adder, 0.05 ps": {
-            "stock_best": 9.375,
-            "stock_median": 9.419,
-            "previous_best": 1.315,
-            "new_best": 0.214,
-            "new_median": 0.216,
+            "stock_best": 9.981,
+            "stock_median": 10.051,
+            "previous_best": 1.937,
+            "new_best": 0.313,
+            "new_median": 0.317,
             "largest_difference": {
               "previous V": 1e-10,
               "new V": 1e-12
             }
           },
           "4-bit adder, noise": {
-            "stock_best": 2.64,
-            "stock_median": 2.697,
-            "previous_best": 0.982,
-            "new_best": 0.232,
-            "new_median": 0.234,
+            "stock_best": 3.173,
+            "stock_median": 3.215,
+            "previous_best": 1.263,
+            "new_best": 0.268,
+            "new_median": 0.269,
             "largest_difference": {
               "previous V": 0.0,
               "new V": 0.0
@@ -976,55 +1480,116 @@
         "cpus": 4,
         "circuits": {
           "JTL string": {
-            "stock_best": 4.043,
-            "stock_median": 4.13,
-            "previous_best": 0.829,
-            "new_best": 0.085,
-            "new_median": 0.086,
+            "stock_best": 4.116,
+            "stock_median": 4.15,
+            "previous_best": 0.832,
+            "new_best": 0.078,
+            "new_median": 0.079,
             "largest_difference": {
               "previous V": 1e-16,
               "new V": 1e-16
             }
           },
           "4-bit adder": {
-            "stock_best": 2.563,
-            "stock_median": 2.628,
-            "previous_best": 0.498,
-            "new_best": 0.16,
-            "new_median": 0.161,
+            "stock_best": 2.647,
+            "stock_median": 2.728,
+            "previous_best": 0.488,
+            "new_best": 0.148,
+            "new_median": 0.149,
             "largest_difference": {
               "previous V": 1e-12,
               "new V": 1e-13
             }
           },
           "partial products": {
-            "stock_best": 5.392,
-            "stock_median": 5.445,
-            "previous_best": 0.979,
-            "new_best": 0.249,
-            "new_median": 0.251,
+            "stock_best": 5.452,
+            "stock_median": 5.613,
+            "previous_best": 0.971,
+            "new_best": 0.238,
+            "new_median": 0.241,
             "largest_difference": {
               "previous V": 1e-14,
               "new V": 1e-14
             }
           },
           "4-bit adder, 0.05 ps": {
-            "stock_best": 11.624,
-            "stock_median": 11.831,
-            "previous_best": 2.2,
-            "new_best": 0.466,
-            "new_median": 0.466,
+            "stock_best": 11.924,
+            "stock_median": 12.355,
+            "previous_best": 2.192,
+            "new_best": 0.453,
+            "new_median": 0.455,
             "largest_difference": {
               "previous V": 1e-10,
               "new V": 1e-12
             }
           },
           "4-bit adder, noise": {
-            "stock_best": 3.388,
-            "stock_median": 3.466,
+            "stock_best": 3.337,
+            "stock_median": 3.34,
             "previous_best": 1.216,
-            "new_best": 0.474,
-            "new_median": 0.477,
+            "new_best": 0.34,
+            "new_median": 0.344,
+            "largest_difference": {
+              "previous V": 0.0,
+              "new V": 0.0
+            }
+          }
+        }
+      },
+      "windows-x64": {
+        "processor": "AMD EPYC 7763 64-Core Processor",
+        "cpus": 4,
+        "circuits": {
+          "JTL string": {
+            "stock_best": 4.251,
+            "stock_median": 4.257,
+            "previous_best": 0.711,
+            "new_best": 0.103,
+            "new_median": 0.104,
+            "largest_difference": {
+              "previous V": 1e-16,
+              "new V": 2e-17
+            }
+          },
+          "4-bit adder": {
+            "stock_best": 2.493,
+            "stock_median": 2.508,
+            "previous_best": 0.448,
+            "new_best": 0.15,
+            "new_median": 0.15,
+            "largest_difference": {
+              "previous V": 1e-12,
+              "new V": 1e-12
+            }
+          },
+          "partial products": {
+            "stock_best": 4.545,
+            "stock_median": 4.602,
+            "previous_best": 0.887,
+            "new_best": 0.221,
+            "new_median": 0.222,
+            "largest_difference": {
+              "previous V": 1e-14,
+              "new V": 1e-12
+            }
+          },
+          "4-bit adder, 0.05 ps": {
+            "stock_best": 11.224,
+            "stock_median": 11.266,
+            "previous_best": 1.883,
+            "new_best": 0.352,
+            "new_median": 0.355,
+            "largest_difference": {
+              "previous V": 1e-10,
+              "new V": 1e-12
+            }
+          },
+          "4-bit adder, noise": {
+            "stock_best": 3.215,
+            "stock_median": 3.217,
+            "previous_best": 1.195,
+            "new_best": 0.361,
+            "new_median": 0.363,
             "largest_difference": {
               "previous V": 0.0,
               "new V": 0.0
@@ -1037,55 +1602,55 @@
         "cpus": 4,
         "circuits": {
           "JTL string": {
-            "stock_best": 12.387,
-            "stock_median": 12.953,
-            "previous_best": 1.058,
-            "new_best": 0.123,
-            "new_median": 0.312,
+            "stock_best": 5.119,
+            "stock_median": 6.182,
+            "previous_best": 0.795,
+            "new_best": 0.095,
+            "new_median": 0.1,
             "largest_difference": {
               "previous V": 1e-16,
               "new V": 2e-17
             }
           },
           "4-bit adder": {
-            "stock_best": 5.967,
-            "stock_median": 6.276,
-            "previous_best": 0.579,
-            "new_best": 0.192,
-            "new_median": 0.21,
+            "stock_best": 2.923,
+            "stock_median": 3.071,
+            "previous_best": 0.494,
+            "new_best": 0.149,
+            "new_median": 0.154,
             "largest_difference": {
               "previous V": 1e-15,
               "new V": 1e-12
             }
           },
           "partial products": {
-            "stock_best": 15.027,
-            "stock_median": 17.203,
-            "previous_best": 1.243,
-            "new_best": 0.299,
-            "new_median": 0.379,
+            "stock_best": 9.894,
+            "stock_median": 10.128,
+            "previous_best": 0.997,
+            "new_best": 0.242,
+            "new_median": 0.249,
             "largest_difference": {
               "previous V": 1e-14,
               "new V": 1e-12
             }
           },
           "4-bit adder, 0.05 ps": {
-            "stock_best": 27.454,
-            "stock_median": 29.841,
-            "previous_best": 2.603,
-            "new_best": 0.451,
-            "new_median": 0.526,
+            "stock_best": 14.391,
+            "stock_median": 16.559,
+            "previous_best": 2.077,
+            "new_best": 0.365,
+            "new_median": 0.37,
             "largest_difference": {
               "previous V": 1e-10,
               "new V": 1e-12
             }
           },
           "4-bit adder, noise": {
-            "stock_best": 6.87,
-            "stock_median": 7.043,
-            "previous_best": 1.532,
-            "new_best": 0.435,
-            "new_median": 0.497,
+            "stock_best": 3.868,
+            "stock_median": 4.177,
+            "previous_best": 1.203,
+            "new_best": 0.374,
+            "new_median": 0.379,
             "largest_difference": {
               "previous V": 0.0,
               "new V": 0.0
@@ -1098,116 +1663,55 @@
         "cpus": 3,
         "circuits": {
           "JTL string": {
-            "stock_best": 4.779,
-            "stock_median": 4.884,
-            "previous_best": 0.632,
-            "new_best": 0.054,
-            "new_median": 0.058,
+            "stock_best": 5.261,
+            "stock_median": 6.377,
+            "previous_best": 0.667,
+            "new_best": 0.051,
+            "new_median": 0.061,
             "largest_difference": {
               "previous V": 1e-16,
               "new V": 1e-16
             }
           },
           "4-bit adder": {
-            "stock_best": 2.6,
-            "stock_median": 2.666,
-            "previous_best": 0.379,
-            "new_best": 0.105,
-            "new_median": 0.121,
+            "stock_best": 3.144,
+            "stock_median": 4.321,
+            "previous_best": 0.392,
+            "new_best": 0.125,
+            "new_median": 0.156,
             "largest_difference": {
               "previous V": 1e-15,
               "new V": 1e-12
             }
           },
           "partial products": {
-            "stock_best": 6.426,
-            "stock_median": 6.59,
-            "previous_best": 0.74,
-            "new_best": 0.155,
-            "new_median": 0.158,
+            "stock_best": 7.376,
+            "stock_median": 8.807,
+            "previous_best": 0.783,
+            "new_best": 0.154,
+            "new_median": 0.188,
             "largest_difference": {
               "previous V": 1e-14,
               "new V": 1e-14
             }
           },
           "4-bit adder, 0.05 ps": {
-            "stock_best": 13.047,
-            "stock_median": 13.691,
-            "previous_best": 1.652,
-            "new_best": 0.296,
-            "new_median": 0.309,
+            "stock_best": 13.7,
+            "stock_median": 15.747,
+            "previous_best": 1.673,
+            "new_best": 0.304,
+            "new_median": 0.332,
             "largest_difference": {
               "previous V": 1e-10,
               "new V": 1e-12
             }
           },
           "4-bit adder, noise": {
-            "stock_best": 3.283,
-            "stock_median": 3.387,
-            "previous_best": 0.81,
-            "new_best": 0.365,
-            "new_median": 0.387,
-            "largest_difference": {
-              "previous V": 0.0,
-              "new V": 0.0
-            }
-          }
-        }
-      },
-      "windows-x64": {
-        "processor": "AMD EPYC 9V74 80-Core Processor",
-        "cpus": 4,
-        "circuits": {
-          "JTL string": {
-            "stock_best": 3.436,
-            "stock_median": 3.441,
-            "previous_best": 0.557,
-            "new_best": 0.086,
-            "new_median": 0.089,
-            "largest_difference": {
-              "previous V": 1e-16,
-              "new V": 2e-17
-            }
-          },
-          "4-bit adder": {
-            "stock_best": 2.056,
-            "stock_median": 2.057,
-            "previous_best": 0.349,
-            "new_best": 0.126,
-            "new_median": 0.128,
-            "largest_difference": {
-              "previous V": 1e-12,
-              "new V": 1e-12
-            }
-          },
-          "partial products": {
-            "stock_best": 4.109,
-            "stock_median": 4.227,
-            "previous_best": 0.702,
-            "new_best": 0.183,
-            "new_median": 0.187,
-            "largest_difference": {
-              "previous V": 1e-14,
-              "new V": 1e-12
-            }
-          },
-          "4-bit adder, 0.05 ps": {
-            "stock_best": 9.238,
-            "stock_median": 9.24,
-            "previous_best": 1.449,
-            "new_best": 0.284,
-            "new_median": 0.287,
-            "largest_difference": {
-              "previous V": 1e-10,
-              "new V": 1e-12
-            }
-          },
-          "4-bit adder, noise": {
-            "stock_best": 2.685,
-            "stock_median": 2.706,
-            "previous_best": 0.924,
-            "new_best": 0.262,
-            "new_median": 0.267,
+            "stock_best": 3.464,
+            "stock_median": 4.467,
+            "previous_best": 0.809,
+            "new_best": 0.248,
+            "new_median": 0.297,
             "largest_difference": {
               "previous V": 0.0,
               "new V": 0.0
@@ -1218,7 +1722,7 @@
     }
   },
   "not_covered_by_the_new_engine": {
-    "note": "seconds, the faster of two runs",
+    "note": "seconds, the faster of two runs; build of Turbo: GCC 16.2.1, Release build with jemalloc",
     "cases": {
       "JTL, voltage mode": {
         "stock": 6.20278,
@@ -1243,329 +1747,389 @@
     }
   },
   "small_steps": {
-    "note": "Turbo at other timesteps; the key is circuit:timestep in ps, and :A means exact line delays.",
+    "note": "Turbo at other timesteps; the key is circuit:timestep in ps, and :A means exact line delays. Runs with a \"note\" were made while other programs ran on other cores.",
     "cases": {
-      "jtl:0.00390625": {
-        "seconds": 1.39882,
-        "rss_kb": 41156,
-        "runs": [
-          {
-            "seconds": 1.32151,
-            "rss_kb": 41220,
-            "cpu_seconds": 1.31871,
-            "clock_ghz": 2.69079
-          },
-          {
-            "seconds": 1.46164,
-            "rss_kb": 41156,
-            "cpu_seconds": 1.42486,
-            "clock_ghz": 2.68669
-          },
-          {
-            "seconds": 1.39882,
-            "rss_kb": 40956,
-            "cpu_seconds": 1.3963,
-            "clock_ghz": 2.6867
-          }
-        ]
-      },
       "genpp:0.00390625": {
-        "seconds": 5.28602,
-        "rss_kb": 61116,
+        "seconds": 5.24701,
+        "rss_kb": 63176,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 5.16291,
-            "rss_kb": 61044,
-            "cpu_seconds": 5.15125,
-            "clock_ghz": 2.69162
+            "seconds": 5.24701,
+            "rss_kb": 63176,
+            "cpu_seconds": 5.2364,
+            "clock_ghz": 2.69232,
+            "other_cores": 0.02
           },
           {
-            "seconds": 5.28602,
-            "rss_kb": 61116,
-            "cpu_seconds": 5.27311,
-            "clock_ghz": 2.69094
+            "seconds": 5.25561,
+            "rss_kb": 63200,
+            "cpu_seconds": 5.24427,
+            "clock_ghz": 2.69348,
+            "other_cores": 0.08
           },
           {
-            "seconds": 5.49664,
-            "rss_kb": 61472,
-            "cpu_seconds": 5.4829,
-            "clock_ghz": 2.69403
+            "seconds": 5.24011,
+            "rss_kb": 63068,
+            "cpu_seconds": 5.22924,
+            "clock_ghz": 2.69162,
+            "other_cores": 0.02
           }
         ]
       },
       "ksa4:0.005": {
-        "seconds": 2.02825,
-        "rss_kb": 47500,
+        "seconds": 2.06427,
+        "rss_kb": 56872,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 2.05905,
-            "rss_kb": 43316,
-            "cpu_seconds": 2.02249,
-            "clock_ghz": 2.69085
+            "seconds": 2.05637,
+            "rss_kb": 58924,
+            "cpu_seconds": 2.0525,
+            "clock_ghz": 2.6897,
+            "other_cores": 0.02
           },
           {
-            "seconds": 2.01245,
-            "rss_kb": 47500,
-            "cpu_seconds": 2.0079,
-            "clock_ghz": 2.68834
+            "seconds": 2.06427,
+            "rss_kb": 54648,
+            "cpu_seconds": 2.0598,
+            "clock_ghz": 2.68945,
+            "other_cores": 0.14
           },
           {
-            "seconds": 2.02825,
-            "rss_kb": 49504,
-            "cpu_seconds": 2.02377,
-            "clock_ghz": 2.6944
+            "seconds": 2.30618,
+            "rss_kb": 56872,
+            "cpu_seconds": 2.30181,
+            "clock_ghz": 2.69049,
+            "other_cores": 0.04
+          }
+        ]
+      },
+      "jtl:0.00390625": {
+        "seconds": 1.36516,
+        "rss_kb": 39592,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "runs": [
+          {
+            "seconds": 1.3652,
+            "rss_kb": 39528,
+            "cpu_seconds": 1.36341,
+            "clock_ghz": 2.68537,
+            "other_cores": 0.03
+          },
+          {
+            "seconds": 1.36412,
+            "rss_kb": 39592,
+            "cpu_seconds": 1.36228,
+            "clock_ghz": 2.69055,
+            "other_cores": 0.03
+          },
+          {
+            "seconds": 1.36516,
+            "rss_kb": 39944,
+            "cpu_seconds": 1.36302,
+            "clock_ghz": 2.69249,
+            "other_cores": 0.02
           }
         ]
       },
       "mux:0.003125": {
-        "seconds": 3.75688,
-        "rss_kb": 47008,
+        "seconds": 3.77774,
+        "rss_kb": 47508,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 3.88006,
-            "rss_kb": 47220,
-            "cpu_seconds": 3.87242,
-            "clock_ghz": 2.68929
+            "seconds": 3.79502,
+            "rss_kb": 47508,
+            "cpu_seconds": 3.78793,
+            "clock_ghz": 2.68556,
+            "other_cores": 0.05
           },
           {
-            "seconds": 3.75448,
-            "rss_kb": 46228,
-            "cpu_seconds": 3.74685,
-            "clock_ghz": 2.68939
+            "seconds": 3.77657,
+            "rss_kb": 47320,
+            "cpu_seconds": 3.76977,
+            "clock_ghz": 2.69,
+            "other_cores": 0.03
           },
           {
-            "seconds": 3.75688,
-            "rss_kb": 47008,
-            "cpu_seconds": 3.74985,
-            "clock_ghz": 2.69188
-          }
-        ]
-      },
-      "ksa4:0.25:A": {
-        "seconds": 0.236329,
-        "rss_kb": 41732,
-        "runs": [
-          {
-            "seconds": 0.237496,
-            "rss_kb": 41732,
-            "cpu_seconds": 0.237368,
-            "clock_ghz": 2.66965
-          },
-          {
-            "seconds": 0.236329,
-            "rss_kb": 45740,
-            "cpu_seconds": 0.236324,
-            "clock_ghz": 2.64446
-          },
-          {
-            "seconds": 0.235951,
-            "rss_kb": 40808,
-            "cpu_seconds": 0.235844,
-            "clock_ghz": 2.67257
-          }
-        ]
-      },
-      "jtl:0.05": {
-        "seconds": 0.0922896,
-        "rss_kb": 41376,
-        "runs": [
-          {
-            "seconds": 0.0925257,
-            "rss_kb": 41116,
-            "cpu_seconds": 0.092863,
-            "clock_ghz": 2.62563
-          },
-          {
-            "seconds": 0.0921125,
-            "rss_kb": 42988,
-            "cpu_seconds": 0.092368,
-            "clock_ghz": 2.66256
-          },
-          {
-            "seconds": 0.0922896,
-            "rss_kb": 41376,
-            "cpu_seconds": 0.092576,
-            "clock_ghz": 2.66354
+            "seconds": 3.77774,
+            "rss_kb": 47688,
+            "cpu_seconds": 3.77071,
+            "clock_ghz": 2.69092,
+            "other_cores": 0.03
           }
         ]
       },
       "genpp:0.05": {
-        "seconds": 0.451395,
-        "rss_kb": 61216,
+        "seconds": 0.480107,
+        "rss_kb": 63116,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.463735,
-            "rss_kb": 62628,
-            "cpu_seconds": 0.463278,
-            "clock_ghz": 2.69401
+            "seconds": 0.480107,
+            "rss_kb": 63268,
+            "cpu_seconds": 0.479621,
+            "clock_ghz": 2.68333,
+            "other_cores": 0.06
           },
           {
-            "seconds": 0.451395,
-            "rss_kb": 61216,
-            "cpu_seconds": 0.450794,
-            "clock_ghz": 2.69845
+            "seconds": 0.477874,
+            "rss_kb": 63116,
+            "cpu_seconds": 0.477561,
+            "clock_ghz": 2.68068,
+            "other_cores": 0.09
           },
           {
-            "seconds": 0.450817,
-            "rss_kb": 60848,
-            "cpu_seconds": 0.450237,
-            "clock_ghz": 2.70381
+            "seconds": 0.48015,
+            "rss_kb": 63072,
+            "cpu_seconds": 0.47986,
+            "clock_ghz": 2.68736,
+            "other_cores": 0.02
           }
         ]
       },
       "ksa4:0.05": {
-        "seconds": 0.258374,
-        "rss_kb": 47212,
+        "seconds": 0.270664,
+        "rss_kb": 55196,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.258374,
-            "rss_kb": 45796,
-            "cpu_seconds": 0.258301,
-            "clock_ghz": 2.66615
+            "seconds": 0.269944,
+            "rss_kb": 55060,
+            "cpu_seconds": 0.269809,
+            "clock_ghz": 2.64557,
+            "other_cores": 0.07
           },
           {
-            "seconds": 0.25927,
-            "rss_kb": 47212,
-            "cpu_seconds": 0.259333,
-            "clock_ghz": 2.6942
+            "seconds": 0.270664,
+            "rss_kb": 55196,
+            "cpu_seconds": 0.270769,
+            "clock_ghz": 2.69733,
+            "other_cores": 0.11
           },
           {
-            "seconds": 0.25718,
-            "rss_kb": 49768,
-            "cpu_seconds": 0.256938,
-            "clock_ghz": 2.68184
+            "seconds": 0.272512,
+            "rss_kb": 61264,
+            "cpu_seconds": 0.272621,
+            "clock_ghz": 2.63194,
+            "other_cores": 0.06
+          }
+        ]
+      },
+      "jtl:0.05": {
+        "seconds": 0.100401,
+        "rss_kb": 39584,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "runs": [
+          {
+            "seconds": 0.0999138,
+            "rss_kb": 39412,
+            "cpu_seconds": 0.100318,
+            "clock_ghz": 2.58942,
+            "other_cores": 0.18
+          },
+          {
+            "seconds": 0.100401,
+            "rss_kb": 39796,
+            "cpu_seconds": 0.100746,
+            "clock_ghz": 2.63534,
+            "other_cores": -0.01
+          },
+          {
+            "seconds": 0.101315,
+            "rss_kb": 39584,
+            "cpu_seconds": 0.10189,
+            "clock_ghz": 2.62865,
+            "other_cores": 0.07
           }
         ]
       },
       "mux:0.05": {
-        "seconds": 0.358502,
-        "rss_kb": 38756,
+        "seconds": 0.349758,
+        "rss_kb": 38820,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 0.35836,
-            "rss_kb": 38760,
-            "cpu_seconds": 0.35816,
-            "clock_ghz": 2.69447
+            "seconds": 0.349758,
+            "rss_kb": 38820,
+            "cpu_seconds": 0.34964,
+            "clock_ghz": 2.71441,
+            "other_cores": 0.03
           },
           {
-            "seconds": 0.359786,
-            "rss_kb": 38756,
-            "cpu_seconds": 0.359593,
-            "clock_ghz": 2.66994
+            "seconds": 0.351114,
+            "rss_kb": 39316,
+            "cpu_seconds": 0.35093,
+            "clock_ghz": 2.71201,
+            "other_cores": 0.03
           },
           {
-            "seconds": 0.358502,
-            "rss_kb": 37728,
-            "cpu_seconds": 0.358241,
-            "clock_ghz": 2.70458
+            "seconds": 0.349471,
+            "rss_kb": 37496,
+            "cpu_seconds": 0.349364,
+            "clock_ghz": 2.72144,
+            "other_cores": 0.0
+          }
+        ]
+      },
+      "ksa4:0.25:A": {
+        "seconds": 0.560012,
+        "rss_kb": 44976,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "runs": [
+          {
+            "seconds": 0.560866,
+            "rss_kb": 44468,
+            "cpu_seconds": 0.554531,
+            "clock_ghz": 2.69493,
+            "other_cores": 0.04
+          },
+          {
+            "seconds": 0.560012,
+            "rss_kb": 44976,
+            "cpu_seconds": 0.559006,
+            "clock_ghz": 2.699,
+            "other_cores": 0.04
+          },
+          {
+            "seconds": 0.552636,
+            "rss_kb": 45220,
+            "cpu_seconds": 0.551918,
+            "clock_ghz": 2.70804,
+            "other_cores": 0.03
           }
         ]
       },
       "mac:0.05": {
-        "seconds": 7.26918,
-        "rss_kb": 102768.0,
+        "seconds": 7.32638,
+        "rss_kb": 109776,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
         "runs": [
           {
-            "seconds": 7.30015,
-            "rss_kb": 105304,
-            "cpu_seconds": 7.2444,
-            "clock_ghz": 2.68863
+            "seconds": 7.33884,
+            "rss_kb": 109456,
+            "cpu_seconds": 7.31738,
+            "clock_ghz": 2.68863,
+            "other_cores": 0.07
           },
           {
-            "seconds": 7.23822,
-            "rss_kb": 100232,
-            "cpu_seconds": 7.21661,
-            "clock_ghz": 2.68679
-          }
-        ]
-      },
-      "mac:0.0078125": {
-        "seconds": 55.0598,
-        "rss_kb": 97408,
-        "runs": [
-          {
-            "seconds": 55.0598,
-            "rss_kb": 97408,
-            "cpu_seconds": 54.7617,
-            "clock_ghz": 2.68856
-          }
-        ]
-      },
-      "ksa8:0.0025": {
-        "seconds": 43.0362,
-        "rss_kb": 95380,
-        "runs": [
-          {
-            "seconds": 43.0362,
-            "rss_kb": 95380,
-            "cpu_seconds": 42.8815,
-            "clock_ghz": 2.69231
-          }
-        ]
-      },
-      "aqfp:0.01": {
-        "seconds": 35.9703,
-        "rss_kb": 236346.0,
-        "runs": [
-          {
-            "seconds": 35.9915,
-            "rss_kb": 234576,
-            "cpu_seconds": 35.816,
-            "clock_ghz": 2.6924
+            "seconds": 7.27887,
+            "rss_kb": 109776,
+            "cpu_seconds": 7.25777,
+            "clock_ghz": 2.68776,
+            "other_cores": 0.08
           },
           {
-            "seconds": 35.9491,
-            "rss_kb": 238116,
-            "cpu_seconds": 35.7696,
-            "clock_ghz": 2.6931
-          }
-        ]
-      },
-      "aqfp:0.02": {
-        "seconds": 24.1163,
-        "rss_kb": 242444,
-        "runs": [
-          {
-            "seconds": 24.1163,
-            "rss_kb": 242444,
-            "cpu_seconds": 24.0409,
-            "clock_ghz": 2.69285
-          }
-        ]
-      },
-      "aqfp:0.005": {
-        "seconds": 72.9511,
-        "rss_kb": 235268,
-        "runs": [
-          {
-            "seconds": 72.9511,
-            "rss_kb": 235268,
-            "cpu_seconds": 72.5988,
-            "clock_ghz": 2.69336
+            "seconds": 7.32638,
+            "rss_kb": 110368,
+            "cpu_seconds": 7.30534,
+            "clock_ghz": 2.68675,
+            "other_cores": 0.09
           }
         ]
       },
       "aqfp:0.0025": {
-        "seconds": 146.9,
-        "rss_kb": 265476,
+        "seconds": 168.738,
+        "rss_kb": 271332,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "note": "other programs were running on other cores",
         "runs": [
           {
-            "seconds": 146.9,
-            "rss_kb": 265476,
-            "cpu_seconds": 146.234,
-            "clock_ghz": 2.68941
+            "seconds": 168.738,
+            "rss_kb": 271332,
+            "cpu_seconds": 153.653,
+            "clock_ghz": 2.68884,
+            "other_cores": 10.67
+          }
+        ]
+      },
+      "aqfp:0.02": {
+        "seconds": 27.0733,
+        "rss_kb": 253740,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "note": "other programs were running on other cores",
+        "runs": [
+          {
+            "seconds": 27.0733,
+            "rss_kb": 253740,
+            "cpu_seconds": 25.3144,
+            "clock_ghz": 2.68585,
+            "other_cores": 10.12
+          }
+        ]
+      },
+      "aqfp:0.005": {
+        "seconds": 77.3307,
+        "rss_kb": 254292,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "note": "other programs were running on other cores",
+        "runs": [
+          {
+            "seconds": 77.3307,
+            "rss_kb": 254292,
+            "cpu_seconds": 77.1425,
+            "clock_ghz": 2.6896,
+            "other_cores": 10.57
+          }
+        ]
+      },
+      "aqfp:0.01": {
+        "seconds": 37.1091,
+        "rss_kb": 253004,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "note": "other programs were running on other cores",
+        "runs": [
+          {
+            "seconds": 37.1091,
+            "rss_kb": 253004,
+            "cpu_seconds": 37.024,
+            "clock_ghz": 2.68851,
+            "other_cores": 10.55
           }
         ]
       },
       "mac:0.01": {
-        "seconds": 42.3285,
-        "rss_kb": 94860,
+        "seconds": 44.6577,
+        "rss_kb": 109128,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "note": "other programs were running on other cores",
         "runs": [
           {
-            "seconds": 42.3285,
-            "rss_kb": 94860,
-            "cpu_seconds": 42.1689,
-            "clock_ghz": 2.68866
+            "seconds": 45.3637,
+            "rss_kb": 110004,
+            "cpu_seconds": 41.2554,
+            "clock_ghz": 2.68742,
+            "other_cores": 10.63
+          },
+          {
+            "seconds": 44.6577,
+            "rss_kb": 109128,
+            "cpu_seconds": 41.0748,
+            "clock_ghz": 2.68794,
+            "other_cores": 10.66
+          }
+        ]
+      },
+      "ksa8:0.0025": {
+        "seconds": 46.8238,
+        "rss_kb": 98320,
+        "build": "Linux x86-64 package of version 0.1.0, GCC 8.3.1",
+        "note": "other programs were running on other cores",
+        "runs": [
+          {
+            "seconds": 46.8238,
+            "rss_kb": 98320,
+            "cpu_seconds": 42.9546,
+            "clock_ghz": 2.69173,
+            "other_cores": 10.7
+          },
+          {
+            "seconds": 49.7865,
+            "rss_kb": 92632,
+            "cpu_seconds": 43.9726,
+            "clock_ghz": 2.69052,
+            "other_cores": 10.58
           }
         ]
       }

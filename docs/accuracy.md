@@ -85,12 +85,12 @@ step in the netlist:
 
 | Circuit | JoSIM 3.1.0: step, time | Largest shift | Turbo: step, time | Largest shift | More accurate |
 |---|---:|---:|---:|---:|---:|
-| 4-bit Kogge–Stone adder | 0.25 ps, 2.53 s | 159 fs | 0.005 ps, 2.03 s | 0.009 fs | 10,000× |
-| Partial-product generator | 0.25 ps, 5.64 s | 49.3 fs | 0.0039 ps, 5.29 s | 0.041 fs | 1,000× |
-| JTL string | 0.25 ps, 4.56 s | 88.6 fs | 0.0039 ps, 1.40 s | 0.040 fs | 2,000× |
-| Multiply–accumulate unit | 0.25 ps, 57.7 s | 1,362 fs | 0.01 ps, 42.3 s | 1.24 fs | 1,000× |
-| Multiplexer | 0.1 ps, 6.79 s | 34.1 fs | 0.0031 ps, 3.76 s | 0.038 fs | 800× |
-| 8-bit Kogge–Stone adder | 0.02 ps, 188 s | 1.02 fs | 0.0025 ps, 43.0 s | 0.016 fs | 60× |
+| 4-bit Kogge–Stone adder | 0.25 ps, 2.53 s | 159 fs | 0.005 ps, 2.06 s | 0.009 fs | 10,000× |
+| Partial-product generator | 0.25 ps, 5.62 s | 49.3 fs | 0.0039 ps, 5.25 s | 0.041 fs | 1,000× |
+| JTL string | 0.25 ps, 4.57 s | 88.6 fs | 0.0039 ps, 1.37 s | 0.040 fs | 2,000× |
+| Multiply–accumulate unit | 0.25 ps, 57.7 s | 1,362 fs | 0.01 ps, 44.7 s | 1.24 fs | 1,000× |
+| Multiplexer | 0.1 ps, 6.79 s | 34.1 fs | 0.0031 ps, 3.78 s | 0.038 fs | 800× |
+| 8-bit Kogge–Stone adder | 0.02 ps, 189 s | 1.02 fs | 0.0025 ps, 46.8 s | 0.016 fs | 60× |
 
 The reference has at most half the step of the Turbo run, and the shift of that run is corrected for
 the remaining error of the reference. "More accurate" is the ratio of the two shifts, rounded
@@ -177,13 +177,13 @@ segments delays the clock by 28.1 ps at the output gates. That explains the firs
 
 | Timestep | Delays | Off by | Bits that differ | Time |
 |---:|---|---:|---:|---:|
-| 0.03125 ps | rounded (default), also JoSIM 3.1.0 | 27.9 ps late | 39 | 15.6 s (Turbo) |
-| 0.02 ps | rounded | 0.25 ps early | 27 | 24.1 s |
-| 0.01 ps | rounded | 0.03 ps early | 17 | 36.0 s |
-| 0.005 ps | rounded | 0.03 ps late | 22 | 73.0 s |
-| 0.0025 ps | rounded | 0.01 ps late | 13 | 147 s |
-| 0.03125 ps | exact (`-A`) | less than 0.001 ps | 9 | about 18 min |
-| 0.001 ps | whole steps | reference |  | about 10 min |
+| 0.03125 ps | rounded (default), also JoSIM 3.1.0 | 27.9 ps late | 39 | 16.2 s (Turbo) |
+| 0.02 ps | rounded | 0.25 ps early | 27 | 27.1 s |
+| 0.01 ps | rounded | 0.03 ps early | 17 | 37.1 s |
+| 0.005 ps | rounded | 0.03 ps late | 22 | 77.3 s |
+| 0.0025 ps | rounded | 0.01 ps late | 13 | 169 s |
+| 0.03125 ps | exact (`-A`) | less than 0.001 ps | 9 | about 10 min |
+| 0.001 ps | whole steps | reference |  | about 6 min |
 
 "Off by" is the median over all output pulses, measured against the run at 0.001 ps, where
 every delay is a whole number of steps. "Bits that differ" counts the output bits, out of 396, that are not those
@@ -237,7 +237,11 @@ step draws other noise.
 
 ## How this was measured
 
-- JoSIM 3.1.0 is the official Linux binary. Turbo is version 0.1.0, compiled with GCC 16.2.1.
+- JoSIM 3.1.0 is the official Linux binary. Turbo is version 0.1.0: the errors come from a build with
+  GCC 16.2.1, the times from the Linux package for download. At the timesteps of the netlists both write the same
+  files, byte for byte.
+- The longest runs of Turbo (the multiply–accumulate unit at 0.01 ps, the 8-bit adder at 0.0025 ps and the AQFP adder at 0.02 to 0.0025 ps)
+  were timed while other programs ran on other cores. Alone they are a few percent faster.
 - The circuits are those of the [runtime table](performance.md#measured-results), printed
   at the same times in all runs. All times are for one performance core of an Intel Core i9-12900K at
   2.7 GHz.
