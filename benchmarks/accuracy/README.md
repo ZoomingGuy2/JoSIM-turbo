@@ -1,60 +1,66 @@
-# AQFP Sum 11 transmission-line accuracy benchmark
+# Accuracy benchmarks
 
-This benchmark shows the effect of the opt-in physical transmission-line delay
-mode on a circuit with ideal lossless `T` elements. The four-junction AQFP
-Sum 11 output-buffer testbench is a deliberately small extraction from the much
-larger AQFP Sum 11 simulation. It preserves the point that produced the largest
-current error when transmission-line delays were rounded in the full run, so
-the worst-case line-rounding effect can be compared against a WRspice
-physical-delay reference without simulating the full deck.
+Two checks, both explained with all results on the page [accuracy](../../docs/accuracy.md):
 
-By default, JoSIM rounds each `T` line's `TD` to the nearest internal timestep.
-`-A`/`--accuracy` (alias `--accurate-delays`) keeps the fractional delay.
-Delays of one step or more interpolate accepted port history; sub-step delays
-include the current-sample coupling implicitly. Default behavior remains rounded
-for legacy compatibility and the fast reduced runtime.
+- [`timestep.py`](timestep.py) shows how much the result of any netlist depends on the timestep.
+- [`run_accuracy.py`](run_accuracy.py) compares rounded and exact transmission-line delays with a WRspice
+  reference, on a small AQFP circuit.
 
-## Files
+They need Python 3 and nothing else.
 
-- [`near_time_dense.cir`](near_time_dense.cir) — the four-junction AQFP Sum 11
-  buffer-chain testbench.
-- [`wrspice_physical_0p9765625fs.csv`](wrspice_physical_0p9765625fs.csv) —
-  WRspice current trace with the original line delays and a 0.9765625 fs
-  capture cap.
-- [`wrspice_physical_0p9765625fs.cir`](wrspice_physical_0p9765625fs.cir) —
-  the WRspice deck used for the reference.
-- [`run_accuracy.py`](run_accuracy.py) — runs the default and accuracy modes,
-  interpolates the reference onto the JoSIM samples, and prints the metrics below.
+## The timestep: `timestep.py`
 
-The WRspice reference was generated with WRspice 4.3.23 using adaptive Gear
-integration (maximum order 2) and the original line delays. Halving the
-capture cap from 1.953125 fs to 0.9765625 fs changed the edge current by
-0.000337 µA, so this reference is converged at the quoted precision.
+The script runs a netlist at several timesteps and compares each run with the one at the smallest
+step:
 
-## Reproduction
+```sh
+python3 benchmarks/accuracy/timestep.py build/dev/josim-cli test/ex_ksa4bit.cir \
+  --steps 0.25,0.125,0.05,0.025,0.01,0.0025 -A
+```
 
-From the repository root, with a built CLI:
+| Timestep | Run | Time | Largest error | Of peak | Largest pulse shift | Pulses | Missing |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 0.25 ps | default | 0.11 s | 295 µV | 28 % | 159 fs | 31 | 0 |
+| 0.125 ps | default | 0.15 s | 123 µV | 12 % | 106 fs | 31 | 0 |
+| 0.05 ps | default | 0.26 s | 54.4 µV | 5.2 % | 40.8 fs | 31 | 0 |
+| 0.025 ps | default | 0.46 s | 20.1 µV | 1.9 % | 14.7 fs | 31 | 0 |
+| 0.01 ps | default | 1.06 s | 303 nV | 0.029 % | 0.0278 fs | 31 | 0 |
+| 0.0025 ps | default | 4.02 s | reference | | | | |
+| 0.25 ps | -A | 0.24 s | 138 µV | 13 % | 26.8 fs | 31 | 0 |
+| 0.125 ps | -A | 0.43 s | 40 µV | 3.9 % | 13.6 fs | 31 | 0 |
+| 0.05 ps | -A | 0.98 s | 6.74 µV | 0.65 % | 1.26 fs | 31 | 0 |
+| 0.025 ps | -A | 1.92 s | 1.86 µV | 0.18 % | 0.166 fs | 31 | 0 |
+| 0.01 ps | -A | 1.05 s | 303 nV | 0.029 % | 0.0278 fs | 31 | 0 |
+
+- *Largest error* is the largest difference to the reference over all printed values, for each unit.
+- *Largest pulse shift* is how far a pulse is off in time. A pulse is timed where its trace passes half of its
+  largest value. *Missing* counts pulses without a partner within 3 ps (`--window`).
+- `-A` adds runs with exact line delays. `--stock /path/to/josim-cli` adds one with another program, for example
+  the original JoSIM, at the step of the netlist.
+
+The error of a run is about the square of its step, so the reference should have at most a quarter of the
+smallest step you are interested in. All steps must divide the print step of the netlist. The netlist
+goes to JoSIM through the standard input, without its `.file` and `.iv` lines, so nothing is written next
+to it. Switch thermal noise off for this test: a run with another step draws other noise.
+
+CTest runs this script on a small netlist as `regression::timestep`.
+
+## Line delays: `run_accuracy.py`
+
+JoSIM rounds the delay of each lossless line (`T`) to a whole number of timesteps. Turbo does the same by
+default. `-A` (`--accuracy`, `--accurate-delays`) keeps the exact delay: delays of one step
+or more interpolate the recorded wave, shorter ones include the present sample.
+
+[`near_time_dense.cir`](near_time_dense.cir) has four junctions and four lines. It is cut out of a 32-bit
+AQFP adder at the output (Sum 11) and the time where rounding the delays caused the largest error in the
+whole run, so a small circuit is enough to compare with a WRspice reference. The reference is
+[a WRspice trace](wrspice_physical_0p9765625fs.csv) with the original delays, made with
+[this netlist](wrspice_physical_0p9765625fs.cir): WRspice 4.3.23, Gear integration of order 2, steps of at
+most 0.98 fs. Twice that step changes the current at 3339 ps by 0.0003 µA.
 
 ```sh
 python3 benchmarks/accuracy/run_accuracy.py build/dev/josim-cli
 ```
-
-The equivalent direct runs are:
-
-```sh
-josim-cli -m -o rounded.csv benchmarks/accuracy/near_time_dense.cir
-josim-cli -m -A -o accurate.csv benchmarks/accuracy/near_time_dense.cir
-```
-
-The benchmark is also registered as `regression::accuracy` in CTest. It verifies
-that `--accuracy` and `--accurate-delays` match `-A`, and that the fractional
-mode substantially reduces the WRspice error.
-
-## Result
-
-The benchmark evaluates the current at 3339 ps, the RMS difference over
-3333–3344 ps, and the descending zero crossing. The current source is
-`I(RSENSE)`.
 
 | Mode | I(3339 ps) (µA) | Absolute error vs WRspice (µA) | RMS 3333–3344 ps (µA) | Descending crossing (ps) |
 |---|---:|---:|---:|---:|
@@ -62,22 +68,11 @@ The benchmark evaluates the current at 3339 ps, the RMS difference over
 | Fractional (`-A` / `--accuracy`) | 3.131098 | 0.183397 | 0.119333 | 3339.9759 |
 | WRspice physical delay | 3.314495 | 0.000000 | 0.000000 | 3340.0254 |
 
-The default row is the default solver with rounded delays. For
-context, the stock JoSIM 3.1.0 rounded-delay result at this edge is 5.353546 µA
-(2.039051 µA error), and the previous solver (`-b`) gives 1.687913 µA (1.626582 µA
-error).
+Look at the RMS and the crossing, not at the single value in the first column. With rounded delays this circuit
+decides by a hair: changing the bias source by a few parts in 10¹³ moves the current at
+3339 ps to anywhere between about -5.3 and +5.4 µA, with every solver including the reference path. JoSIM 3.1.0
+gives 5.353546 µA there, and the previous engine of Turbo (`-b`) 1.687913 µA. The RMS was at
+least 0.44 µA in all runs changed like that. With exact delays the result does not react to such changes.
 
-These differences say little about the solvers. With rounded delays this circuit
-decides by a hair: changing the bias source by a few parts in 10¹³ moves the
-current at 3339 ps to anywhere between about -5.3 and +5.4 µA, with every solver
-including the reference path. The RMS over the window is a steadier measure; it
-was at least 0.44 µA in all runs changed like that. The fractional result does not
-react to such changes, and it removes most of the error against the WRspice
-physical-delay result.
-
-Larger AQFP decks contain thousands of ideal line elements with non-integer
-`TD/h` values, which is why the accuracy option exists. Enabling it moves such a
-circuit from the default domain solver to the block solver, and it changes the
-reduced matrix of lines shorter than a timestep, for which the block solver may use
-KLU. The accuracy option can therefore be much slower on large line-heavy circuits.
-The default remains rounded.
+CTest runs this check as `regression::accuracy`. It also verifies that the three spellings of the option give
+the same result.
