@@ -87,7 +87,7 @@ the coarse one, or less**:
 | 4-bit Kogge–Stone adder, RSFQ | 0.25 ps | 159 fs | 0.009 fs at 0.005 ps | **10,000×** | 3.92 fs |
 | Partial-product generator, RSFQ | 0.25 ps | 49.3 fs | 0.041 fs at 0.0039 ps | **1,000×** | 5.13 fs |
 | JTL string, RSFQ | 0.25 ps | 88.6 fs | 0.040 fs at 0.0039 ps | **2,000×** | 2.07 fs |
-| Multiply–accumulate unit, RSFQ | 0.25 ps | 1,362 fs | 1.24 fs at 0.01 ps | **1,000×** | 170 fs |
+| Multiply–accumulate unit, RSFQ | 0.25 ps | 1,362 fs | 1.24 fs at 0.01 ps | **1,000×** | 42.8 fs |
 | Multiplexer, PCL | 0.1 ps | 34.1 fs | 0.038 fs at 0.0031 ps | **800×** | 1.59 fs |
 | 8-bit Kogge–Stone adder, PCL | 0.02 ps | 1.02 fs | 0.016 fs at 0.0025 ps | **60×** | 0.009 fs |
 
@@ -188,7 +188,8 @@ with older methods, which were still 1.3 to 2.2 times faster than JoSIM in our t
 - voltage mode (`-a 0`); phase mode is the default;
 - junctions with a gate, with a temperature-dependent critical current or with several harmonics in the
   current–phase relation, and critical-current noise;
-- controlled sources, `noise` sources, nonlinear inductors and capacitors with `IC=`.
+- controlled sources, `noise` sources, nonlinear inductors and capacitors with `IC=`;
+- runs in which more than 200 junctions are above their gap voltage at the same time.
 
 `-A` runs on the previous engine if a line delay is not a multiple of the timestep. That is slower than the new one,
 but 11 times faster than JoSIM on the 4-bit adder. With `-V 1`, a line that starts with `Domains`

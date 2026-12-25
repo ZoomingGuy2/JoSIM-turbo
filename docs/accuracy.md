@@ -124,6 +124,7 @@ WRspice at the given step limit and
 | Multiply–accumulate unit, 1,200 ps | 0.125 ps | 1,282 fs | 1,493 µV | 188 fs | 195 µV |
 |  | 0.0625 ps | 648 fs | 1,002 µV | 714 fs | 1,014 µV |
 |  | 0.0312 ps | 170 fs | 306 µV | 1,192 fs | 1,423 µV |
+|  | 0.0156 ps | 42.8 fs | 80.8 µV | 1,320 fs | 1,478 µV |
 | Multiplexer, 2,345 ps | 0.1 ps | 74.2 fs | 93.3 µV | 48.4 fs | 41.9 µV |
 |  | 0.025 ps | 6.30 fs | 8.18 µV | 27.8 fs | 45.8 µV |
 |  | 0.0125 ps | 1.59 fs | 2.07 µV | 32.5 fs | 51.8 µV |
