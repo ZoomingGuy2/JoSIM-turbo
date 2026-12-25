@@ -222,10 +222,8 @@ void Errors::invalid_component_errors(ComponentErrors errorCode, string_o messag
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::MODEL_NOT_DEFINED:
             formattedMessage += "The specified model is not defined.\n";
-            formattedMessage += "Missing model: " + message.value_or("") + "\n";
-            formattedMessage += "Using default model as specified in the manual.";
-            warning_message(formattedMessage);
-            break;
+            formattedMessage += "Missing model: " + message.value_or("");
+            throw std::runtime_error(formattedMessage);
         case ComponentErrors::MODEL_AREA_NOT_GIVEN:
             formattedMessage += "No area specified for junction " + message.value_or("") + "\n";
             formattedMessage += "Using default: AREA=1.0";

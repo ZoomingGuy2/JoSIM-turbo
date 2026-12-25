@@ -286,9 +286,8 @@ void JJ::set_model(const tokens_t& t, const vector_pair_t<Model, string_o>& mode
 }
 
 void JJ::set_model(const tokens_t& t,const Model* model) {
-    if (!model) {
-        Errors::invalid_component_errors(ComponentErrors::MODEL_NOT_DEFINED, Misc::vector_to_string(t));
-    }
+    if (t.empty()) { Errors::invalid_component_errors(ComponentErrors::MISSING_JJMODEL, netlistInfo.label_); }
+    if (!model) { Errors::invalid_component_errors(ComponentErrors::MODEL_NOT_DEFINED, t.back() + " of junction " + netlistInfo.label_); }
     model_ = *model;
     model_.validate();
     if (!std::isfinite(area_) || area_ <= 0 || (Ic_ && model_.ic() == 0)) {

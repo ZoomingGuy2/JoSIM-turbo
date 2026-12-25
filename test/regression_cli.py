@@ -805,6 +805,20 @@ class CliRegression(unittest.TestCase):
                     self.assertIn(diagnostic, result.stdout + result.stderr)
                     self.assertIsNone(rows)
 
+    def test_missing_junction_model(self):
+        # JM exists in the subcircuit only, so the junction outside cannot use it.
+        deck = ("P1 N 0 DC 0.3\n{}\nX1 CELL N 0\n.subckt CELL IN RET\n.model JM JJ(RTYPE=0 IC=100u RN=10 CAP=0.1p)\n"
+                "B2 IN RET JM\n.ends\n.tran 0.1p 1p\n.print P(N)\n.end\n")
+        for line, message in (("B1 N 0 JM", "Missing model: JM of junction B1"),
+                              ("B1 N 0 JX AREA=2", "Missing model: JX of junction B1"),
+                              ("B1 N 0 AREA=2", "No junction model is specified for junction B1")):
+            for mode in ("0", "1"):
+                with self.subTest(line=line, mode=mode):
+                    result, rows = self.run_deck(deck.format(line), extra=("-a", mode))
+                    self.assertIn(result.returncode, (1, 255, 4294967295), result.stdout + result.stderr)
+                    self.assertIn(message, result.stdout + result.stderr)
+                    self.assertIsNone(rows)
+
     def test_transparent_junction_finite_temperature_limit(self):
         tc, ic = 9.1, 100e-6
         for transparency in (0, .5, .99, 1):
