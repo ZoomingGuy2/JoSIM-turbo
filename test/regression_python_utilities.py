@@ -19,7 +19,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
-sys.path.insert(0, str(SCRIPTS))
+sys.path[:0] = [str(SCRIPTS), str(ROOT / "tools")]
+from annotations import failure_texts
 from plot_common import read_trace
 
 parser = argparse.ArgumentParser()
@@ -233,6 +234,15 @@ class PythonUtilities(unittest.TestCase):
         self.assertIn(".TEMP", result.stderr)
         self.invoke("ivcurve.py", deck, code=2)
         self.assertEqual({p.name: digest(p) for p in self.path.iterdir()}, before)
+
+    def test_annotations_show_the_output_of_every_failed_test(self):
+        log = ("Command failed: ctest\n      Start 1: a\n1/3 Test #1: a ....   Passed    0.01 sec\n      Start 2: b\n"
+               "2/3 Test #2: b ....***Failed    0.30 sec\nwhy b failed\n\n      Start 3: c\n"
+               "3/3 Test #3: c .....***Timeout   9.00 sec\n" + 9000 * "c" + "\nwhere c was\n\n33% tests passed\n")
+        first, second = failure_texts(log, limit=600)
+        self.assertEqual(first, "2/3 Test #2: b ....***Failed    0.30 sec\nwhy b failed")
+        self.assertTrue(second.startswith("3/3 Test #3") and second.endswith("where c was") and len(second) < 610)
+        self.assertEqual(failure_texts("fine\nerror: x\nend"), ["error: x\n...\nfine\nerror: x\nend"])
 
 
 if __name__ == "__main__":
