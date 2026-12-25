@@ -432,7 +432,10 @@ void output_in_another_number_format() {
             std::istringstream printed(shown.str());
             std::ifstream file(name);
             std::istream& lines = name.empty() ? static_cast<std::istream&>(printed) : file;
-            for (std::string line; std::getline(lines, line);) { if (line.rfind("Date:", 0) != 0) { texts[changed] += line + "\n"; } }
+            // How often the progress bar is drawn depends on the time that has passed.
+            for (std::string line; std::getline(lines, line);) {
+                if (line.rfind("Date:", 0) != 0 && line.find("% Formatting Output") == std::string::npos) { texts[changed] += line + "\n"; }
+            }
         }
         std::remove(name.c_str());
         const auto written = std::count(texts[1].begin(), texts[1].end(), ';');
