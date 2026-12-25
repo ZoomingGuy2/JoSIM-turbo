@@ -768,7 +768,8 @@ struct Block {
                 [](const LineState& line) { return line.fractional; });
             const bool needsPhaseHistory=std::any_of(lines.begin()+begin,lines.begin()+end,
                 [](const LineState& line) { return line.fractional && !line.subStep; });
-            if(needsPhaseHistory) {
+            // A line whose delay outlasts the run never reads its phase history.
+            if(needsPhaseHistory && delay<samples) {
                 const auto phaseDelay=static_cast<size_t>(delay+2);
                 if(phaseDelay>group.phases.max_size()/count) {
                     throw std::length_error("Transmission-line phase history storage");

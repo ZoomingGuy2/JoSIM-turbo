@@ -25,6 +25,16 @@ double scaled_product(std::initializer_list<double> values) {
     }
     return std::ldexp(mantissa, exponent);
 }
+
+// What follows the value. A bare FCHECK is a mark for layout tools and means nothing to a simulation.
+std::vector<std::pair<std::string, std::string>> attributes_of(const tokens_t& tokens) {
+    const auto marked = [](const std::string& token) { return token == "FCHECK"; };
+    const size_t first = std::min<size_t>(4, tokens.size());
+    if (std::none_of(tokens.begin() + first, tokens.end(), marked)) { return parameter_assignments(tokens, 4); }
+    tokens_t kept(tokens.begin() + first, tokens.end());
+    kept.erase(std::remove_if(kept.begin(), kept.end(), marked), kept.end());
+    return parameter_assignments(kept, 0);
+}
 } // namespace
 
 /*
@@ -54,7 +64,7 @@ Inductor::Inductor(const std::pair<tokens_t, string_o>& s,
                    int64_t&                             bi) {
     double spr = 1.0;
     bool alphaSpecified = false;
-    for (const auto& attribute : parameter_assignments(s.first, 4)) {
+    for (const auto& attribute : attributes_of(s.first)) {
         if (attribute.first == "SPREAD") {
             spr = parse_param(attribute.second, iObj.parameters, s.second);
         } else if (attribute.first == "ALPHA") {

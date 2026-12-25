@@ -61,7 +61,8 @@ timestep floor and classical thermal-noise assumptions.
 
 **L**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**ALPHA=**$a$]
 
-The value of an inductor is in Henry.
+The value of an inductor is in Henry. The word `FCHECK` after it, a mark of some layout tools,
+is ignored.
 
 Without `ALPHA`, L is constant. `ALPHA=a` selects differential inductance
 `Ld(I)=L0*(1+a*I^2)`, with VALUE supplying L0. L0 must be finite and positive;
@@ -153,6 +154,11 @@ The **CPR** parameter alters each individual harmonic of the junction supercurre
 **TD** is the time delay in seconds.
 
 **Z0** is the impedance in Ohms.
+
+The delay is rounded to a whole number of timesteps, at least one. A warning appears if that
+makes some lines more than 10% too long or too short and the errors of these lines add up to more than
+0.1 ps and more than one timestep. A smaller timestep helps, or the option `-A`, which uses
+the exact delays. See [how much this matters](accuracy.md#transmission-lines).
 
 ### Mutual Inductance
 

@@ -19,9 +19,11 @@ class Matrix {
   private:
     std::vector<NodeConfig> nodeConfig, nodeConfig2;
     bool                    needsTR_ = true;
+    bool                    warnedAboutLines_ = false;
     std::vector<size_t>      deviceOffsets_;
     void validate_inductor_coupling() const;
     void merge_parallel_capacitors(Input& iObj);
+    void warn_about_rounded_lines(const Input& iObj);
 
   public:
     AnalysisType                             analysisType = AnalysisType::Phase;

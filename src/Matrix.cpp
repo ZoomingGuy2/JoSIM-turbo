@@ -13,10 +13,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <iostream>
+#include <locale>
+#include <map>
+#include <sstream>
 #include <string>
 #include <string_view>
-#include <map>
 #include <unordered_map>
 
 using namespace JoSIM;
@@ -31,6 +34,7 @@ void Matrix::create_matrix(Input& iObj) {
         create_components(iObj);
         if (needsTR_) { reduce_step(iObj); }
     }
+    warn_about_rounded_lines(iObj);
     // Handle mutual inductances
     handle_mutual_inductance(iObj);
     validate_inductor_coupling();
@@ -59,6 +63,45 @@ static void fit_step_to_lines(Input& iObj) {
     if (step == iObj.transSim.tstep()) { return; }
     iObj.transSim.tstep(step);
     (void)iObj.transSim.simsize();
+}
+
+// Delays are rounded to whole steps. That is harmless for a line of many steps, but it can stretch a chain of short
+// segments a lot. Says so when the lines that are more than 10% off add up to more than a step and more than 0.1 ps.
+void Matrix::warn_about_rounded_lines(const Input& iObj) {
+    if (warnedAboutLines_) { return; }
+    const double step = iObj.transSim.tstep();
+    const auto rounded = [](double delay, double h) { return std::max(1.0, std::round(delay / h)) * h; };
+    const TransmissionLine* worst = nullptr;
+    double worstError = 0, total = 0;
+    size_t count = 0;
+    std::vector<double> delays;
+    for (const auto k : components.txIndices) {
+        const auto& line = std::get<TransmissionLine>(components.devices[k]);
+        if (line.fractionalDelay_ || !(line.timeDelay_ > 0)) { continue; }
+        delays.push_back(line.timeDelay_);
+        const double difference = std::fabs(static_cast<double>(line.timestepDelay_) * step - line.timeDelay_), error = difference / line.timeDelay_;
+        if (error <= 0.1) { continue; }
+        ++count;
+        total += difference;
+        if (error > worstError) { worstError = error; worst = &line; }
+    }
+    if (!worst || total <= std::max(step, 1e-13)) { return; }
+    warnedAboutLines_ = true;
+    // The largest round step that keeps every line within 1% of its delay, if there is one of at least 1 fs.
+    double better = 0;
+    for (int decade = 0; decade >= -15 && better == 0; --decade) {
+        for (const double digit : {5.0, 2.0, 1.0}) {
+            const double candidate = digit * std::pow(10.0, decade);
+            if (candidate >= step || candidate < 0.999e-15) { continue; }
+            if (std::all_of(delays.begin(), delays.end(), [&](double delay) { return std::fabs(rounded(delay, candidate) - delay) <= 0.01 * delay; })) { better = candidate; break; }
+        }
+    }
+    const auto ps = [](double seconds) { std::ostringstream text; text.imbue(std::locale::classic()); text << std::setprecision(4) << seconds * 1e12 << " ps"; return text.str(); };
+    const std::string exact = "the option -A, which uses the exact delays at any timestep";
+    Errors::warning_message("Delays are rounded to whole timesteps of " + ps(step) + ". That makes " + std::to_string(count) + " of " + std::to_string(components.txIndices.size())
+        + " transmission lines more than 10% too long or too short, by " + ps(total) + " in total.\nFor example, " + worst->netlistInfo.label_ + " takes "
+        + ps(static_cast<double>(worst->timestepDelay_) * step) + " instead of " + ps(worst->timeDelay_) + ". Along lines in series such errors add up.\n"
+        + (better > 0 ? "A timestep of " + ps(better) + " (first value of .tran) keeps every line within 1%. So does " + exact + "." : "This does not happen with " + exact + "."));
 }
 
 void Matrix::setup(Input& iObj) {

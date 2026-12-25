@@ -978,6 +978,53 @@ class CliRegression(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertGreater(len(rows), 1)
 
+    def test_exact_delay_far_longer_than_the_run(self):
+        deck = ("V1 1 0 PULSE(0 1m 1p 1p 1p 2p 100p)\nR1 1 2 50\nT1 2 0 3 0 TD=0.1234567891234567 Z0=50\nR2 3 0 50\n"
+                ".tran .1p 10p 0 .1p\n.print V(1) V(2) V(3)\n.end\n")
+        for extra in ((), ("--blocks",), ("-A",), ("-A", "-r")):
+            with self.subTest(extra=extra):
+                result, rows = self.run_deck(deck, extra=extra)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for row in rows[1:]:
+                    self.assertAlmostEqual(float(row[2]), float(row[1]) / 2, delta=1e-9)
+                    self.assertEqual(float(row[3]), 0)
+
+    def test_rounded_line_delays_are_reported(self):
+        def chain(count, delay, step):
+            lines = "".join(f"T{k} N{k} 0 N{k + 1} 0 TD={delay}p Z0=50\n" for k in range(count))
+            return (f"V1 IN 0 PULSE(0 1m 1p 1p 1p 2p 100p)\nR1 IN N0 50\n{lines}R2 N{count} 0 50\n"
+                    f".tran {step}p 5p 0 1p\n.print V(N{count})\n.end\n")
+        for extra in ((), ("--blocks",), ("-r",)):
+            with self.subTest(extra=extra):
+                result, _ = self.run_deck(chain(12, .02, .03125), extra=extra, minimal=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                output = " ".join((result.stdout + result.stderr).split())
+                self.assertEqual(output.count("rounded to whole timesteps of 0.03125 ps"), 1)
+                self.assertIn("12 of 12 transmission lines more than 10% too long or too short, by 0.135 ps in total", output)
+                self.assertRegex(output, r"T\d+ takes 0.03125 ps instead of 0.02 ps")
+                self.assertIn("A timestep of 0.02 ps", output)
+        silent = {"exact": (chain(12, .02, .03125), ("-A",)), "fits": (chain(12, .02, .02), ()),
+                  "small total": (chain(3, .02, .03125), ()), "long lines": (chain(12, 1.01, .03125), ())}
+        for name, (deck, extra) in silent.items():
+            with self.subTest(name=name):
+                result, _ = self.run_deck(deck, extra=extra, minimal=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("rounded to whole", result.stdout + result.stderr)
+
+    def test_layout_mark_after_an_inductance(self):
+        deck = "I1 0 A DC 1u\nL1 A B 2P{}\nR1 B 0 10\n.tran .1p 2p DST\n.print V(A) V(B) I(L1)\n.end\n"
+        _, expected = self.run_deck(deck.format(""))
+        for marks in (" FCHECK", " fcheck", " SPREAD=1 FCHECK", " FCHECK SPREAD=1"):
+            with self.subTest(marks=marks):
+                result, rows = self.run_deck(deck.format(marks))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(rows, expected)
+        for marks in (" FCHECKS", " FCHECK=1", " FCHECK UNKNOWN=1"):
+            with self.subTest(marks=marks):
+                result, rows = self.run_deck(deck.format(marks))
+                self.assertIn(result.returncode, (1, 255, 4294967295), result.stdout + result.stderr)
+                self.assertIsNone(rows)
+
     def test_reference_mode_reverse_component_orientations(self):
         model = ".model JM JJ(RTYPE=1 VG=2.8m DELV=.1m CAP=.07p R0=160 RN=16 ICRIT=.1m)\n"
         cases = {

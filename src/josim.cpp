@@ -113,5 +113,9 @@ int main(int argc, const char** argv) {
     } catch (std::out_of_range&) {
         // Catch any Out of Range exceptions and print something user readable
         Errors::oor();
+    } catch (const std::bad_alloc&) {
+        Errors::error_message("Not enough memory for this simulation.");
+    } catch (const std::exception& error) {
+        Errors::error_message(error.what());
     }
 }
