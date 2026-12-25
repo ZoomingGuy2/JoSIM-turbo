@@ -17,15 +17,17 @@
 
 namespace JoSIM::domains {
 
+using std::fabs; // for every kind of `real`
+
 // Gauss-Jordan elimination that always takes the largest remaining diagonal entry.
 bool invert(int n, std::vector<real>& a) {
     std::vector<char> used(n, 0);
     for (int k = 0; k < n; ++k) {
         int p = -1;
         real best = 0, widest = 0;
-        for (int i = 0; i < n; ++i) { if (!used[i] && std::fabs(a[i * n + i]) > best) { best = std::fabs(a[i * n + i]); p = i; } }
+        for (int i = 0; i < n; ++i) { if (!used[i] && fabs(a[i * n + i]) > best) { best = fabs(a[i * n + i]); p = i; } }
         if (p < 0) { return false; }
-        for (int i = 0; i < n; ++i) { if (!used[i]) { widest = std::max(widest, std::fabs(a[p * n + i])); } }
+        for (int i = 0; i < n; ++i) { if (!used[i]) { widest = std::max(widest, fabs(a[p * n + i])); } }
         if (!(best >= real(1e-13L) * widest)) { return false; }
         used[p] = 1;
         const real d = 1 / a[p * n + p];
@@ -460,7 +462,7 @@ class Reduction {
             if (L != 0) { x.a = 1 / (1 + L * x.Y); x.b = L * x.a; }
         }
         // What is left has 1 / L in the matrix, which would drown everything else.
-        for (const auto& b : coils) { if (!b.known && !b.folded && b.p != b.n && std::fabs(b.L) < real(1e-3L)) { throw NotCovered{"inductance too small"}; } }
+        for (const auto& b : coils) { if (!b.known && !b.folded && b.p != b.n && fabs(b.L) < real(1e-3L)) { throw NotCovered{"inductance too small"}; } }
     }
 
     // Coupled inductors are inverted together. An inductor coupled to very many others would make that group
@@ -540,7 +542,7 @@ class Reduction {
             Stamp s;
             s.pair = static_cast<int>(k);
             real Y = 0;
-            for (const int q : pair.branches) { Y += std::fabs(net.branches[q].a) * net.branches[q].Y; }
+            for (const int q : pair.branches) { Y += fabs(net.branches[q].a) * net.branches[q].Y; }
             for (const int v : {pair.positive, pair.negative}) { if (v >= 0) { s.vertices.push_back(v); } }
             const size_t n = s.vertices.size();
             s.matrix.assign(n * n, -Y);
@@ -648,7 +650,7 @@ class Reduction {
         if (coil.folded) { // its share of the difference between the outer phase and that of the branch, which loses fewer digits than L * current
             for (const auto& [other, M] : d.mutualInductances_) { L += static_cast<real>(M) / sigma * coilSign[k] * coilSign[other]; } // can only be in the same chain
             const auto& b = net.branches[coil.branch];
-            const real share = factor * coilSign[k] * coil.sign * L * std::fabs(b.a) / b.b;
+            const real share = factor * coilSign[k] * coil.sign * L * fabs(b.a) / b.b;
             add(o, b.positive, share);
             add(o, b.negative, -share);
             BranchWeights w;

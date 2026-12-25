@@ -9,6 +9,7 @@
 // where Y belongs to the step size and J follows from the past and from the sources. Inductors have no memory in
 // phase mode; they are part of the constant matrix between the vertices.
 
+#include "DoubleDouble.hpp"
 #include "JoSIM/Matrix.hpp"
 
 #include <cstdint>
@@ -21,9 +22,11 @@
 
 namespace JoSIM::domains {
 
-// Set-up arithmetic; what the time loop uses is rounded to double once, at the end. Where long double has the digits of
-// an x87 register it costs little. Elsewhere it is the same as double or emulated, and double is accurate enough.
-using real = std::conditional_t<std::numeric_limits<long double>::digits == 64, long double, double>;
+// Set-up arithmetic; what the time loop uses is rounded to double once, at the end. Double is not enough for it: a part
+// of the circuit that only a large resistor connects to ground costs as many digits as the conductances differ by.
+// Where long double has the digits of an x87 register it is the faster choice. Elsewhere it is no better than double,
+// or emulated.
+using real = std::conditional_t<std::numeric_limits<long double>::digits == 64, long double, DoubleDouble>;
 
 // Thrown while setting up when a circuit needs one of the other solvers.
 struct NotCovered { std::string reason; };

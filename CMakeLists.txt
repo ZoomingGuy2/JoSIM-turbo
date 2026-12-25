@@ -58,6 +58,8 @@ set(JOSIM_VERSION_LABEL "${CMAKE_PROJECT_VERSION}" CACHE STRING "Displayed relea
 add_definitions(-DVERSION="${JOSIM_VERSION_LABEL}")
 if(MSVC)
   add_definitions(-D_CRT_SECURE_NO_WARNINGS)
+  # Packets of four doubles are aligned to 32 bytes. Their library asks for a confirmation before it sorts such records.
+  add_definitions(-D_ENABLE_EXTENDED_ALIGNED_STORAGE)
 endif()
 # Default to release
 if(NOT CMAKE_BUILD_TYPE)

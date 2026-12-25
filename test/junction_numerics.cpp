@@ -5,6 +5,7 @@
 #include <JoSIM/JJ.hpp>
 #include <JoSIM/Matrix.hpp>
 #include <JoSIM/Simulation.hpp>
+#include "../src/DoubleDouble.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +20,22 @@ using namespace JoSIM;
 
 static void require(bool condition, const char* message) {
     if (!condition) { throw std::runtime_error(message); }
+}
+
+// Set-up arithmetic of the domain solver where the processor has no 80-bit registers.
+static void double_double() {
+    using domains::DoubleDouble;
+    const volatile double unit = std::numeric_limits<double>::epsilon(), three = 3, large = 1e15; // volatile: computed at run time
+    const DoubleDouble a = DoubleDouble(1) + unit, third = DoubleDouble(1) / three, big = large;
+    require(a * a - 1 - 2 * unit == DoubleDouble(unit) * unit, "A product of two doubles is not exact");
+    require(static_cast<double>(fabs(third * three - 1)) < 1e-31, "A quotient has fewer than 31 digits");
+    require(static_cast<double>(fabs(big + third - big - third)) < 1e-16, "A small number was lost next to a large one");
+    require(static_cast<double>(third) == 1 / three && fabs(-third) == third, "Wrong conversion or absolute value");
+    require(third < a && !(a < third) && a > 1 && a >= a && a <= a && a != 1 && big + third > big, "Wrong order of numbers");
+    // What a large resistor to ground does: the inverse of (1 + s, -1; -1, 1 + s) has entries of about 1 / (2 s).
+    const volatile double s = 1e-13;
+    const DoubleDouble d = DoubleDouble(1) + s, determinant = d * d - 1, x = d / determinant, y = 1 / determinant;
+    require(std::fabs(static_cast<double>(x - y) * (2 + s) - 1) < 1e-15, "The difference of two large entries is wrong");
 }
 
 static void constant_voltage(AnalysisType mode, double voltage, double h, int64_t count) {
@@ -170,6 +187,7 @@ int main(int argc, char** argv) {
         const std::string selected = argc == 1 ? "all" : argv[1];
         require(argc <= 2 && (selected == "all" || selected == "constant" || selected == "rsj"), "Unknown junction test selection");
         legacy_jj_api();
+        double_double();
         std::cout << std::setprecision(17);
         if (selected == "all" || selected == "constant") {
             std::cout << "mode,voltage_V,h_s,steps,phase_drift_rad,tolerance_rad,current_residual_A,KCL_A,voltage_error_V\n";

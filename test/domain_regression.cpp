@@ -528,7 +528,7 @@ R5 5 0 1
 .print V(5)
 )", 1e-8);
     // A mesh, with several levels of separators, of which most is at rest while small currents jump in single places.
-    constexpr int side = 28;
+    static constexpr int side = 28; // static: Microsoft's compiler wants to capture it otherwise
     const auto place = [](int x, int y) { return "n" + std::to_string(x + side * y); };
     std::ostringstream mesh;
     for (int y = 0, k = 0; y < side; ++y) {

@@ -187,7 +187,7 @@ struct Free { void operator()(double* p) const { _aligned_free(p); } };
 inline void* aligned_memory(size_t unit, size_t size) { return _aligned_malloc(size, unit); }
 #else
 struct Free { void operator()(double* p) const { std::free(p); } };
-inline void* aligned_memory(size_t unit, size_t size) { return std::aligned_alloc(unit, size); }
+inline void* aligned_memory(size_t unit, size_t size) { void* p = nullptr; return posix_memalign(&p, unit, size) ? nullptr : p; } // older than aligned_alloc
 #endif
 using Buffer = std::unique_ptr<double[], Free>;
 inline Buffer make_buffer(size_t count) {
